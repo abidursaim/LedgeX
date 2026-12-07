@@ -80,6 +80,24 @@ class PortfolioRepository(
   fun observeQuotes(): Flow<List<StockQuote>> =
     portfolioDao.observeQuotes().map { list -> list.map { it.toDomain() } }
 
+  fun observeLatestCatalogQuotes(): Flow<List<StockQuote>> =
+    catalogDao.observeAllLatestQuotes().map { list ->
+      list.mapNotNull { q ->
+        val resolved =
+          q.ltp?.takeIf { it > 0.0 }
+            ?: q.closePrice?.takeIf { it > 0.0 }
+            ?: q.ycp?.takeIf { it > 0.0 }
+            ?: return@mapNotNull null
+        StockQuote(
+          id = PortfolioCalculator.holdingKey(q.exchangeCode, q.symbol),
+          symbol = q.symbol,
+          marketType = q.exchangeCode,
+          currentPrice = resolved,
+          updatedAtMillis = q.fetchedAtMillis,
+        )
+      }
+    }
+
   fun observeExchanges(): Flow<List<ExchangeDatabase>> =
     catalogDao.observeExchanges().map { list -> list.map { it.toDomain() } }
 

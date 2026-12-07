@@ -651,6 +651,7 @@ fun StockFolioApp(
                   ActiveViewKey.LEDGER ->
                     LedgerScreen(
                       state = dashboard,
+                      isRefreshingQuotes = isRefreshingQuotes,
                       onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
                       onEditRecord = { rec ->
                         editingRecord = rec
@@ -661,6 +662,17 @@ fun StockFolioApp(
                       },
                       onDeleteRecord = { rec ->
                         viewModel.deleteRecord(rec.id, dashboard.settings, context)
+                      },
+                      onUpdateHoldingPrice = { holding -> priceTargetHolding = holding },
+                      onSellHolding = { holding ->
+                        editingRecord = null
+                        prefilledHolding = holding
+                        prefilledCatalogItem = null
+                        sheetInitialType = RecordType.SELL
+                        showRecordSheet = true
+                      },
+                      onRefreshHeldQuotes = {
+                        viewModel.refreshActiveHoldingsQuotes(dashboard.analytics.holdings)
                       },
                     )
 

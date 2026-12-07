@@ -33,6 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import com.example.model.HoldingPnLFilter
 import com.example.model.HoldingPosition
 import com.example.ui.FormatUtils
 import com.example.ui.PortfolioDashboardState
@@ -62,6 +66,25 @@ fun AnalyticsScreen(
   val currency = state.settings.currencySymbol
   val financial = StockFolioThemeTokens.financial
   var allocationMode by remember { mutableStateOf(AllocationBreakdownMode.CATEGORY) }
+  var holdingPnLFilter by remember { mutableStateOf(HoldingPnLFilter.ALL) }
+  var sortHoldingsByReturnPct by remember { mutableStateOf(false) }
+
+  val profitHoldings = remember(analytics.holdings) { analytics.holdings.filter { it.isInProfit } }
+  val lossHoldings = remember(analytics.holdings) { analytics.holdings.filter { it.isInLoss } }
+  val filteredHoldings =
+    remember(analytics.holdings, holdingPnLFilter, sortHoldingsByReturnPct) {
+      val base =
+        when (holdingPnLFilter) {
+          HoldingPnLFilter.ALL -> analytics.holdings
+          HoldingPnLFilter.PROFIT -> analytics.holdings.filter { it.isInProfit }
+          HoldingPnLFilter.LOSS -> analytics.holdings.filter { it.isInLoss }
+        }
+      if (sortHoldingsByReturnPct) {
+        base.sortedByDescending { it.unrealizedPnLPct }
+      } else {
+        base
+      }
+    }
 
   val donutSlices =
     remember(analytics, allocationMode) {
@@ -416,15 +439,102 @@ fun AnalyticsScreen(
         }
       }
 
-      // 6. Top & Worst Performers + Per-Stock Breakdown
+      // 6. Holdings Profit vs Loss Summary + Per-Stock Breakdown (with Cost & %)
       if (analytics.holdings.isNotEmpty() || analytics.closedPositions.isNotEmpty()) {
         item {
           Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-              text = "Stock Performance Breakdown",
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = "Holdings Profit & Loss",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+              )
+              if (analytics.holdings.isNotEmpty()) {
+                FilterChip(
+                  selected = sortHoldingsByReturnPct,
+                  onClick = { sortHoldingsByReturnPct = !sortHoldingsByReturnPct },
+                  label = { Text(if (sortHoldingsByReturnPct) "Sort: Return %" else "Sort: Value") },
+                  shape = RoundedCornerShape(100.dp),
+                )
+              }
+            }
+
+            if (analytics.holdings.isNotEmpty()) {
+              val profitSum = profitHoldings.sumOf { it.unrealizedPnL }
+              val profitCost = profitHoldings.sumOf { it.totalCostBasis }
+              val profitPct = if (profitCost > 0.0) (profitSum / profitCost) * 100.0 else 0.0
+              val lossSum = lossHoldings.sumOf { it.unrealizedPnL }
+              val lossCost = lossHoldings.sumOf { it.totalCostBasis }
+              val lossPct = if (lossCost > 0.0) (lossSum / lossCost) * 100.0 else 0.0
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                MetricTile(
+                  title = "In Profit (${profitHoldings.size})",
+                  value = FormatUtils.formatCurrency(profitSum, currency, showSign = true),
+                  subtitle =
+                    if (profitHoldings.isNotEmpty())
+                      "${FormatUtils.formatPercent(profitPct)} • Cost ${FormatUtils.formatCompactCurrency(profitCost, currency)}"
+                    else "No winning holdings",
+                  accentColor = financial.gain,
+                  valueColor = financial.gain,
+                  modifier = Modifier.weight(1f).testTag("analytics_profit_summary_tile"),
+                )
+                MetricTile(
+                  title = "In Loss (${lossHoldings.size})",
+                  value = FormatUtils.formatCurrency(lossSum, currency, showSign = true),
+                  subtitle =
+                    if (lossHoldings.isNotEmpty())
+                      "${FormatUtils.formatPercent(lossPct)} • Cost ${FormatUtils.formatCompactCurrency(lossCost, currency)}"
+                    else "No losing holdings",
+                  accentColor = financial.loss,
+                  valueColor = financial.loss,
+                  modifier = Modifier.weight(1f).testTag("analytics_loss_summary_tile"),
+                )
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                FilterChip(
+                  selected = holdingPnLFilter == HoldingPnLFilter.ALL,
+                  onClick = { holdingPnLFilter = HoldingPnLFilter.ALL },
+                  label = { Text("All (${analytics.holdings.size})") },
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.testTag("analytics_holding_filter_all"),
+                )
+                FilterChip(
+                  selected = holdingPnLFilter == HoldingPnLFilter.PROFIT,
+                  onClick = {
+                    holdingPnLFilter =
+                      if (holdingPnLFilter == HoldingPnLFilter.PROFIT) HoldingPnLFilter.ALL
+                      else HoldingPnLFilter.PROFIT
+                  },
+                  label = { Text("In Profit (${profitHoldings.size})") },
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.testTag("analytics_holding_filter_profit"),
+                )
+                FilterChip(
+                  selected = holdingPnLFilter == HoldingPnLFilter.LOSS,
+                  onClick = {
+                    holdingPnLFilter =
+                      if (holdingPnLFilter == HoldingPnLFilter.LOSS) HoldingPnLFilter.ALL
+                      else HoldingPnLFilter.LOSS
+                  },
+                  label = { Text("In Loss (${lossHoldings.size})") },
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.testTag("analytics_holding_filter_loss"),
+                )
+              }
+            }
+
             if (analytics.bestHolding != null || analytics.worstHolding != null) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -457,7 +567,7 @@ fun AnalyticsScreen(
           }
         }
 
-        items(analytics.holdings, key = { "open_${it.key}" }) { pos ->
+        items(filteredHoldings, key = { "open_${it.key}" }) { pos ->
           PositionPerformanceCard(
             position = pos,
             currencySymbol = currency,
@@ -466,13 +576,15 @@ fun AnalyticsScreen(
           )
         }
 
-        items(analytics.closedPositions, key = { "closed_${it.key}" }) { pos ->
-          PositionPerformanceCard(
-            position = pos,
-            currencySymbol = currency,
-            isClosed = true,
-            onClick = {},
-          )
+        if (holdingPnLFilter == HoldingPnLFilter.ALL) {
+          items(analytics.closedPositions, key = { "closed_${it.key}" }) { pos ->
+            PositionPerformanceCard(
+              position = pos,
+              currencySymbol = currency,
+              isClosed = true,
+              onClick = {},
+            )
+          }
         }
       }
     }
@@ -532,15 +644,38 @@ private fun PositionPerformanceCard(
   onClick: () -> Unit,
 ) {
   val financial = StockFolioThemeTokens.financial
-  val combined = position.totalCombinedPnL
-  val combinedColor = if (combined >= 0.0) financial.gain else financial.loss
+  val primaryPnL = if (isClosed) position.realizedPnL else position.unrealizedPnL
+  val statusBg =
+    when {
+      primaryPnL > 0.005 -> financial.gainContainer
+      primaryPnL < -0.005 -> financial.lossContainer
+      else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+  val statusFg =
+    when {
+      primaryPnL > 0.005 -> financial.onGainContainer
+      primaryPnL < -0.005 -> financial.onLossContainer
+      else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+  val statusText =
+    when {
+      primaryPnL > 0.005 -> "PROFIT"
+      primaryPnL < -0.005 -> "LOSS"
+      else -> "EVEN"
+    }
+  val primaryColor =
+    when {
+      primaryPnL > 0.005 -> financial.gain
+      primaryPnL < -0.005 -> financial.loss
+      else -> MaterialTheme.colorScheme.onSurface
+    }
 
   Surface(
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     shape = RoundedCornerShape(20.dp),
     onClick = onClick,
     enabled = !isClosed,
-    modifier = Modifier.fillMaxWidth(),
+    modifier = Modifier.fillMaxWidth().testTag("analytics_position_${position.symbol}"),
   ) {
     Column(
       modifier = Modifier.padding(16.dp),
@@ -553,7 +688,8 @@ private fun PositionPerformanceCard(
       ) {
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f),
         ) {
           Text(
             text = position.symbol,
@@ -568,45 +704,62 @@ private fun PositionPerformanceCard(
               text = "${position.marketType} • ${position.shareCategory}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSecondaryContainer,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
             )
           }
-          if (isClosed) {
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainerHighest,
-              shape = RoundedCornerShape(100.dp),
-            ) {
-              Text(
-                text = "Closed",
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-              )
-            }
+          Surface(
+            color = statusBg,
+            shape = RoundedCornerShape(100.dp),
+          ) {
+            Text(
+              text = if (isClosed) "CLOSED" else statusText,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = statusFg,
+              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            )
           }
         }
-        Text(
-          text = FormatUtils.formatCurrency(combined, currencySymbol, showSign = true),
-          style = MaterialTheme.typography.titleMedium.tabularMono(),
-          fontWeight = FontWeight.Bold,
-          color = combinedColor,
-        )
+        Column(horizontalAlignment = Alignment.End) {
+          Text(
+            text = FormatUtils.formatCurrency(primaryPnL, currencySymbol, showSign = true),
+            style = MaterialTheme.typography.titleMedium.tabularMono(),
+            fontWeight = FontWeight.Bold,
+            color = primaryColor,
+          )
+          if (!isClosed) {
+            Text(
+              text = FormatUtils.formatPercent(position.unrealizedPnLPct),
+              style = MaterialTheme.typography.labelSmall.tabularMono(),
+              fontWeight = FontWeight.SemiBold,
+              color = primaryColor,
+            )
+          }
+        }
       }
 
       if (!isClosed) {
         AnalyticsLineRow(
-          label = "Held • Avg Cost",
+          label = "Held • Avg Cost • Mkt",
           value =
             "${FormatUtils.formatQuantity(position.sharesHeld)} sh @ ${
               FormatUtils.formatCurrency(position.avgBuyPrice, currencySymbol)
+            } → ${FormatUtils.formatCurrency(position.effectivePrice, currencySymbol)}",
+        )
+        AnalyticsLineRow(
+          label = "Total Cost → Market Value",
+          value =
+            "${FormatUtils.formatCurrency(position.totalCostBasis, currencySymbol)} → ${
+              FormatUtils.formatCurrency(position.marketValue, currencySymbol)
             }",
         )
         AnalyticsLineRow(
-          label = "Market Value • Unrealized",
+          label = "Unrealized P/L (%)",
           value =
-            "${FormatUtils.formatCurrency(position.marketValue, currencySymbol)} (${
+            "${
               FormatUtils.formatCurrency(position.unrealizedPnL, currencySymbol, showSign = true)
-            })",
-          valueColor = if (position.unrealizedPnL >= 0.0) financial.gain else financial.loss,
+            } (${FormatUtils.formatPercent(position.unrealizedPnLPct)})",
+          valueColor = primaryColor,
         )
       }
       AnalyticsLineRow(

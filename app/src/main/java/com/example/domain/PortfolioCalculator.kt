@@ -35,10 +35,15 @@ object PortfolioCalculator {
   fun compute(
     records: List<LedgerRecord>,
     quotes: List<StockQuote>,
+    latestMarketQuotes: List<StockQuote> = emptyList(),
   ): PortfolioAnalytics {
     if (records.isEmpty()) return PortfolioAnalytics()
 
     val quoteMap = quotes.associateBy { holdingKey(it.marketType, it.symbol) }
+    val latestMarketMap =
+      latestMarketQuotes
+        .filter { it.currentPrice > 0.0 }
+        .associateBy { holdingKey(it.marketType, it.symbol) }
 
     val chronological =
       records.sortedWith(
@@ -157,9 +162,20 @@ object PortfolioCalculator {
 
     val allPositions =
       holdingsMap.values.map { h ->
-        val manualQuote = quoteMap[h.key]?.currentPrice
+        val manualQuoteObj = quoteMap[h.key]?.takeIf { it.currentPrice > 0.0 }
+        val latestMarketObj = latestMarketMap[h.key]?.takeIf { it.currentPrice > 0.0 }
+        val useMarketQuote =
+          latestMarketObj != null &&
+            (manualQuoteObj == null || latestMarketObj.updatedAtMillis > manualQuoteObj.updatedAtMillis)
+        val manualQuote = if (!useMarketQuote) manualQuoteObj?.currentPrice else null
         val avgBuy = if (h.sharesHeld > 0.000001) h.totalCostBasis / h.sharesHeld else 0.0
-        val effectivePrice = manualQuote ?: if (h.latestTradePrice > 0.0) h.latestTradePrice else avgBuy
+        val effectivePrice =
+          when {
+            useMarketQuote -> latestMarketObj!!.currentPrice
+            manualQuote != null -> manualQuote
+            h.latestTradePrice > 0.0 -> h.latestTradePrice
+            else -> avgBuy
+          }
         val marketValue = if (h.sharesHeld > 0.000001) h.sharesHeld * effectivePrice else 0.0
         val unrealized =
           if (h.sharesHeld > 0.000001) marketValue - h.totalCostBasis else 0.0

@@ -367,6 +367,9 @@ interface ExchangeCatalogDao {
   @Query("SELECT * FROM latest_quotes WHERE exchangeCode = :exchangeCode")
   suspend fun getLatestQuotesForExchange(exchangeCode: String): List<LatestQuoteEntity>
 
+  @Query("SELECT * FROM latest_quotes WHERE COALESCE(ltp, closePrice, ycp, 0) > 0")
+  fun observeAllLatestQuotes(): Flow<List<LatestQuoteEntity>>
+
   @Query("DELETE FROM latest_quotes WHERE exchangeCode = :exchangeCode")
   suspend fun deleteLatestQuotesForExchange(exchangeCode: String)
 

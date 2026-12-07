@@ -203,11 +203,12 @@ fun RecordEntrySheet(
       when {
         editingRecord != null && editingRecord.pricePerShare > 0.0 ->
           formatPlainNumber(editingRecord.pricePerShare)
-        editingRecord == null && initialType == RecordType.SELL -> ""
-        prefilledHolding != null && prefilledHolding.effectivePrice > 0.0 ->
-          formatPlainNumber(prefilledHolding.effectivePrice)
-        prefilledCatalogItem != null && (prefilledCatalogItem.resolvedPrice ?: 0.0) > 0.0 ->
-          formatPlainNumber(prefilledCatalogItem.resolvedPrice!!)
+        editingRecord == null && initialType == RecordType.SELL -> {
+          val latestSellPrice =
+            prefilledCatalogItem?.resolvedPrice?.takeIf { it > 0.0 }
+              ?: prefilledHolding?.effectivePrice?.takeIf { it > 0.0 }
+          latestSellPrice?.let { formatPlainNumber(it) } ?: ""
+        }
         else -> ""
       }
     )
@@ -318,7 +319,7 @@ fun RecordEntrySheet(
     }
   }
 
-  // Automatically pull company details, category, and current price when user types a known symbol (e.g. BEXIMCO)
+  // Automatically pull company details, market type, and category on Buy; on Sell also fill held qty & latest price
   LaunchedEffect(exactCatalogMatch, selectedType, editingRecord) {
     val match = exactCatalogMatch ?: return@LaunchedEffect
     if (editingRecord != null) return@LaunchedEffect
@@ -341,13 +342,7 @@ fun RecordEntrySheet(
     if (!match.board.isNullOrBlank()) {
       boardTypeText = match.board
     }
-    if (selectedType == RecordType.BUY) {
-      val dbPrice = match.resolvedPrice
-      val priceWasManuallyEditedForThisStock = priceEditedForCatalogId == match.catalogId
-      if (dbPrice != null && dbPrice > 0.0 && (!priceWasManuallyEditedForThisStock || priceText.isBlank())) {
-        priceText = formatPlainNumber(dbPrice)
-      }
-    } else if (selectedType == RecordType.SELL) {
+    if (selectedType == RecordType.SELL) {
       val held =
         holdings.firstOrNull {
           it.symbol.equals(match.symbol, ignoreCase = true) &&
@@ -355,6 +350,13 @@ fun RecordEntrySheet(
         }
       if (held != null && held.sharesHeld > 0.0 && quantityText.isBlank()) {
         quantityText = formatPlainNumber(held.sharesHeld)
+      }
+      val latestPrice =
+        match.resolvedPrice?.takeIf { it > 0.0 }
+          ?: held?.effectivePrice?.takeIf { it > 0.0 }
+      val priceWasManuallyEditedForThisStock = priceEditedForCatalogId == match.catalogId
+      if (latestPrice != null && (!priceWasManuallyEditedForThisStock || priceText.isBlank())) {
+        priceText = formatPlainNumber(latestPrice)
       }
     }
   }
@@ -489,17 +491,26 @@ fun RecordEntrySheet(
             selected = selectedType == type,
             onClick = {
               selectedType = type
-              if (editingRecord == null && type == RecordType.SELL) {
-                priceText = ""
-                val matched =
-                  holdings.firstOrNull { h ->
-                    h.symbol.equals(symbolText.trim(), ignoreCase = true) &&
-                      (marketText.isBlank() || h.marketType.equals(marketText.trim(), ignoreCase = true))
+              if (editingRecord == null) {
+                lastAutoPulledSignature = ""
+                if (type == RecordType.SELL) {
+                  val matched =
+                    holdings.firstOrNull { h ->
+                      h.symbol.equals(symbolText.trim(), ignoreCase = true) &&
+                        (marketText.isBlank() || h.marketType.equals(marketText.trim(), ignoreCase = true))
+                    }
+                  if (matched != null && matched.sharesHeld > 0.0) {
+                    if (marketText.isBlank()) marketText = matched.marketType
+                    if (matched.shareCategory.isNotBlank()) selectedCategory = matched.shareCategory
+                    quantityText = formatPlainNumber(matched.sharesHeld)
                   }
-                if (matched != null && matched.sharesHeld > 0.0) {
-                  if (marketText.isBlank()) marketText = matched.marketType
-                  if (matched.shareCategory.isNotBlank()) selectedCategory = matched.shareCategory
-                  quantityText = formatPlainNumber(matched.sharesHeld)
+                  val latestSellPrice =
+                    exactCatalogMatch?.resolvedPrice?.takeIf { it > 0.0 }
+                      ?: matched?.effectivePrice?.takeIf { it > 0.0 }
+                  priceEditedForCatalogId = null
+                  priceText = latestSellPrice?.let { formatPlainNumber(it) } ?: ""
+                } else if (type == RecordType.BUY && priceEditedForCatalogId == null) {
+                  priceText = ""
                 }
               }
             },
@@ -589,7 +600,18 @@ fun RecordEntrySheet(
                       selectedCategory = pos.shareCategory
                     }
                     quantityText = formatPlainNumber(pos.sharesHeld)
-                    priceText = ""
+                    priceEditedForCatalogId = null
+                    lastAutoPulledSignature = ""
+                    val catalogMatchPrice =
+                      catalogResults
+                        .firstOrNull {
+                          it.symbol.equals(pos.symbol, ignoreCase = true) &&
+                            it.exchangeCode.equals(pos.marketType, ignoreCase = true)
+                        }
+                        ?.resolvedPrice
+                        ?.takeIf { it > 0.0 }
+                    val latestPrice = catalogMatchPrice ?: pos.effectivePrice.takeIf { it > 0.0 }
+                    priceText = latestPrice?.let { formatPlainNumber(it) } ?: ""
                   },
                   label = {
                     Text(
@@ -787,6 +809,7 @@ fun RecordEntrySheet(
                         marketText = item.exchangeCode
                         priceEditedForCatalogId = null
                         categoryEditedManually = false
+                        lastAutoPulledSignature = ""
                         if (isCleanCategoryLabel(item.shareCategory)) {
                           selectedCategory = item.shareCategory
                         }
@@ -794,7 +817,6 @@ fun RecordEntrySheet(
                           boardTypeText = item.board
                         }
                         if (selectedType == RecordType.SELL) {
-                          priceText = ""
                           val matched =
                             holdings.firstOrNull {
                               it.symbol.equals(item.symbol, ignoreCase = true) &&
@@ -803,8 +825,13 @@ fun RecordEntrySheet(
                           if (matched != null && matched.sharesHeld > 0.0) {
                             quantityText = formatPlainNumber(matched.sharesHeld)
                           }
-                        } else if (resolved != null && resolved > 0.0) {
-                          priceText = formatPlainNumber(resolved)
+                          val latestPrice =
+                            resolved?.takeIf { it > 0.0 }
+                              ?: matched?.effectivePrice?.takeIf { it > 0.0 }
+                          priceText = latestPrice?.let { formatPlainNumber(it) } ?: ""
+                        } else {
+                          // Buy autofills only name, market type, and category; leave buy price blank for manual entry
+                          priceText = ""
                         }
                       }
                       .padding(horizontal = 14.dp, vertical = 10.dp)
@@ -1026,11 +1053,14 @@ fun RecordEntrySheet(
             label = {
               Text(
                 if (selectedType == RecordType.SELL) "Sell Price ($currency)"
-                else "Price / Share ($currency)"
+                else "Buy Price ($currency)"
               )
             },
             placeholder = {
-              if (selectedType == RecordType.SELL) Text("Enter sell price")
+              Text(
+                if (selectedType == RecordType.SELL) "Latest or sell price"
+                else "Enter buy price"
+              )
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

@@ -349,6 +349,21 @@ data class HoldingPosition(
 ) {
   val totalCombinedPnL: Double
     get() = realizedPnL + unrealizedPnL
+
+  val isInProfit: Boolean
+    get() = unrealizedPnL > 0.005
+
+  val isInLoss: Boolean
+    get() = unrealizedPnL < -0.005
+
+  val totalCostWithFees: Double
+    get() = totalCostBasis + totalBuyFees
+}
+
+enum class HoldingPnLFilter(val label: String) {
+  ALL("All"),
+  PROFIT("In Profit"),
+  LOSS("In Loss"),
 }
 
 data class EquityPoint(

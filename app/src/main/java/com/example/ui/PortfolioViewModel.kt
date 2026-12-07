@@ -68,6 +68,7 @@ private data class AccountScopedInputs(
   val accounts: List<BrokerageAccount>,
   val allRecords: List<LedgerRecord>,
   val quotes: List<StockQuote>,
+  val latestCatalogQuotes: List<StockQuote>,
   val selectedAccountId: String,
 )
 
@@ -144,15 +145,30 @@ class PortfolioViewModel(
     }
   }
 
+  private val quotesPairFlow =
+    combine(
+      repository.observeQuotes(),
+      repository.observeLatestCatalogQuotes(),
+    ) { quotes, catalogQuotes ->
+      quotes to catalogQuotes
+    }
+
   private val scopedInputsFlow =
     combine(
       repository.observeSettings(),
       repository.observeAccounts(),
       repository.observeRecords(),
-      repository.observeQuotes(),
+      quotesPairFlow,
       _selectedAccountId,
-    ) { settings, accounts, allRecords, quotes, selectedAccId ->
-      AccountScopedInputs(settings, accounts, allRecords, quotes, selectedAccId)
+    ) { settings, accounts, allRecords, (quotes, catalogQuotes), selectedAccId ->
+      AccountScopedInputs(
+        settings = settings,
+        accounts = accounts,
+        allRecords = allRecords,
+        quotes = quotes,
+        latestCatalogQuotes = catalogQuotes,
+        selectedAccountId = selectedAccId,
+      )
     }
 
   val uiState: StateFlow<UiState<PortfolioDashboardState>> =
@@ -172,7 +188,12 @@ class PortfolioViewModel(
         val filteredRecords =
           if (validSelectedId.isBlank()) scoped.allRecords
           else scoped.allRecords.filter { it.accountId == validSelectedId }
-        val analytics = PortfolioCalculator.compute(records = filteredRecords, quotes = scoped.quotes)
+        val analytics =
+          PortfolioCalculator.compute(
+            records = filteredRecords,
+            quotes = scoped.quotes,
+            latestMarketQuotes = scoped.latestCatalogQuotes,
+          )
         UiState.Success(
           PortfolioDashboardState(
             settings = scoped.settings,

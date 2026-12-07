@@ -71,6 +71,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import com.example.model.HistoricalPriceBar
+import com.example.model.HoldingPnLFilter
 import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
 import com.example.model.RecordType
@@ -115,6 +116,17 @@ fun OverviewScreen(
   val activeAccountName =
     state.accounts.firstOrNull { it.id == state.selectedAccountId }?.name
   var inspectedStock by remember { mutableStateOf<StockCatalogItem?>(null) }
+  var holdingFilter by remember { mutableStateOf(HoldingPnLFilter.ALL) }
+  val profitHoldingsCount = remember(analytics.holdings) { analytics.holdings.count { it.isInProfit } }
+  val lossHoldingsCount = remember(analytics.holdings) { analytics.holdings.count { it.isInLoss } }
+  val filteredHoldings =
+    remember(analytics.holdings, holdingFilter) {
+      when (holdingFilter) {
+        HoldingPnLFilter.ALL -> analytics.holdings
+        HoldingPnLFilter.PROFIT -> analytics.holdings.filter { it.isInProfit }
+        HoldingPnLFilter.LOSS -> analytics.holdings.filter { it.isInLoss }
+      }
+    }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -444,38 +456,97 @@ fun OverviewScreen(
       // Active Holdings Section
       if (analytics.holdings.isNotEmpty()) {
         item {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              text = "Active Holdings (${analytics.holdings.size})",
-              style = MaterialTheme.typography.titleLarge,
-              fontWeight = FontWeight.Bold,
-            )
-            TextButton(
-              onClick = onOpenAnalytics,
-              modifier = Modifier.testTag("overview_analytics_link"),
+          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Icon(
-                imageVector = Icons.Rounded.Insights,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
+              Text(
+                text = "Active Holdings (${analytics.holdings.size})",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
               )
-              Spacer(modifier = Modifier.size(4.dp))
-              Text("Analyze")
+              TextButton(
+                onClick = onOpenAnalytics,
+                modifier = Modifier.testTag("overview_analytics_link"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Insights,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.size(4.dp))
+                Text("Analyze")
+              }
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              FilterChip(
+                selected = holdingFilter == HoldingPnLFilter.ALL,
+                onClick = { holdingFilter = HoldingPnLFilter.ALL },
+                label = { Text("All (${analytics.holdings.size})") },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("overview_holding_filter_all"),
+              )
+              FilterChip(
+                selected = holdingFilter == HoldingPnLFilter.PROFIT,
+                onClick = {
+                  holdingFilter =
+                    if (holdingFilter == HoldingPnLFilter.PROFIT) HoldingPnLFilter.ALL
+                    else HoldingPnLFilter.PROFIT
+                },
+                label = { Text("Profit ($profitHoldingsCount)") },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("overview_holding_filter_profit"),
+              )
+              FilterChip(
+                selected = holdingFilter == HoldingPnLFilter.LOSS,
+                onClick = {
+                  holdingFilter =
+                    if (holdingFilter == HoldingPnLFilter.LOSS) HoldingPnLFilter.ALL
+                    else HoldingPnLFilter.LOSS
+                },
+                label = { Text("Loss ($lossHoldingsCount)") },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("overview_holding_filter_loss"),
+              )
             }
           }
         }
 
-        items(analytics.holdings, key = { it.key }) { holding ->
-          HoldingCard(
-            holding = holding,
-            currencySymbol = currency,
-            onUpdatePrice = { onUpdateHoldingPrice(holding) },
-            onSell = { onSellHolding(holding) },
-          )
+        if (filteredHoldings.isEmpty()) {
+          item {
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainerLow,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text(
+                text =
+                  when (holdingFilter) {
+                    HoldingPnLFilter.PROFIT -> "No active holdings currently in profit."
+                    HoldingPnLFilter.LOSS -> "No active holdings currently in loss."
+                    HoldingPnLFilter.ALL -> "No active holdings."
+                  },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(16.dp),
+              )
+            }
+          }
+        } else {
+          items(filteredHoldings, key = { it.key }) { holding ->
+            HoldingCard(
+              holding = holding,
+              currencySymbol = currency,
+              onUpdatePrice = { onUpdateHoldingPrice(holding) },
+              onSell = { onSellHolding(holding) },
+            )
+          }
         }
       }
 
@@ -920,7 +991,30 @@ fun HoldingCard(
 ) {
   val financial = StockFolioThemeTokens.financial
   val isGain = holding.unrealizedPnL >= 0.0
-  val pnlColor = if (isGain) financial.gain else financial.loss
+  val pnlColor =
+    when {
+      holding.isInProfit -> financial.gain
+      holding.isInLoss -> financial.loss
+      else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+  val statusLabel =
+    when {
+      holding.isInProfit -> "PROFIT"
+      holding.isInLoss -> "LOSS"
+      else -> "EVEN"
+    }
+  val statusBg =
+    when {
+      holding.isInProfit -> financial.gainContainer
+      holding.isInLoss -> financial.lossContainer
+      else -> MaterialTheme.colorScheme.surfaceContainerHighest
+    }
+  val statusFg =
+    when {
+      holding.isInProfit -> financial.onGainContainer
+      holding.isInLoss -> financial.onLossContainer
+      else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
 
   Surface(
     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -943,6 +1037,7 @@ fun HoldingCard(
         Row(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.weight(1f),
         ) {
           Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
@@ -976,14 +1071,26 @@ fun HoldingCard(
                   text = "${holding.marketType} • ${holding.shareCategory}",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSecondaryContainer,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+              }
+              Surface(
+                color = statusBg,
+                shape = RoundedCornerShape(100.dp),
+              ) {
+                Text(
+                  text = statusLabel,
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = statusFg,
+                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                 )
               }
             }
             Text(
               text =
-                "${FormatUtils.formatQuantity(holding.sharesHeld)} sh • Avg ${
-                  FormatUtils.formatCurrency(holding.avgBuyPrice, currencySymbol)
+                "${FormatUtils.formatQuantity(holding.sharesHeld)} sh • Cost ${
+                  FormatUtils.formatCurrency(holding.totalCostBasis, currencySymbol)
                 }",
               style = MaterialTheme.typography.bodySmall.tabularMono(),
               color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1016,9 +1123,9 @@ fun HoldingCard(
       ) {
         Text(
           text =
-            "Mkt Price: ${FormatUtils.formatCurrency(holding.effectivePrice, currencySymbol)}${
-              if (holding.manualCurrentPrice != null) " (Custom)" else ""
-            }",
+            "Avg ${FormatUtils.formatCurrency(holding.avgBuyPrice, currencySymbol)} → Mkt ${
+              FormatUtils.formatCurrency(holding.effectivePrice, currencySymbol)
+            }${if (holding.manualCurrentPrice != null) " (Custom)" else ""}",
           style = MaterialTheme.typography.labelSmall.tabularMono(),
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

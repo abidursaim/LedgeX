@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1775,6 +1776,98 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(100.dp),
                   )
                 }
+              }
+            }
+          }
+        }
+      }
+
+      // Credits & About Developer Card
+      item {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          shape = RoundedCornerShape(24.dp),
+          modifier = Modifier.fillMaxWidth().testTag("settings_credits_card"),
+        ) {
+          Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+              coil.compose.AsyncImage(
+                model = com.example.R.drawable.developer_avatar,
+                contentDescription = "Abidur Saim",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.size(64.dp).clip(CircleShape),
+              )
+              Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = "Abidur Saim",
+                  style = MaterialTheme.typography.titleLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text = "Lead Android Developer & Creator",
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = MaterialTheme.colorScheme.primary,
+                  fontWeight = FontWeight.Medium,
+                )
+                Text(
+                  text = "Ledgex • Offline-First Stock Portfolio Tracker",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+
+            Text(
+              text = "Passionate about building robust Android applications with Jetpack Compose, local Room databases, and real-time exchange integrations (DSE & CSE).",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              OutlinedButton(
+                onClick = {
+                  val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/abidursaim"))
+                  runCatching { context.startActivity(intent) }
+                },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.weight(1f).testTag("settings_github_profile_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Face,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("GitHub Profile", style = MaterialTheme.typography.labelMedium)
+              }
+
+              Button(
+                onClick = {
+                  val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/abidursaim/ledgex"))
+                  runCatching { context.startActivity(intent) }
+                },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.weight(1f).testTag("settings_github_repo_button"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Public,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Repository", style = MaterialTheme.typography.labelMedium)
               }
             }
           }

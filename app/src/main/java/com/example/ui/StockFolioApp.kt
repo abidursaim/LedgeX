@@ -1,0 +1,918 @@
+package com.example.ui
+
+import android.app.Activity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.ColorThemePreset
+import com.example.model.FontPreset
+import com.example.model.HoldingPosition
+import com.example.model.LedgerRecord
+import com.example.model.RecordType
+import com.example.model.StockCatalogItem
+import com.example.model.ThemeMode
+import com.example.model.UiState
+import com.example.security.BiometricLockManager
+import com.example.security.BiometricLockManager.findFragmentActivity
+import com.example.ui.components.AppLockOverlay
+import com.example.ui.components.AppOpeningSplashOverlay
+import com.example.ui.components.CategoryManagerDialog
+import com.example.ui.components.RecordEntrySheet
+import com.example.ui.components.RoundStockFolioLogo
+import com.example.ui.components.UpdatePriceDialog
+import com.example.ui.screens.AnalyticsScreen
+import com.example.ui.screens.ExchangesScreen
+import com.example.ui.screens.LedgerScreen
+import com.example.ui.screens.OverviewScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.StockFolioThemeTokens
+
+enum class AppTab(
+  val title: String,
+  val selectedIcon: ImageVector,
+  val unselectedIcon: ImageVector,
+) {
+  OVERVIEW("Overview", Icons.Rounded.Home, Icons.Outlined.Home),
+  LEDGER("Ledger", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
+  ANALYTICS("Analytics", Icons.Rounded.Analytics, Icons.Outlined.Analytics),
+  SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
+}
+
+private enum class ActiveViewKey {
+  OVERVIEW,
+  LEDGER,
+  ANALYTICS,
+  SETTINGS,
+  MARKETS_DB,
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun StockFolioApp(
+  viewModel: PortfolioViewModel,
+  initialAppLockEnabled: Boolean = false,
+  onThemeResolved: (ThemeMode, ColorThemePreset, FontPreset) -> Unit,
+  onAppLockResolved: (Boolean) -> Unit = {},
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+  val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+  val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
+  val syncingExchangeCode by viewModel.syncingExchangeCode.collectAsStateWithLifecycle()
+  val isRefreshingQuotes by viewModel.isRefreshingQuotes.collectAsStateWithLifecycle()
+  val isDriveBusy by viewModel.isDriveBusy.collectAsStateWithLifecycle()
+  val isRemoteBusy by viewModel.isRemoteBusy.collectAsStateWithLifecycle()
+  val pendingDriveConsent by viewModel.pendingDriveConsent.collectAsStateWithLifecycle()
+  val catalogResults by viewModel.catalogSearchResults.collectAsStateWithLifecycle()
+  val sheetCatalogResults by viewModel.sheetCatalogResults.collectAsStateWithLifecycle()
+  val isEnrichingCatalogSecurity by
+    viewModel.isEnrichingCatalogSecurity.collectAsStateWithLifecycle()
+  val catalogSearchQuery by viewModel.catalogSearchQuery.collectAsStateWithLifecycle()
+  val catalogExchangeFilter by viewModel.catalogExchangeFilter.collectAsStateWithLifecycle()
+  val catalogSecurityTypeFilter by viewModel.catalogSecurityTypeFilter.collectAsStateWithLifecycle()
+  val homeLookupQuery by viewModel.homeLookupQuery.collectAsStateWithLifecycle()
+  val homeLookupExchange by viewModel.homeLookupExchange.collectAsStateWithLifecycle()
+  val homeLookupResults by viewModel.homeLookupResults.collectAsStateWithLifecycle()
+  val inspectedHistory by viewModel.inspectedHistory.collectAsStateWithLifecycle()
+  val isLoadingSecurityDetail by viewModel.isLoadingSecurityDetail.collectAsStateWithLifecycle()
+  val securityDetailNote by viewModel.securityDetailNote.collectAsStateWithLifecycle()
+
+  var showOpeningSplash by remember { mutableStateOf(true) }
+  var isLocked by remember { mutableStateOf(initialAppLockEnabled) }
+  var isForegroundResumed by remember { mutableStateOf(true) }
+  var hasAutoPromptedForLock by remember { mutableStateOf(false) }
+  var isBiometricPromptActive by remember { mutableStateOf(false) }
+  var biometricLaunchToken by remember { mutableIntStateOf(0) }
+  var suppressNextBackgroundLock by remember { mutableStateOf(false) }
+  var lockErrorMessage by remember { mutableStateOf<String?>(null) }
+
+  var selectedTab by remember { mutableStateOf(AppTab.OVERVIEW) }
+  var showMarketsDbScreen by remember { mutableStateOf(false) }
+
+  var showRecordSheet by remember { mutableStateOf(false) }
+  var sheetInitialType by remember { mutableStateOf(RecordType.BUY) }
+  var editingRecord by remember { mutableStateOf<LedgerRecord?>(null) }
+  var prefilledHolding by remember { mutableStateOf<HoldingPosition?>(null) }
+  var prefilledCatalogItem by remember { mutableStateOf<StockCatalogItem?>(null) }
+  var showCategoryManager by remember { mutableStateOf(false) }
+  var priceTargetHolding by remember { mutableStateOf<HoldingPosition?>(null) }
+
+  val snackbarHostState = remember { SnackbarHostState() }
+
+  val triggerBiometricUnlock: (Boolean) -> Unit = { userInitiated ->
+    val activity = context.findFragmentActivity()
+    if (activity == null) {
+      lockErrorMessage = "Biometric prompt unavailable in this window."
+    } else if (userInitiated || !isBiometricPromptActive) {
+      val launchToken = ++biometricLaunchToken
+      isBiometricPromptActive = true
+      lockErrorMessage = null
+      BiometricLockManager.authenticate(
+        activity = activity,
+        onSuccess = {
+          if (launchToken == biometricLaunchToken) {
+            isBiometricPromptActive = false
+          }
+          isLocked = false
+          hasAutoPromptedForLock = false
+          lockErrorMessage = null
+        },
+        onCancel = {
+          if (launchToken == biometricLaunchToken) {
+            isBiometricPromptActive = false
+          }
+        },
+        onError = { msg ->
+          if (launchToken == biometricLaunchToken) {
+            isBiometricPromptActive = false
+          }
+          lockErrorMessage = msg
+        },
+      )
+    }
+  }
+
+  val driveConsentLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+      suppressNextBackgroundLock = false
+      if (result.resultCode == Activity.RESULT_OK) {
+        viewModel.onDriveConsentResult(context, result.data)
+      } else {
+        viewModel.dismissPendingDriveConsent()
+      }
+    }
+
+  LaunchedEffect(pendingDriveConsent) {
+    val pendingIntent = pendingDriveConsent ?: return@LaunchedEffect
+    suppressNextBackgroundLock = true
+    driveConsentLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+  }
+
+  LaunchedEffect(Unit) {
+    viewModel.checkOverdueLocalAutoBackup(context)
+  }
+
+  LaunchedEffect(bannerMessage) {
+    val msg = bannerMessage
+    if (msg != null) {
+      snackbarHostState.showSnackbar(msg)
+      viewModel.clearMessage()
+    }
+  }
+
+  LaunchedEffect(uiState) {
+    val success = uiState as? UiState.Success
+    if (success != null) {
+      onThemeResolved(
+        success.data.settings.resolvedThemeMode,
+        success.data.settings.resolvedColorTheme,
+        success.data.settings.resolvedFontPreset,
+      )
+      onAppLockResolved(success.data.settings.appLockEnabled)
+      if (!success.data.settings.appLockEnabled) {
+        isLocked = false
+        hasAutoPromptedForLock = false
+      }
+    }
+  }
+
+  LaunchedEffect(showOpeningSplash, isLocked, isForegroundResumed) {
+    if (!showOpeningSplash && isLocked && isForegroundResumed && !hasAutoPromptedForLock) {
+      hasAutoPromptedForLock = true
+      triggerBiometricUnlock(false)
+    }
+  }
+
+  val currentSettingsSnapshot = (uiState as? UiState.Success)?.data?.settings
+  DisposableEffect(
+    lifecycleOwner,
+    currentSettingsSnapshot?.appLockEnabled,
+    currentSettingsSnapshot?.lockOnBackground,
+  ) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_PAUSE -> {
+          isForegroundResumed = false
+        }
+        Lifecycle.Event.ON_STOP -> {
+          isForegroundResumed = false
+          val s = currentSettingsSnapshot
+          if (
+            s?.appLockEnabled == true &&
+              s.lockOnBackground &&
+              !isBiometricPromptActive &&
+              !suppressNextBackgroundLock
+          ) {
+            isLocked = true
+            hasAutoPromptedForLock = false
+            lockErrorMessage = null
+          }
+          // Never leave biometric latch stuck across background/screen-off cycles
+          if (!isLocked) {
+            isBiometricPromptActive = false
+          }
+        }
+        Lifecycle.Event.ON_RESUME -> {
+          isForegroundResumed = true
+          suppressNextBackgroundLock = false
+          if (isLocked) {
+            isBiometricPromptActive = false
+          }
+        }
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+  }
+
+  BackHandler(enabled = isLocked) {
+    // Keep portfolio gated while locked
+  }
+
+  BackHandler(enabled = !isLocked && showMarketsDbScreen) {
+    showMarketsDbScreen = false
+  }
+
+  BackHandler(enabled = !isLocked && !showMarketsDbScreen && selectedTab != AppTab.OVERVIEW) {
+    selectedTab = AppTab.OVERVIEW
+  }
+
+  Box(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+      val useNavigationRail = maxWidth >= 640.dp
+
+      val currentSettings = (uiState as? UiState.Success)?.data?.settings
+      val currentThemeMode = currentSettings?.resolvedThemeMode ?: ThemeMode.SYSTEM
+
+      Row(modifier = Modifier.fillMaxSize()) {
+        val navBarContainer = StockFolioThemeTokens.financial.navBarContainer
+        if (useNavigationRail) {
+          NavigationRail(
+            modifier = Modifier.fillMaxHeight(),
+            containerColor = navBarContainer,
+          ) {
+            Spacer(modifier = Modifier.weight(0.15f))
+            AppTab.entries.forEach { tab ->
+              val selected = !showMarketsDbScreen && selectedTab == tab
+              NavigationRailItem(
+                selected = selected,
+                onClick = {
+                  showMarketsDbScreen = false
+                  selectedTab = tab
+                },
+                icon = {
+                  Icon(
+                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                    contentDescription = tab.title,
+                  )
+                },
+                label = { Text(tab.title) },
+                colors =
+                  NavigationRailItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                  ),
+                modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+              )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+          }
+        }
+
+        Scaffold(
+          modifier = Modifier.weight(1f).fillMaxHeight(),
+          contentWindowInsets = WindowInsets.navigationBars,
+          containerColor = MaterialTheme.colorScheme.background,
+          snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+          topBar = {
+            TopAppBar(
+              windowInsets = WindowInsets.statusBars,
+              colors =
+                TopAppBarDefaults.topAppBarColors(
+                  containerColor = MaterialTheme.colorScheme.background
+                ),
+              navigationIcon = {
+                if (showMarketsDbScreen) {
+                  IconButton(
+                    onClick = { showMarketsDbScreen = false },
+                    modifier = Modifier.size(48.dp).testTag("markets_back_button"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                      contentDescription = "Back",
+                    )
+                  }
+                }
+              },
+              title = {
+                if (showMarketsDbScreen) {
+                  Text(
+                    text = "Market Databases",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                  )
+                } else if (selectedTab == AppTab.OVERVIEW) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  ) {
+                    RoundStockFolioLogo(
+                      size = 34.dp,
+                      borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    )
+                    Text(
+                      text = "Ledgex",
+                      style = MaterialTheme.typography.headlineSmall,
+                      fontWeight = FontWeight.Bold,
+                    )
+                  }
+                } else {
+                  Text(
+                    text = selectedTab.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
+              },
+              actions = {
+                if (currentSettings != null) {
+                  if (currentSettings.appLockEnabled) {
+                    IconButton(
+                      onClick = {
+                        lockErrorMessage = null
+                        hasAutoPromptedForLock = true
+                        isBiometricPromptActive = false
+                        isLocked = true
+                      },
+                      modifier = Modifier.size(48.dp).testTag("topbar_lock_now_button"),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = "Lock Ledgex",
+                      )
+                    }
+                  }
+                  val nextTheme =
+                    when (currentThemeMode) {
+                      ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                      ThemeMode.LIGHT -> ThemeMode.DARK
+                      ThemeMode.DARK -> ThemeMode.SYSTEM
+                    }
+                  val themeIcon =
+                    when (currentThemeMode) {
+                      ThemeMode.SYSTEM -> Icons.Rounded.PhoneAndroid
+                      ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                      ThemeMode.DARK -> Icons.Rounded.DarkMode
+                    }
+                  IconButton(
+                    onClick = { viewModel.setThemeMode(nextTheme) },
+                    modifier = Modifier.size(48.dp).testTag("topbar_theme_cycle_button"),
+                  ) {
+                    Icon(
+                      imageVector = themeIcon,
+                      contentDescription = "Theme: ${currentThemeMode.label}. Tap to switch.",
+                    )
+                  }
+                }
+              },
+            )
+          },
+          floatingActionButton = {
+            if (uiState is UiState.Success &&
+                !showMarketsDbScreen &&
+                selectedTab != AppTab.SETTINGS
+            ) {
+              ExtendedFloatingActionButton(
+                onClick = {
+                  editingRecord = null
+                  prefilledHolding = null
+                  prefilledCatalogItem = null
+                  sheetInitialType = RecordType.BUY
+                  showRecordSheet = true
+                },
+                shape = RoundedCornerShape(20.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text("Add Record", fontWeight = FontWeight.SemiBold) },
+                modifier = Modifier.testTag("fab_add_record"),
+              )
+            }
+          },
+          bottomBar = {
+            if (!useNavigationRail && !showMarketsDbScreen) {
+              NavigationBar(
+                windowInsets = WindowInsets.navigationBars,
+                containerColor = navBarContainer,
+              ) {
+                AppTab.entries.forEach { tab ->
+                  val selected = selectedTab == tab
+                  NavigationBarItem(
+                    selected = selected,
+                    onClick = {
+                      showMarketsDbScreen = false
+                      selectedTab = tab
+                    },
+                    icon = {
+                      Icon(
+                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = tab.title,
+                      )
+                    },
+                    label = { Text(tab.title, maxLines = 1) },
+                    colors =
+                      NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = MaterialTheme.colorScheme.primary,
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                      ),
+                    modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                  )
+                }
+              }
+            }
+          },
+        ) { innerPadding ->
+          when (val state = uiState) {
+            UiState.Loading -> {
+              Box(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentAlignment = Alignment.Center,
+              ) {
+                CircularProgressIndicator()
+              }
+            }
+
+            is UiState.Error -> {
+              Box(
+                modifier = Modifier.fillMaxSize().padding(innerPadding).padding(24.dp),
+                contentAlignment = Alignment.Center,
+              ) {
+                Column(
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.ErrorOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(44.dp),
+                  )
+                  Text(
+                    text = "Unable to load local portfolio",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text = state.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+
+            is UiState.Success -> {
+              val dashboard = state.data
+              val activeView =
+                if (showMarketsDbScreen) ActiveViewKey.MARKETS_DB
+                else
+                  when (selectedTab) {
+                    AppTab.OVERVIEW -> ActiveViewKey.OVERVIEW
+                    AppTab.LEDGER -> ActiveViewKey.LEDGER
+                    AppTab.ANALYTICS -> ActiveViewKey.ANALYTICS
+                    AppTab.SETTINGS -> ActiveViewKey.SETTINGS
+                  }
+
+              AnimatedContent(
+                targetState = activeView,
+                transitionSpec = {
+                  (fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                    scaleIn(
+                      initialScale = 0.975f,
+                      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    ) +
+                    slideInVertically(
+                      animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                    ) { it / 28 })
+                    .togetherWith(
+                      fadeOut(animationSpec = tween(150)) +
+                        scaleOut(targetScale = 0.985f, animationSpec = tween(150)) +
+                        slideOutVertically(animationSpec = tween(150)) { -it / 40 }
+                    )
+                },
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                label = "mainScreenTransition",
+              ) { targetView ->
+                when (targetView) {
+                  ActiveViewKey.OVERVIEW ->
+                    OverviewScreen(
+                      state = dashboard,
+                      isRefreshingQuotes = isRefreshingQuotes,
+                      homeLookupQuery = homeLookupQuery,
+                      homeLookupResults = homeLookupResults,
+                      homeLookupExchange = homeLookupExchange,
+                      inspectedHistory = inspectedHistory,
+                      isLoadingSecurityDetail = isLoadingSecurityDetail,
+                      securityDetailNote = securityDetailNote,
+                      onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
+                      onHomeLookupQueryChange = { q -> viewModel.updateHomeLookupQuery(q) },
+                      onHomeLookupExchangeChange = { ex -> viewModel.setHomeLookupExchange(ex) },
+                      onInspectSecurity = { exCode, sym, fetchRemote ->
+                        viewModel.inspectSecurity(exCode, sym, fetchRemote)
+                      },
+                      onSelectCatalogStockForBuy = { item ->
+                        editingRecord = null
+                        prefilledHolding = null
+                        prefilledCatalogItem = item
+                        sheetInitialType = RecordType.BUY
+                        showRecordSheet = true
+                      },
+                      onQuickAction = { type ->
+                        editingRecord = null
+                        prefilledHolding = null
+                        prefilledCatalogItem = null
+                        sheetInitialType = type
+                        showRecordSheet = true
+                      },
+                      onSellHolding = { holding ->
+                        editingRecord = null
+                        prefilledHolding = holding
+                        prefilledCatalogItem = null
+                        sheetInitialType = RecordType.SELL
+                        showRecordSheet = true
+                      },
+                      onUpdateHoldingPrice = { holding -> priceTargetHolding = holding },
+                      onViewAllLedger = { selectedTab = AppTab.LEDGER },
+                      onOpenAnalytics = { selectedTab = AppTab.ANALYTICS },
+                      onOpenMarketsDb = { showMarketsDbScreen = true },
+                      onRefreshHeldQuotes = {
+                        viewModel.refreshActiveHoldingsQuotes(dashboard.analytics.holdings)
+                      },
+                      onEditRecord = { rec ->
+                        editingRecord = rec
+                        prefilledHolding = null
+                        prefilledCatalogItem = null
+                        sheetInitialType = rec.recordType
+                        showRecordSheet = true
+                      },
+                    )
+
+                  ActiveViewKey.LEDGER ->
+                    LedgerScreen(
+                      state = dashboard,
+                      onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
+                      onEditRecord = { rec ->
+                        editingRecord = rec
+                        prefilledHolding = null
+                        prefilledCatalogItem = null
+                        sheetInitialType = rec.recordType
+                        showRecordSheet = true
+                      },
+                      onDeleteRecord = { rec ->
+                        viewModel.deleteRecord(rec.id, dashboard.settings, context)
+                      },
+                    )
+
+                  ActiveViewKey.ANALYTICS ->
+                    AnalyticsScreen(
+                      state = dashboard,
+                      onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
+                      onUpdatePrice = { holding -> priceTargetHolding = holding },
+                    )
+
+                  ActiveViewKey.SETTINGS ->
+                    SettingsScreen(
+                      state = dashboard,
+                      isDriveBusy = isDriveBusy,
+                      isRemoteBusy = isRemoteBusy,
+                      onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
+                      onColorThemeChange = { preset -> viewModel.setColorTheme(preset) },
+                      onFontPresetChange = { preset -> viewModel.setFontPreset(preset) },
+                      onCurrencyChange = { symbol -> viewModel.setCurrencySymbol(symbol) },
+                      onAddCategory = { cat -> viewModel.addCategory(cat, dashboard.settings) },
+                      onRemoveCategory = { cat -> viewModel.removeCategory(cat, dashboard.settings) },
+                      onRestoreDefaultCategories = {
+                        viewModel.resetDefaultCategories(dashboard.settings)
+                      },
+                      onAddMarket = { mkt -> viewModel.addMarket(mkt, dashboard.settings) },
+                      onRemoveMarket = { mkt -> viewModel.removeMarket(mkt, dashboard.settings) },
+                      onAddMarketBoard = { board ->
+                        viewModel.addMarketBoard(board, dashboard.settings)
+                      },
+                      onRemoveMarketBoard = { board ->
+                        viewModel.removeMarketBoard(board, dashboard.settings)
+                      },
+                      onRestoreDefaultMarketBoards = {
+                        viewModel.resetDefaultMarketBoards(dashboard.settings)
+                      },
+                      onOpenMarketsDb = { showMarketsDbScreen = true },
+                      onSelectBackupProvider = { provider -> viewModel.setBackupProvider(provider) },
+                      onConnectGoogle = {
+                        suppressNextBackgroundLock = true
+                        viewModel.connectGoogleForDrive(context)
+                      },
+                      onDisconnectGoogle = { viewModel.disconnectGoogle(context) },
+                      onBackupToDrive = { viewModel.backupToGoogleDrive(context) },
+                      onRestoreFromDrive = { viewModel.restoreFromGoogleDrive(context) },
+                      onAutoDriveSyncChange = { enabled -> viewModel.setAutoDriveSync(enabled) },
+                      onSaveAndTestRemote = { provider, url, user, secret, folder ->
+                        viewModel.saveAndTestRemoteBackup(context, provider, url, user, secret, folder)
+                      },
+                      onBackupToRemote = { provider, url, user, secret, folder ->
+                        viewModel.backupToRemoteProvider(context, provider, url, user, secret, folder)
+                      },
+                      onRestoreFromRemote = { provider, url, user, secret, folder ->
+                        viewModel.restoreFromRemoteProvider(context, provider, url, user, secret, folder)
+                      },
+                      onAutoRemoteSyncChange = { enabled -> viewModel.setAutoRemoteSync(enabled) },
+                      onClearRemoteConfig = { viewModel.clearRemoteBackupConfig(context) },
+                      onExportBackupFile = { uri, format ->
+                        suppressNextBackgroundLock = false
+                        viewModel.exportBackupToFile(context, uri, format)
+                      },
+                      onImportBackupFile = { uri ->
+                        suppressNextBackgroundLock = false
+                        viewModel.importBackupFromFile(context, uri)
+                      },
+                      onSelectLocalAutoBackupFolder = { uri ->
+                        suppressNextBackgroundLock = false
+                        viewModel.configureLocalAutoBackupFolder(context, uri)
+                      },
+                      onLocalAutoBackupFrequencyChange = { freq ->
+                        viewModel.setLocalAutoBackupFrequency(context, freq)
+                      },
+                      onRunLocalAutoBackupNow = {
+                        viewModel.runLocalAutoBackupNow(context)
+                      },
+                      onClearLocalAutoBackupFolder = {
+                        viewModel.clearLocalAutoBackupFolder(context)
+                      },
+                      onSaveBrokerageAccount = { account ->
+                        viewModel.saveBrokerageAccount(account)
+                      },
+                      onDeleteBrokerageAccount = { accountId ->
+                        viewModel.deleteBrokerageAccount(accountId)
+                      },
+                      onTradeFeeSettingsChange = { mode, pct ->
+                        viewModel.setTradeFeeSettings(mode, pct)
+                      },
+                      onAppLockToggleRequest = { wantEnable ->
+                        val activity = context.findFragmentActivity()
+                        if (activity == null) {
+                          viewModel.showMessage("Biometric verification requires an active window")
+                        } else {
+                          isBiometricPromptActive = true
+                          BiometricLockManager.authenticate(
+                            activity = activity,
+                            title = if (wantEnable) "Enable App Lock" else "Disable App Lock",
+                            subtitle = "Confirm with Face Unlock, Fingerprint, or PIN",
+                            description =
+                              if (wantEnable)
+                                "Verify your biometric credential to protect Ledgex."
+                              else "Verify your identity before turning off App Lock.",
+                            onSuccess = {
+                              isBiometricPromptActive = false
+                              viewModel.setAppLockEnabled(wantEnable)
+                            },
+                            onCancel = { isBiometricPromptActive = false },
+                            onError = { err ->
+                              isBiometricPromptActive = false
+                              viewModel.showMessage(err)
+                            },
+                          )
+                        }
+                      },
+                      onLockOnBackgroundChange = { enabled ->
+                        viewModel.setLockOnBackground(enabled)
+                      },
+                      onTestAppLockPrompt = {
+                        lockErrorMessage = null
+                        hasAutoPromptedForLock = true
+                        isBiometricPromptActive = false
+                        isLocked = true
+                      },
+                      onBeforeExternalPicker = { suppressNextBackgroundLock = true },
+                    )
+
+                  ActiveViewKey.MARKETS_DB ->
+                    ExchangesScreen(
+                      state = dashboard,
+                      catalogResults = catalogResults,
+                      catalogSearchQuery = catalogSearchQuery,
+                      selectedExchangeFilter = catalogExchangeFilter,
+                      selectedSecurityType = catalogSecurityTypeFilter,
+                      inspectedHistory = inspectedHistory,
+                      isLoadingSecurityDetail = isLoadingSecurityDetail,
+                      securityDetailNote = securityDetailNote,
+                      syncingExchangeCode = syncingExchangeCode,
+                      isRefreshingQuotes = isRefreshingQuotes,
+                      onSearchChange = { q -> viewModel.updateCatalogSearch(q) },
+                      onExchangeFilterChange = { code -> viewModel.setCatalogExchangeFilter(code) },
+                      onSecurityTypeFilterChange = { secType ->
+                        viewModel.setCatalogSecurityTypeFilter(secType)
+                      },
+                      onInspectSecurity = { exCode, sym, fetchRemote ->
+                        viewModel.inspectSecurity(exCode, sym, fetchRemote)
+                      },
+                      onSaveMarketProxyUrl = { url -> viewModel.setMarketProxyUrl(url) },
+                      onPullExchange = { ex -> viewModel.pullExchangeDatabase(ex) },
+                      onAddCustomExchange = { code, name, srcType, url, pullNow ->
+                        viewModel.addCustomExchange(code, name, srcType, url, pullNow)
+                      },
+                      onImportExchangeFile = { code, name, uri ->
+                        suppressNextBackgroundLock = false
+                        viewModel.importExchangeFile(context, code, name, uri)
+                      },
+                      onAddManualStock = { exCode, sym, company, cat, price ->
+                        viewModel.addManualStockToCatalog(exCode, sym, company, cat, price)
+                      },
+                      onRemoveExchange = { code -> viewModel.removeExchange(code) },
+                      onRefreshHeldQuotes = {
+                        viewModel.refreshActiveHoldingsQuotes(dashboard.analytics.holdings)
+                      },
+                      onSelectStockForBuy = { item ->
+                        editingRecord = null
+                        prefilledHolding = null
+                        prefilledCatalogItem = item
+                        sheetInitialType = RecordType.BUY
+                        showRecordSheet = true
+                      },
+                      onBeforeExternalPicker = { suppressNextBackgroundLock = true },
+                    )
+                }
+              }
+
+              if (showRecordSheet) {
+                RecordEntrySheet(
+                  initialType = sheetInitialType,
+                  editingRecord = editingRecord,
+                  prefilledHolding = prefilledHolding,
+                  prefilledCatalogItem = prefilledCatalogItem,
+                  catalogResults = sheetCatalogResults,
+                  isEnrichingSecurity = isEnrichingCatalogSecurity,
+                  onSearchCatalog = { q, preferredEx ->
+                    viewModel.updateSheetCatalogSearch(q, preferredEx)
+                  },
+                  onEnrichSecurity = { exCode, sym ->
+                    viewModel.enrichCatalogSecurity(exCode, sym)
+                  },
+                  settings = dashboard.settings,
+                  accounts = dashboard.accounts,
+                  selectedAccountId = dashboard.selectedAccountId,
+                  cashBalance = dashboard.analytics.cashBalance,
+                  holdings = dashboard.analytics.holdings,
+                  isSaving = isSaving,
+                  onSave = { record ->
+                    viewModel.saveRecord(
+                      record = record,
+                      currentSettings = dashboard.settings,
+                      isEdit = editingRecord != null,
+                      context = context,
+                      onSuccess = {
+                        showRecordSheet = false
+                        editingRecord = null
+                        prefilledHolding = null
+                        prefilledCatalogItem = null
+                      },
+                    )
+                  },
+                  onOpenCategoryManager = { showCategoryManager = true },
+                  onDismiss = {
+                    showRecordSheet = false
+                    editingRecord = null
+                    prefilledHolding = null
+                    prefilledCatalogItem = null
+                  },
+                )
+              }
+
+              if (showCategoryManager) {
+                CategoryManagerDialog(
+                  categories = dashboard.settings.categories,
+                  onAddCategory = { cat -> viewModel.addCategory(cat, dashboard.settings) },
+                  onRemoveCategory = { cat -> viewModel.removeCategory(cat, dashboard.settings) },
+                  onRestoreDefaults = { viewModel.resetDefaultCategories(dashboard.settings) },
+                  onDismiss = { showCategoryManager = false },
+                )
+              }
+
+              priceTargetHolding?.let { holding ->
+                UpdatePriceDialog(
+                  holding = holding,
+                  currencySymbol = dashboard.settings.currencySymbol,
+                  onSavePrice = { newPrice ->
+                    viewModel.updateMarketPrice(holding.symbol, holding.marketType, newPrice)
+                    priceTargetHolding = null
+                  },
+                  onDismiss = { priceTargetHolding = null },
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+
+    AppLockOverlay(
+      visible = !showOpeningSplash && isLocked,
+      errorMessage = lockErrorMessage,
+      onRequestUnlock = { triggerBiometricUnlock(true) },
+    )
+
+    AppOpeningSplashOverlay(
+      visible = showOpeningSplash,
+      onFinished = { showOpeningSplash = false },
+    )
+  }
+}

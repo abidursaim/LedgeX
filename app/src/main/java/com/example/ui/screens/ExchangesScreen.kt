@@ -1,0 +1,1038 @@
+package com.example.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.OfflinePin
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.model.ExchangeDatabase
+import com.example.model.ExchangeSourceType
+import com.example.model.HistoricalPriceBar
+import com.example.model.SecurityType
+import com.example.model.StockCatalogItem
+import com.example.ui.FormatUtils
+import com.example.ui.PortfolioDashboardState
+import com.example.ui.components.StockDetailInspectDialog
+import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.tabularMono
+
+private val PRESET_EXCHANGE_CODES = setOf("DSE", "CSE", "NASDAQ", "NYSE_US")
+
+@Composable
+fun ExchangesScreen(
+  state: PortfolioDashboardState,
+  catalogResults: List<StockCatalogItem>,
+  catalogSearchQuery: String,
+  selectedExchangeFilter: String,
+  selectedSecurityType: SecurityType = SecurityType.ALL,
+  inspectedHistory: List<HistoricalPriceBar> = emptyList(),
+  isLoadingSecurityDetail: Boolean = false,
+  securityDetailNote: String? = null,
+  syncingExchangeCode: String?,
+  isRefreshingQuotes: Boolean,
+  onSearchChange: (String) -> Unit,
+  onExchangeFilterChange: (String) -> Unit,
+  onSecurityTypeFilterChange: (SecurityType) -> Unit = {},
+  onInspectSecurity: (exchangeCode: String, symbol: String, fetchRemote: Boolean) -> Unit = { _, _, _ -> },
+  onSaveMarketProxyUrl: (String) -> Unit = {},
+  onPullExchange: (ExchangeDatabase) -> Unit,
+  onAddCustomExchange:
+    (
+      code: String,
+      displayName: String,
+      sourceType: ExchangeSourceType,
+      sourceUrl: String,
+      pullImmediately: Boolean,
+    ) -> Unit,
+  onImportExchangeFile: (code: String, displayName: String, uri: Uri) -> Unit,
+  onAddManualStock:
+    (
+      exchangeCode: String,
+      symbol: String,
+      companyName: String,
+      shareCategory: String,
+      lastPrice: Double,
+    ) -> Unit,
+  onRemoveExchange: (String) -> Unit,
+  onRefreshHeldQuotes: () -> Unit,
+  onSelectStockForBuy: (StockCatalogItem) -> Unit,
+  onBeforeExternalPicker: () -> Unit = {},
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val currency = state.settings.currencySymbol
+
+  var showAddExchangeDialog by remember { mutableStateOf(false) }
+  var showManualStockDialog by remember { mutableStateOf(false) }
+  var showProxyDialog by remember { mutableStateOf(false) }
+  var pendingImportTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+  var inspectedStock by remember { mutableStateOf<StockCatalogItem?>(null) }
+  var sortByPriceDesc by remember { mutableStateOf(false) }
+
+  val displayedCatalogResults =
+    remember(catalogResults, sortByPriceDesc) {
+      if (sortByPriceDesc) {
+        catalogResults.sortedWith(
+          compareByDescending<StockCatalogItem> { it.resolvedPrice ?: -1.0 }.thenBy { it.symbol }
+        )
+      } else {
+        catalogResults
+      }
+    }
+
+  val filePickerLauncher =
+    rememberLauncherForActivityResult(
+      contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+      val target = pendingImportTarget
+      pendingImportTarget = null
+      if (uri != null && target != null) {
+        onImportExchangeFile(target.first, target.second, uri)
+      }
+    }
+
+  Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    LazyColumn(
+      modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      // Offline Catalog Summary & Actions Header
+      item {
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainerLow,
+          shape = RoundedCornerShape(26.dp),
+          modifier = Modifier.fillMaxWidth().testTag("exchanges_summary_card"),
+        ) {
+          Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.size(44.dp)
+                      .clip(CircleShape)
+                      .background(MaterialTheme.colorScheme.primaryContainer),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Storage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                  )
+                }
+                Column {
+                  Text(
+                    text = "Offline Stock Databases",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text =
+                      "${state.totalCatalogCount} stocks cached locally across ${state.exchanges.size} markets",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+            }
+
+            Text(
+              text =
+                "Pull DSE, CSE, US, or custom exchange lists once. Search and select stocks offline anytime, and refresh online whenever you want updated prices.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Row(
+              modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              FilledTonalButton(
+                onClick = onRefreshHeldQuotes,
+                enabled = !isRefreshingQuotes && state.analytics.holdings.isNotEmpty(),
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("refresh_held_quotes_button"),
+              ) {
+                if (isRefreshingQuotes) {
+                  CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                  Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(modifier = Modifier.size(6.dp))
+                Text(if (isRefreshingQuotes) "Updating..." else "Refresh Held Quotes")
+              }
+
+              OutlinedButton(
+                onClick = { showAddExchangeDialog = true },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("add_exchange_db_button"),
+              ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(4.dp))
+                Text("Add Exchange DB")
+              }
+
+              OutlinedButton(
+                onClick = { showManualStockDialog = true },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("add_manual_stock_button"),
+              ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(4.dp))
+                Text("Add Stock")
+              }
+
+              OutlinedButton(
+                onClick = { showProxyDialog = true },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("market_proxy_button"),
+              ) {
+                Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(4.dp))
+                Text(if (state.settings.marketProxyUrl.isNotBlank()) "Proxy: On" else "Proxy URL")
+              }
+            }
+          }
+        }
+      }
+
+      // Exchange Databases Section
+      item {
+        Text(
+          text = "Exchange Sources",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+        )
+      }
+
+      items(state.exchanges, key = { it.code }) { exchange ->
+        ExchangeSourceCard(
+          exchange = exchange,
+          isSyncing = syncingExchangeCode == exchange.code,
+          isPreset = exchange.code in PRESET_EXCHANGE_CODES,
+          onPull = { onPullExchange(exchange) },
+          onImportFile = {
+            pendingImportTarget = exchange.code to exchange.displayName
+            onBeforeExternalPicker()
+            filePickerLauncher.launch(arrayOf("text/*", "application/json", "application/csv", "*/*"))
+          },
+          onRemove = { onRemoveExchange(exchange.code) },
+        )
+      }
+
+      // Offline Stock Search & Catalog Browser
+      item {
+        Column(
+          modifier = Modifier.padding(top = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "Offline Stock Catalog",
+              style = MaterialTheme.typography.titleLarge,
+              fontWeight = FontWeight.Bold,
+            )
+            FilterChip(
+              selected = sortByPriceDesc,
+              onClick = { sortByPriceDesc = !sortByPriceDesc },
+              label = { Text(if (sortByPriceDesc) "Sort: Price ↓" else "Sort: A–Z") },
+              shape = RoundedCornerShape(100.dp),
+            )
+          }
+
+          OutlinedTextField(
+            value = catalogSearchQuery,
+            onValueChange = onSearchChange,
+            placeholder = { Text("Search symbol or company offline...") },
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            trailingIcon = {
+              if (catalogSearchQuery.isNotEmpty()) {
+                IconButton(onClick = { onSearchChange("") }) {
+                  Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                }
+              }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(100.dp),
+            modifier = Modifier.fillMaxWidth().testTag("catalog_search_input"),
+          )
+
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            FilterChip(
+              selected = selectedExchangeFilter.isBlank(),
+              onClick = { onExchangeFilterChange("") },
+              label = { Text("All (${state.totalCatalogCount})") },
+              shape = RoundedCornerShape(100.dp),
+            )
+            state.exchanges.forEach { ex ->
+              FilterChip(
+                selected = selectedExchangeFilter.equals(ex.code, ignoreCase = true),
+                onClick = {
+                  onExchangeFilterChange(
+                    if (selectedExchangeFilter.equals(ex.code, ignoreCase = true)) "" else ex.code
+                  )
+                },
+                label = { Text("${ex.code} (${ex.stockCount})") },
+                shape = RoundedCornerShape(100.dp),
+              )
+            }
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            SecurityType.entries.forEach { secType ->
+              FilterChip(
+                selected = selectedSecurityType == secType,
+                onClick = { onSecurityTypeFilterChange(secType) },
+                label = { Text(secType.label) },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.testTag("security_type_${secType.name.lowercase()}"),
+              )
+            }
+          }
+        }
+      }
+
+      if (displayedCatalogResults.isEmpty()) {
+        item {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(24.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.CloudDownload,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(36.dp),
+              )
+              Text(
+                text =
+                  if (state.totalCatalogCount == 0) "No exchange stocks pulled yet"
+                  else "No stocks match your filter",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text =
+                  if (state.totalCatalogCount == 0)
+                    "Tap Pull on DSE, CSE, NASDAQ, or NYSE_US above, paste any market URL, import CSV/JSON, or add stocks manually."
+                  else "Try another symbol or clear the exchange filter.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      } else {
+        items(displayedCatalogResults, key = { it.catalogId }) { item ->
+          CatalogStockRow(
+            item = item,
+            currencySymbol = currency,
+            onInspect = {
+              inspectedStock = item
+              onInspectSecurity(item.exchangeCode, item.symbol, false)
+            },
+            onBuy = { onSelectStockForBuy(item) },
+          )
+        }
+      }
+    }
+  }
+
+  if (showAddExchangeDialog) {
+    AddExchangeDialog(
+      onAddUrlExchange = { code, name, url, pullNow ->
+        onAddCustomExchange(code, name, ExchangeSourceType.CUSTOM_URL, url, pullNow)
+        showAddExchangeDialog = false
+      },
+      onPickLocalFile = { code, name ->
+        showAddExchangeDialog = false
+        pendingImportTarget = code to name
+        onBeforeExternalPicker()
+        filePickerLauncher.launch(arrayOf("text/*", "application/json", "application/csv", "*/*"))
+      },
+      onDismiss = { showAddExchangeDialog = false },
+    )
+  }
+
+  if (showManualStockDialog) {
+    AddManualStockDialog(
+      existingExchanges = state.exchanges.map { it.code },
+      categories = state.settings.categories,
+      onSave = { exCode, sym, company, cat, price ->
+        onAddManualStock(exCode, sym, company, cat, price)
+        showManualStockDialog = false
+      },
+      onDismiss = { showManualStockDialog = false },
+    )
+  }
+
+  if (showProxyDialog) {
+    MarketProxyDialog(
+      currentProxyUrl = state.settings.marketProxyUrl,
+      onSave = { url ->
+        onSaveMarketProxyUrl(url)
+        showProxyDialog = false
+      },
+      onDismiss = { showProxyDialog = false },
+    )
+  }
+
+  inspectedStock?.let { initialItem ->
+    val liveItem =
+      catalogResults.firstOrNull {
+        it.exchangeCode == initialItem.exchangeCode && it.symbol == initialItem.symbol
+      } ?: initialItem
+    StockDetailInspectDialog(
+      item = liveItem,
+      currencySymbol = currency,
+      inspectedHistory = inspectedHistory,
+      isLoadingSecurityDetail = isLoadingSecurityDetail,
+      securityDetailNote = securityDetailNote,
+      onFetchDetailsAndHistory = { onInspectSecurity(liveItem.exchangeCode, liveItem.symbol, true) },
+      onBuy = { chosen ->
+        inspectedStock = null
+        onSelectStockForBuy(chosen)
+      },
+      onDismiss = { inspectedStock = null },
+    )
+  }
+}
+
+@Composable
+private fun MarketProxyDialog(
+  currentProxyUrl: String,
+  onSave: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  var proxyText by remember(currentProxyUrl) { mutableStateOf(currentProxyUrl) }
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(28.dp),
+    title = { Text("Market Relay / Proxy URL", fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+          text =
+            "Optional HTTPS relay URL if your network rate-limits direct requests to DSE or CSE. Leave blank for direct Android fetch.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        OutlinedTextField(
+          value = proxyText,
+          onValueChange = { proxyText = it.trim() },
+          label = { Text("Proxy Base URL (optional)") },
+          placeholder = { Text("https://your-relay.example.com/proxy?url={url}") },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth().testTag("market_proxy_url_input"),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onSave(proxyText.trim()) },
+        shape = RoundedCornerShape(100.dp),
+        modifier = Modifier.testTag("save_market_proxy_button"),
+      ) {
+        Text("Save")
+      }
+    },
+    dismissButton = {
+      Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (currentProxyUrl.isNotBlank()) {
+          TextButton(onClick = { onSave("") }) { Text("Clear") }
+        }
+        TextButton(onClick = onDismiss) { Text("Cancel") }
+      }
+    },
+  )
+}
+
+@Composable
+private fun ExchangeSourceCard(
+  exchange: ExchangeDatabase,
+  isSyncing: Boolean,
+  isPreset: Boolean,
+  onPull: () -> Unit,
+  onImportFile: () -> Unit,
+  onRemove: () -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = RoundedCornerShape(22.dp),
+    modifier = Modifier.fillMaxWidth().animateContentSize().testTag("exchange_card_${exchange.code}"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          modifier = Modifier.weight(1f),
+        ) {
+          Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = RoundedCornerShape(12.dp),
+          ) {
+            Text(
+              text = exchange.code,
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+          }
+          Column {
+            Text(
+              text = exchange.displayName,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+              if (exchange.stockCount > 0) {
+                Icon(
+                  imageVector = Icons.Rounded.OfflinePin,
+                  contentDescription = "Available offline",
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(14.dp),
+                )
+              }
+              Text(
+                text =
+                  if (exchange.stockCount > 0)
+                    "${exchange.stockCount} stocks • ${FormatUtils.formatDate(exchange.lastSyncedMillis)}"
+                  else "Not pulled yet",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          if (!isPreset) {
+            IconButton(
+              onClick = onRemove,
+              modifier = Modifier.size(40.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "Remove ${exchange.code}",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+
+          if (exchange.sourceType == ExchangeSourceType.LOCAL_FILE) {
+            FilledTonalButton(
+              onClick = onImportFile,
+              enabled = !isSyncing,
+              shape = RoundedCornerShape(100.dp),
+              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+            ) {
+              Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.size(6.dp))
+              Text("Import")
+            }
+          } else {
+            FilledTonalButton(
+              onClick = onPull,
+              enabled = !isSyncing,
+              shape = RoundedCornerShape(100.dp),
+              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+              modifier = Modifier.testTag("pull_exchange_${exchange.code}"),
+            ) {
+              if (isSyncing) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+              } else {
+                Icon(
+                  imageVector =
+                    if (exchange.stockCount > 0) Icons.Rounded.Refresh
+                    else Icons.Rounded.CloudDownload,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+              Spacer(modifier = Modifier.size(6.dp))
+              Text(
+                when {
+                  isSyncing -> "Pulling..."
+                  exchange.stockCount > 0 -> "Update"
+                  else -> "Pull"
+                }
+              )
+            }
+          }
+        }
+      }
+
+      if (exchange.lastError.isNotBlank()) {
+        Text(
+          text = exchange.lastError,
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.error,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun CatalogStockRow(
+  item: StockCatalogItem,
+  currencySymbol: String,
+  onInspect: () -> Unit,
+  onBuy: () -> Unit,
+) {
+  val financial = StockFolioThemeTokens.financial
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = RoundedCornerShape(18.dp),
+    modifier =
+      Modifier.fillMaxWidth()
+        .clip(RoundedCornerShape(18.dp))
+        .clickable(onClick = onInspect)
+        .testTag("catalog_item_${item.exchangeCode}_${item.symbol}"),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.size(42.dp),
+      ) {
+        Box(contentAlignment = Alignment.Center) {
+          Text(
+            text = item.symbol.take(4),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+          )
+        }
+      }
+
+      Column(modifier = Modifier.weight(1f)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Text(
+            text = item.symbol,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+          )
+          Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = RoundedCornerShape(100.dp),
+          ) {
+            Text(
+              text =
+                if (item.shareCategory.isNotBlank()) "${item.exchangeCode} • ${item.shareCategory}"
+                else item.exchangeCode,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            )
+          }
+        }
+        Text(
+          text =
+            buildString {
+              append(item.companyName)
+              if (item.securityType != SecurityType.ALL && item.securityType != SecurityType.EQUITY) {
+                append(" • ")
+                append(item.securityType.label)
+              }
+              if (!item.sector.isNullOrBlank()) {
+                append(" • ")
+                append(item.sector)
+              }
+            },
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+
+      Column(horizontalAlignment = Alignment.End) {
+        val displayPrice = item.resolvedPrice
+        Text(
+          text =
+            if (displayPrice != null) FormatUtils.formatCurrency(displayPrice, currencySymbol)
+            else "--",
+          style = MaterialTheme.typography.titleSmall.tabularMono(),
+          fontWeight = FontWeight.Bold,
+          color =
+            if (displayPrice != null) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val displayChange = item.changePctNullable ?: item.changePct.takeIf { it != 0.0 }
+        if (displayChange != null) {
+          Text(
+            text = FormatUtils.formatPercent(displayChange),
+            style = MaterialTheme.typography.labelSmall.tabularMono(),
+            color = if (displayChange >= 0.0) financial.gain else financial.loss,
+          )
+        }
+      }
+
+      FilledTonalButton(
+        onClick = onBuy,
+        shape = RoundedCornerShape(100.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        modifier = Modifier.height(36.dp),
+      ) {
+        Icon(Icons.Rounded.ShoppingBag, contentDescription = null, modifier = Modifier.size(14.dp))
+        Spacer(modifier = Modifier.size(4.dp))
+        Text("Buy", style = MaterialTheme.typography.labelMedium)
+      }
+    }
+  }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddExchangeDialog(
+  onAddUrlExchange: (code: String, name: String, url: String, pullNow: Boolean) -> Unit,
+  onPickLocalFile: (code: String, name: String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  var isUrlMode by remember { mutableStateOf(true) }
+  var code by remember { mutableStateOf("") }
+  var displayName by remember { mutableStateOf("") }
+  var sourceUrl by remember { mutableStateOf("") }
+  var pullNow by remember { mutableStateOf(true) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(28.dp),
+    title = { Text("Add Market Database", fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+          SegmentedButton(
+            selected = isUrlMode,
+            onClick = { isUrlMode = true },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+          ) {
+            Text("Market URL", maxLines = 1)
+          }
+          SegmentedButton(
+            selected = !isUrlMode,
+            onClick = { isUrlMode = false },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+          ) {
+            Text("Local File", maxLines = 1)
+          }
+        }
+
+        if (isUrlMode) {
+          OutlinedTextField(
+            value = sourceUrl,
+            onValueChange = { raw ->
+              val cleaned = raw.trim()
+              sourceUrl = cleaned
+              if (code.isBlank()) {
+                val lower = cleaned.lowercase()
+                when {
+                  lower.contains("dse.com.bd") || lower.contains("dsebd") -> {
+                    code = "DSE"
+                    if (displayName.isBlank()) displayName = "Dhaka Stock Exchange"
+                  }
+                  lower.contains("cse.com.bd") -> {
+                    code = "CSE"
+                    if (displayName.isBlank()) displayName = "Chittagong Stock Exchange"
+                  }
+                  lower.contains("nasdaq") -> {
+                    code = "NASDAQ"
+                    if (displayName.isBlank()) displayName = "NASDAQ"
+                  }
+                }
+              }
+            },
+            label = { Text("Market URL (HTML, JSON, or CSV)") },
+            placeholder = { Text("https://www.dse.com.bd/markets/latest-share-price?sort=ltp") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("add_exchange_url_input"),
+          )
+        }
+
+        OutlinedTextField(
+          value = code,
+          onValueChange = { code = it.uppercase().take(16) },
+          label = { Text("Exchange Code (e.g. DSE, LSE, TSX)") },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth().testTag("add_exchange_code_input"),
+        )
+
+        OutlinedTextField(
+          value = displayName,
+          onValueChange = { displayName = it.take(40) },
+          label = { Text("Exchange Name (optional)") },
+          singleLine = true,
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+
+        if (isUrlMode) {
+          Text(
+            text = "Automatically extracts symbols, prices & categories from market pages, JSON APIs, or CSV files and arranges them offline.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("Pull & arrange immediately", style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = pullNow, onCheckedChange = { pullNow = it })
+          }
+        } else {
+          Text(
+            text = "Import a .csv or .json stock list from your device to query 100% offline.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          val cleanCode = code.trim().uppercase()
+          val cleanName = displayName.trim().ifBlank { cleanCode }
+          if (isUrlMode) {
+            onAddUrlExchange(cleanCode, cleanName, sourceUrl.trim(), pullNow)
+          } else {
+            onPickLocalFile(cleanCode, cleanName)
+          }
+        },
+        enabled = code.isNotBlank() && (!isUrlMode || sourceUrl.startsWith("http", ignoreCase = true)),
+        shape = RoundedCornerShape(100.dp),
+        modifier = Modifier.testTag("confirm_add_exchange_button"),
+      ) {
+        Text(if (isUrlMode) "Pull & Save" else "Choose File")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancel") }
+    },
+  )
+}
+
+@Composable
+private fun AddManualStockDialog(
+  existingExchanges: List<String>,
+  categories: List<String>,
+  onSave:
+    (
+      exchangeCode: String,
+      symbol: String,
+      companyName: String,
+      shareCategory: String,
+      lastPrice: Double,
+    ) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  var exchangeCode by remember { mutableStateOf(existingExchanges.firstOrNull() ?: "DSE") }
+  var symbol by remember { mutableStateOf("") }
+  var companyName by remember { mutableStateOf("") }
+  var shareCategory by remember { mutableStateOf(categories.firstOrNull() ?: "A") }
+  var priceText by remember { mutableStateOf("") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(28.dp),
+    title = { Text("Add Offline Stock", fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+          value = exchangeCode,
+          onValueChange = { exchangeCode = it.uppercase().take(16) },
+          label = { Text("Exchange / Market (e.g. DSE, CSE)") },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = symbol,
+          onValueChange = { symbol = it.uppercase().take(20) },
+          label = { Text("Symbol (e.g. GP, AAPL)") },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+          value = companyName,
+          onValueChange = { companyName = it.take(80) },
+          label = { Text("Company Name") },
+          singleLine = true,
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          OutlinedTextField(
+            value = shareCategory,
+            onValueChange = { shareCategory = it.take(16) },
+            label = { Text("Category") },
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.weight(1f),
+          )
+          OutlinedTextField(
+            value = priceText,
+            onValueChange = { input ->
+              if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
+                priceText = input
+              }
+            },
+            label = { Text("Last Price") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          onSave(
+            exchangeCode.trim().uppercase(),
+            symbol.trim().uppercase(),
+            companyName.trim().ifBlank { symbol.trim().uppercase() },
+            shareCategory.trim(),
+            priceText.toDoubleOrNull() ?: 0.0,
+          )
+        },
+        enabled = exchangeCode.isNotBlank() && symbol.isNotBlank(),
+        shape = RoundedCornerShape(100.dp),
+      ) {
+        Text("Save Offline")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancel") }
+    },
+  )
+}

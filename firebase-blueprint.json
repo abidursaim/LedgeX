@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserPortfolioSettings": {
+      "title": "UserPortfolioSettings",
+      "description": "Per-user portfolio preferences including currency symbol, theme sync mode, custom share categories, and market list.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID."
+        },
+        "currencySymbol": {
+          "type": "string",
+          "description": "Display currency symbol (e.g., $, ৳, €, £, ₹)."
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["SYSTEM", "LIGHT", "DARK"],
+          "description": "App theme preference supporting system sync."
+        },
+        "categories": {
+          "type": "array",
+          "description": "Editable list of share categories (defaults: A, B, C, N, Z)."
+        },
+        "markets": {
+          "type": "array",
+          "description": "Saved list of share market types."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "currencySymbol",
+        "themeMode",
+        "categories",
+        "markets",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerRecord": {
+      "title": "LedgerRecord",
+      "description": "A cash deposit, cash withdrawal, share buy, or share sell transaction record.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase user UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["DEPOSIT", "WITHDRAWAL", "BUY", "SELL"],
+          "description": "Ledger transaction type."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Cash amount for deposit/withdrawal, or quantity * pricePerShare for share trades."
+        },
+        "fee": {
+          "type": "number",
+          "description": "Brokerage buying or selling fee (0 for cash entries unless specified)."
+        },
+        "marketType": {
+          "type": "string",
+          "description": "Manual share market type (e.g., DSE, CSE, NYSE, NASDAQ)."
+        },
+        "shareCategory": {
+          "type": "string",
+          "description": "Share category (e.g., A, B, C, N, Z, or custom)."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Stock ticker symbol or company identifier."
+        },
+        "quantity": {
+          "type": "number",
+          "description": "Number of shares bought or sold."
+        },
+        "pricePerShare": {
+          "type": "number",
+          "description": "Execution price per share."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional transaction memo or note."
+        },
+        "tradeTimestampMillis": {
+          "type": "integer",
+          "description": "Transaction timestamp in epoch milliseconds."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "type",
+        "amount",
+        "fee",
+        "marketType",
+        "shareCategory",
+        "symbol",
+        "quantity",
+        "pricePerShare",
+        "note",
+        "tradeTimestampMillis",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockQuote": {
+      "title": "StockQuote",
+      "description": "User-updated current market price override for a held stock.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase user UID."
+        },
+        "symbol": {
+          "type": "string",
+          "description": "Stock ticker symbol."
+        },
+        "marketType": {
+          "type": "string",
+          "description": "Share market type."
+        },
+        "currentPrice": {
+          "type": "number",
+          "description": "Latest market price per share."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "symbol",
+        "marketType",
+        "currentPrice",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPortfolioSettings" },
+      "description": "User portfolio settings, custom share categories, and theme/currency preferences."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/LedgerRecord" },
+      "description": "User stock trades (buy/sell) and cash (deposit/withdrawal) ledger records."
+    },
+    "/users/{userId}/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/StockQuote" },
+      "description": "User market price overrides per holding for live equity and unrealized P&L."
+    }
+  }
+}

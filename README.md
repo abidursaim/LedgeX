@@ -1,159 +1,172 @@
-<div align="center">◈ LedgeX
 
-Your Investments. Your Records. Your Control.
+<h1 align="center">LedgeX</h1>
 
-A personal stock portfolio and investment ledger for Android.
+<p align="center">
+  <strong>Your Investments. Your Records. Your Control.</strong>
+</p>
 
-Manage deposits, withdrawals, stock transactions, commissions, and portfolio records — all in one place.
+<p align="center">
+  A personal stock portfolio and investment ledger.
+  <br>
+  Record, organize, and manage your investment activity in one place.
+</p>
 
-<br/>""Platform" (https://img.shields.io/badge/Platform-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)" (https://developer.android.com/)
-""Language" (https://img.shields.io/badge/Language-Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)" (https://kotlinlang.org/)
-""UI" (https://img.shields.io/badge/UI-Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)" (https://developer.android.com/compose)
+<p align="center">
+  <a href="https://github.com/abidursaim/LedgeX-">
+    <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=flat-square&logo=github" alt="GitHub">
+  </a>
+  <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/Status-In%20Development-orange?style=flat-square" alt="Development Status">
+</p>
 
-"Explore Repository" (https://github.com/abidursaim/LedgeX-) · "Report a Bug" (https://github.com/abidursaim/LedgeX-/issues)
+---
 
-</div>---
+## 📱 Screenshots
 
-📱 Screenshots
+<p align="center">
+  <em>A closer look at LedgeX</em>
+</p>
 
-Take a look at LedgeX.
-
-<!-- Replace the image paths below with your actual screenshots --><table>
+<table>
   <tr>
     <td align="center" width="50%">
-      <b>Dashboard</b><br/>
-      <img src="screenshots/dashboard.png" width="240" alt="LedgeX Dashboard"/>
+      <strong>Dashboard</strong>
+      <br><br>
+      <img src="./screenshots/dashboard.png" width="220" alt="Dashboard">
     </td>
     <td align="center" width="50%">
-      <b>Portfolio</b><br/>
-      <img src="screenshots/portfolio.png" width="240" alt="LedgeX Portfolio"/>
+      <strong>Portfolio</strong>
+      <br><br>
+      <img src="./screenshots/portfolio.png" width="220" alt="Portfolio">
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <b>Transactions</b><br/>
-      <img src="screenshots/transactions.png" width="240" alt="LedgeX Transactions"/>
+      <strong>Transactions</strong>
+      <br><br>
+      <img src="./screenshots/transactions.png" width="220" alt="Transactions">
     </td>
     <td align="center" width="50%">
-      <b>Analytics</b><br/>
-      <img src="screenshots/analytics.png" width="240" alt="LedgeX Analytics"/>
+      <strong>Analytics</strong>
+      <br><br>
+      <img src="./screenshots/analytics.png" width="220" alt="Analytics">
     </td>
   </tr>
-</table>---
+</table>
 
-✨ Features
+---
 
-Feature| Description
-💰 Deposits & Withdrawals| Track your investment cash flow.
-📈 Buy & Sell| Record individual stock transactions.
-📊 Portfolio Management| Keep your investments organized.
-🏷️ Market Categories| Organize holdings by market category.
-🔢 Quantity & Pricing| Maintain detailed transaction records.
-🧾 Commission Tracking| Include brokerage commissions.
-📉 Performance Tracking| Review your recorded investment performance.
-🔒 Local Record Keeping| Maintain your own investment records.
+## ✨ About LedgeX
 
-🎯 Why LedgeX?
+LedgeX is a personal investment record-keeping application designed for investors who want to manage their stock market activities without relying on brokerage account integrations.
 
-Managing investments doesn't always require a brokerage connection or a complicated financial platform.
+Instead of depending on external financial services, the idea is simple: you maintain your own investment ledger and control the information you enter.
 
-LedgeX focuses on giving investors control over their own records.
+Whether you're tracking deposits, recording stock purchases, or calculating your investment position, LedgeX aims to make portfolio management straightforward.
 
-- No need to connect a brokerage account.
-- Manually record your investment activity.
-- Keep track of transaction costs.
-- Organize your investments in one place.
-- Designed for personal portfolio management.
+## 🚀 Key Features
 
-🛠️ Technology Stack
+- **Portfolio Management** — Organize and monitor your stock holdings.
+- **Deposit & Withdrawal Records** — Track your investment cash flow.
+- **Buy & Sell Transactions** — Maintain individual transaction records.
+- **Commission Tracking** — Include brokerage charges in your records.
+- **Quantity & Price Management** — Record share quantities and purchase prices.
+- **Market Categories** — Organize investments by market.
+- **Manual Data Entry** — Maintain control over your financial records.
+- **Offline-oriented Experience** — Designed around personal record keeping rather than live brokerage integration.
 
-Technology| Usage
-Kotlin| Application development
-Jetpack Compose| User interface
-Material Design 3| UI components
-Android SDK| Android platform
-Gradle| Build system
+## 🎯 Project Philosophy
 
-🚀 Installation
+LedgeX follows three simple principles:
 
-Option 1 — Download APK
+1. **Simplicity** — Focus on essential investment management tools.
+2. **Control** — Let users manage their own financial records.
+3. **Independence** — Avoid unnecessary dependence on external market-data services.
 
-1. Visit the "Releases" (https://github.com/abidursaim/LedgeX-/releases) page.
-2. Download the latest available APK.
-3. Install it on your Android device.
+## 🛠️ Getting Started
 
-If no release is available yet, use the build instructions below.
+### Download
 
-Option 2 — Build from Source
+Check the [GitHub Releases](https://github.com/abidursaim/LedgeX-/releases) page for available builds.
 
-Clone the repository:
+### Build from Source
 
+**1. Clone the repository**
+
+```bash
 git clone https://github.com/abidursaim/LedgeX-.git
+```
 
-Open the project in Android Studio and allow Gradle synchronization to finish.
+**2. Open the project**
 
-Build the debug APK:
+Open the cloned project in Android Studio and allow Gradle synchronization to complete.
 
-Linux/macOS:
+**3. Build the debug APK**
 
+Linux / macOS:
+
+```bash
 ./gradlew assembleDebug
+```
 
 Windows:
 
+```powershell
 gradlew.bat assembleDebug
+```
 
-APK location:
+**4. Find the APK**
 
+```text
 app/build/outputs/apk/debug/app-debug.apk
+```
 
-🧪 Development
+## 🧑‍💻 Development
 
 LedgeX is an independent development project.
 
-The application is evolving, and improvements are being made to its functionality, usability, and overall experience.
+The project is actively evolving, and functionality, design, and implementation may change over time.
 
-Feedback and testing from the developer community are welcome.
+Community feedback and testing are welcome.
 
-🤝 Contributing
+## 🤝 Contributing
 
-Want to help improve LedgeX?
+Contributions, suggestions, and bug reports are welcome.
 
-Contributions are welcome!
+To contribute:
 
-1. Fork the repository.
-2. Create a feature branch.
+1. Fork this repository.
+2. Create a new branch.
 3. Make your changes.
-4. Test your implementation.
+4. Test your changes.
 5. Submit a Pull Request.
 
-You can also contribute by:
+Found a problem? [Open an issue](https://github.com/abidursaim/LedgeX-/issues).
 
-- Reporting bugs.
-- Suggesting new features.
-- Improving documentation.
-- Testing new builds.
-- Sharing feedback.
+## ⚠️ Disclaimer
 
-"Open an Issue" (https://github.com/abidursaim/LedgeX-/issues)
+LedgeX is an investment record-keeping application, not a brokerage platform or financial advisory service.
 
-⚠️ Disclaimer
+The accuracy of recorded financial information depends on the data entered by the user. Always verify your investment records independently.
 
-LedgeX is an investment record-keeping tool, not a brokerage platform or financial advisory service.
+---
 
-Financial calculations and portfolio information depend on the accuracy of recorded data. Always verify your investment records independently.
+## 👨‍💻 Developer
 
-👨‍💻 Developer
+<p align="center">
+  <strong>Abidur Saim</strong>
+  <br>
+  Independent Developer · Bangladesh
+  <br><br>
+  <a href="https://github.com/abidursaim">
+    <img src="https://img.shields.io/badge/GitHub-abidursaim-181717?style=for-the-badge&logo=github" alt="GitHub Profile">
+  </a>
+</p>
 
-<div align="center">Abidur Saim
+---
 
-Independent Developer · Bangladesh
-
-""GitHub" (https://img.shields.io/badge/GitHub-abidursaim-181717?style=for-the-badge&logo=github)" (https://github.com/abidursaim)
-
-</div>---
-
-<div align="center">If you find LedgeX useful, consider giving it a ⭐
-
-Made with ❤️ in Bangladesh.
-
-</div>
+<p align="center">
+  <strong>If you find LedgeX useful, consider giving it a ⭐</strong>
+  <br><br>
+  Made with ❤️ in Bangladesh
+</p>

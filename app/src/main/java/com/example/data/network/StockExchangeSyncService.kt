@@ -8,22 +8,34 @@ import com.example.data.local.StockCatalogEntity
 import com.example.model.ExchangeSourceType
 import com.example.model.SecurityType
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.net.Socket
 import java.net.URLEncoder
+import java.security.KeyStore
+import java.security.SecureRandom
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import java.security.cert.CertificateFactory
+import java.security.cert.X509Certificate
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLEngine
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509ExtendedTrustManager
+import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
 
 data class NormalizedExchangeSyncResult(
   val exchangeCode: String,
@@ -73,15 +85,22 @@ internal data class ParsedMarketRecord(
       ?: ycp?.takeIf { it > 0.0 }
 }
 
-class StockExchangeSyncService {
+class StockExchangeSyncService(
+  private val diagnosticLogger: (String) -> Unit = {},
+) {
 
-  private val client: OkHttpClient =
+  private val aiaHelperClient: OkHttpClient =
     OkHttpClient.Builder()
-      .connectTimeout(18, TimeUnit.SECONDS)
-      .readTimeout(30, TimeUnit.SECONDS)
-      .writeTimeout(20, TimeUnit.SECONDS)
+      .connectTimeout(10, TimeUnit.SECONDS)
+      .readTimeout(12, TimeUnit.SECONDS)
       .followRedirects(true)
       .build()
+
+  private val client: OkHttpClient = buildHttpClientWithAiaSupport(aiaHelperClient)
+
+  private fun logDiag(message: String) {
+    runCatching { diagnosticLogger(message) }
+  }
 
   suspend fun fetchNormalizedExchange(
     exchangeCode: String,
@@ -510,14 +529,20 @@ class StockExchangeSyncService {
       client.newCall(req).execute().use { resp ->
         if (!resp.isSuccessful) return null
         val body = resp.body?.string() ?: return null
-        val root = JSONObject(body)
+        val root = parseJsonSafely(body) as? JsonNode.Obj ?: return null
         val meta =
-          root.optJSONObject("chart")
-            ?.optJSONArray("result")
-            ?.optJSONObject(0)
-            ?.optJSONObject("meta")
+          (root.obj("chart")
+            ?.arr("result")
+            ?.items
+            ?.firstOrNull() as? JsonNode.Obj)
+            ?.obj("meta")
             ?: return null
-        val price = meta.optDouble("regularMarketPrice", Double.NaN)
+        val price =
+          when (val p = meta.entries["regularMarketPrice"]) {
+            is JsonNode.Num -> p.value
+            is JsonNode.Str -> parseNullableDouble(p.value) ?: Double.NaN
+            else -> Double.NaN
+          }
         if (!price.isNaN() && price > 0.0) price else null
       }
     } catch (_: Exception) {
@@ -1015,35 +1040,280 @@ class StockExchangeSyncService {
     proxyBaseUrl: String,
     now: Long,
   ): List<ParsedMarketRecord> {
-    val urls =
+    val marketUrls =
       listOfNotNull(
-          primaryUrl.takeIf { it.isNotBlank() },
-          "https://www.cse.com.bd/market/current_price",
+          primaryUrl.takeIf { it.isNotBlank() && it.contains("market", ignoreCase = true) },
           "https://www.cse.com.bd/market/marketprice",
-          "https://www.cse.com.bd/company/listedcompanies",
+          "https://www.cse.com.bd/market/current_price",
+          "https://www.cse.com.bd/market/market_price_sme",
+          "https://www.cse.com.bd/market/market_price_atb",
+          "https://www.cse.com.bd/market/todays_market_summary",
+          "https://cse.com.bd/market/marketprice",
+          "https://cse.com.bd/market/current_price",
         )
         .distinct()
+    val directoryUrls =
+      listOfNotNull(
+          primaryUrl.takeIf { it.isNotBlank() && it.contains("company", ignoreCase = true) },
+          "https://www.cse.com.bd/company/listedcompanies",
+          "https://www.cse.com.bd/company/listedcompanies_sme",
+          "https://cse.com.bd/company/listedcompanies",
+        )
+        .distinct()
+
     var lastException: Exception? = null
-    val merged = ArrayList<ParsedMarketRecord>(700)
-    var fetchedQuotes = false
-    for (url in urls) {
+    val merged = ArrayList<ParsedMarketRecord>(900)
+    var fetchedPrimaryMarketPrice = false
+    var fetchedPrimaryCurrentPrice = false
+    var fetchedDirectory = false
+    val discoveredAjaxUrls = LinkedHashSet<String>()
+    val discoveredDirectoryPages = LinkedHashSet<String>()
+
+    for (url in marketUrls) {
+      val isWwwMirrorRedundant =
+        (url.startsWith("https://cse.com.bd/market/marketprice", true) && fetchedPrimaryMarketPrice) ||
+          (url.startsWith("https://cse.com.bd/market/current_price", true) && fetchedPrimaryCurrentPrice)
+      if (isWwwMirrorRedundant) continue
+
       try {
-        // Avoid duplicating quote fetch if current_price already succeeded and this is the alternate price alias
-        if (fetchedQuotes && url.contains("marketprice", ignoreCase = true)) continue
-        val payload = executeGetWithRetry(url, proxyBaseUrl)
-        val parsed = parseRawRecords(exchangeCode, payload, url, now)
+        val payload =
+          executeGetWithRetry(
+            targetUrl = url,
+            proxyBaseUrl = proxyBaseUrl,
+            preferDesktopUa = true,
+            refererUrl = "https://www.cse.com.bd/",
+          )
+        extractCseAjaxEndpoints(payload, url).forEach { discoveredAjaxUrls += it }
+        val parsed = parseCsePayload(exchangeCode, payload, url, now)
+        logDiag("CSE fetch $url -> parsed=${parsed.size} records")
         if (parsed.isNotEmpty()) {
           merged += parsed
-          if (parsed.any { it.ltp != null || it.ycp != null || it.openPrice != null }) {
-            fetchedQuotes = true
+          if (parsed.any { it.ltp != null || it.closePrice != null || it.ycp != null }) {
+            if (url.contains("marketprice", true)) fetchedPrimaryMarketPrice = true
+            if (url.contains("current_price", true)) fetchedPrimaryCurrentPrice = true
           }
         }
       } catch (e: Exception) {
+        logDiag("CSE market fetch failed ($url): ${e.message}")
         lastException = e
       }
     }
+
+    for (dirUrl in directoryUrls) {
+      if (dirUrl.startsWith("https://cse.com.bd/company/listedcompanies", true) && fetchedDirectory) {
+        continue
+      }
+      try {
+        val payload =
+          executeGetWithRetry(
+            targetUrl = dirUrl,
+            proxyBaseUrl = proxyBaseUrl,
+            preferDesktopUa = true,
+            refererUrl = "https://www.cse.com.bd/",
+          )
+        extractCseAjaxEndpoints(payload, dirUrl).forEach { discoveredAjaxUrls += it }
+        extractCseDirectoryPaginationUrls(payload, dirUrl).forEach { discoveredDirectoryPages += it }
+        val parsed = parseCsePayload(exchangeCode, payload, dirUrl, now)
+        logDiag("CSE directory $dirUrl -> parsed=${parsed.size}, extraPages=${discoveredDirectoryPages.size}")
+        if (parsed.isNotEmpty()) {
+          merged += parsed
+          if (dirUrl.contains("listedcompanies", true)) fetchedDirectory = true
+        }
+      } catch (e: Exception) {
+        logDiag("CSE directory fetch failed ($dirUrl): ${e.message}")
+        lastException = e
+      }
+    }
+
+    // Follow pagination / alphabetical tabs (?letter=A..Z, ?page=N) for full listed companies coverage
+    if (discoveredDirectoryPages.isNotEmpty()) {
+      for (pageUrl in discoveredDirectoryPages.take(28)) {
+        runCatching {
+          delay(120L)
+          val pagePayload =
+            executeGetWithRetry(
+              targetUrl = pageUrl,
+              proxyBaseUrl = proxyBaseUrl,
+              preferDesktopUa = true,
+              refererUrl = "https://www.cse.com.bd/company/listedcompanies",
+            )
+          val parsed = parseCsePayload(exchangeCode, pagePayload, pageUrl, now)
+          logDiag("CSE paginated directory $pageUrl -> parsed=${parsed.size}")
+          if (parsed.isNotEmpty()) merged += parsed
+        }.onFailure { err ->
+          logDiag("CSE paginated directory error ($pageUrl): ${err.message}")
+        }
+      }
+    }
+
+    // Follow any DataTables / XHR data endpoints discovered inside CSE scripts
+    if (discoveredAjaxUrls.isNotEmpty()) {
+      for (ajaxUrl in discoveredAjaxUrls.take(8)) {
+        runCatching {
+          delay(120L)
+          val ajaxPayload =
+            executeGetWithRetry(
+              targetUrl = ajaxUrl,
+              proxyBaseUrl = proxyBaseUrl,
+              preferDesktopUa = true,
+              refererUrl = "https://www.cse.com.bd/market/marketprice",
+              acceptHeader = "application/json, text/javascript, */*; q=0.01",
+            )
+          val parsed = parseCsePayload(exchangeCode, ajaxPayload, ajaxUrl, now)
+          logDiag("CSE AJAX $ajaxUrl -> parsed=${parsed.size}")
+          if (parsed.isNotEmpty()) {
+            merged += parsed
+          }
+        }.onFailure { err ->
+          logDiag("CSE AJAX fetch error ($ajaxUrl): ${err.message}")
+          if (err is Exception) lastException = err
+        }
+      }
+    }
+
     if (merged.isEmpty() && lastException != null) throw lastException
     return merged
+  }
+
+  internal fun parseCsePayload(
+    exchangeCode: String,
+    payload: String,
+    sourceUrl: String = "https://www.cse.com.bd/market/marketprice",
+    now: Long = System.currentTimeMillis(),
+  ): List<ParsedMarketRecord> {
+    if (payload.isBlank()) return emptyList()
+    val rawParsed = parseRawRecords(exchangeCode, payload, sourceUrl, now)
+    val anchorRecords = parseCseDirectoryAndAnchors(exchangeCode, payload, sourceUrl, now)
+    if (anchorRecords.isEmpty()) return rawParsed
+    if (rawParsed.isEmpty()) return anchorRecords
+    val bySym = LinkedHashMap<String, ParsedMarketRecord>(rawParsed.size + anchorRecords.size)
+    rawParsed.forEach { rec ->
+      val existing = bySym[rec.symbol]
+      bySym[rec.symbol] = if (existing == null) rec else mergeMarketRecords(existing, rec)
+    }
+    anchorRecords.forEach { rec ->
+      val existing = bySym[rec.symbol]
+      bySym[rec.symbol] = if (existing == null) rec else mergeMarketRecords(existing, rec)
+    }
+    return bySym.values.toList()
+  }
+
+  internal fun extractCseDirectoryPaginationUrls(html: String, baseUrl: String): List<String> {
+    if (html.isBlank()) return emptyList()
+    val schemeHost =
+      Regex("^(https?://[^/]+)").find(baseUrl)?.groupValues?.getOrNull(1)
+        ?: "https://www.cse.com.bd"
+    val urls = LinkedHashSet<String>()
+    val hrefRegex =
+      Regex(
+        """href=["']([^"']*listedcompanies[^"']*(?:letter=|page=|/letter/)[^"']*)["']""",
+        RegexOption.IGNORE_CASE,
+      )
+    for (m in hrefRegex.findAll(html)) {
+      val raw = m.groupValues[1].trim().replace("&amp;", "&")
+      if (raw.isBlank()) continue
+      val resolved =
+        when {
+          raw.startsWith("http://", true) || raw.startsWith("https://", true) -> raw
+          raw.startsWith("/") -> "$schemeHost$raw"
+          else -> "$schemeHost/${raw.trimStart('/')}"
+        }
+      if (!resolved.equals(baseUrl, ignoreCase = true)) {
+        urls += resolved
+      }
+    }
+    return urls.toList()
+  }
+
+  internal fun parseCseDirectoryAndAnchors(
+    exchangeCode: String,
+    payload: String,
+    sourceUrl: String = "https://www.cse.com.bd/company/listedcompanies",
+    now: Long = System.currentTimeMillis(),
+  ): List<ParsedMarketRecord> {
+    val trimmed = payload.trim()
+    if (trimmed.isBlank() || trimmed.startsWith("[") || trimmed.startsWith("{")) return emptyList()
+
+    val cleanedHtml =
+      stripNonContentHtml(trimmed)
+        .replace("&nbsp;", " ", ignoreCase = true)
+        .replace("&amp;", "&", ignoreCase = true)
+        .replace("&#39;", "'")
+        .replace("&quot;", "\"")
+
+    val tagRegex = Regex("<[^>]+>")
+    val results = LinkedHashMap<String, ParsedMarketRecord>(512)
+
+    val anchorRegex =
+      Regex(
+        "<a[^>]*href=[\"'][^\"']*companydetails(?:/|\\?[^\"']*symbol=)([A-Za-z0-9.\\-_&]+)[^\"']*[\"'][^>]*>(.*?)</a>(?:\\s|<br\\s*/?>|</?span[^>]*>|</?small>|</?font[^>]*>)*(?:\\(([^)<]{2,120})\\))?",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+      )
+
+    for (m in anchorRegex.findAll(cleanedHtml)) {
+      val sym = normalizeRawSymbolCandidate(m.groupValues[1])
+      if (!isValidSecuritySymbol(sym)) continue
+      val inner = m.groupValues[2].replace(tagRegex, " ").replace(Regex("\\s+"), " ").trim()
+      val paren = m.groupValues[3].replace(tagRegex, " ").replace(Regex("\\s+"), " ").trim()
+      val innerParenName =
+        Regex("^${Regex.escape(sym)}\\s*[-:(]\\s*(.+?)\\)?$", RegexOption.IGNORE_CASE)
+          .find(inner)
+          ?.groupValues
+          ?.getOrNull(1)
+          ?.trim()
+      val fullName =
+        sanitizeCompanyName(
+          when {
+            paren.length > 2 -> paren
+            !innerParenName.isNullOrBlank() && innerParenName.length > 2 -> innerParenName
+            inner.length > 2 && !inner.equals(sym, true) -> inner
+            else -> null
+          },
+          sym,
+        )
+      val rec =
+        ParsedMarketRecord(
+          exchangeCode = exchangeCode,
+          symbol = sym,
+          companyName = fullName,
+          securityType = SecurityType.classify(sym, fullName.orEmpty()),
+          sourceEndpoint = sourceUrl,
+          updatedAtMillis = now,
+        )
+      val existing = results[sym]
+      results[sym] = if (existing == null) rec else mergeMarketRecords(existing, rec)
+    }
+
+    return results.values.toList()
+  }
+
+  internal fun extractCseAjaxEndpoints(html: String, baseUrl: String): List<String> {
+    if (html.isBlank()) return emptyList()
+    val schemeHost =
+      Regex("^(https?://[^/]+)").find(baseUrl)?.groupValues?.getOrNull(1)
+        ?: "https://www.cse.com.bd"
+    val endpoints = LinkedHashSet<String>()
+    val urlPattern =
+      Regex(
+        """(?:ajax|url|dataSrc)\s*[:=]\s*["']([^"']*(?:market|current_price|marketprice|company|stock|data|listed)[^"']*)["']""",
+        RegexOption.IGNORE_CASE,
+      )
+    for (m in urlPattern.findAll(html)) {
+      val raw = m.groupValues[1].trim()
+      if (raw.isBlank() || raw.endsWith(".js", true) || raw.endsWith(".css", true) || raw.endsWith(".png", true)) {
+        continue
+      }
+      val resolved =
+        when {
+          raw.startsWith("http://", true) || raw.startsWith("https://", true) -> raw
+          raw.startsWith("/") -> "$schemeHost$raw"
+          else -> "$schemeHost/${raw.trimStart('/')}"
+        }
+      if (!resolved.equals(baseUrl, ignoreCase = true)) {
+        endpoints += resolved
+      }
+    }
+    return endpoints.toList()
   }
 
   private suspend fun fetchCseSecurityDetailAndHistory(
@@ -1059,10 +1329,14 @@ class StockExchangeSyncService {
       )
     var parsedDetail: ParsedMarketRecord? = null
     for (url in detailCandidates) {
-      val html = runCatching { executeGetWithRetry(url, proxyBaseUrl, maxAttempts = 2) }.getOrNull().orEmpty()
+      val html =
+        runCatching { executeGetWithRetry(url, proxyBaseUrl, maxAttempts = 2, preferDesktopUa = true) }
+          .onFailure { logDiag("CSE detail fetch failed ($url): ${it.message}") }
+          .getOrNull()
+          .orEmpty()
       if (html.isNotBlank()) {
         val candidate = parseCseCompanyDetailPage("CSE", symbol, html, url, now)
-        if (candidate != null && (candidate.ltp != null || candidate.companyName != null || candidate.ycp != null)) {
+        if (candidate != null && (candidate.ltp != null || candidate.closePrice != null || candidate.companyName != null || candidate.ycp != null)) {
           parsedDetail = candidate
           break
         }
@@ -1070,33 +1344,53 @@ class StockExchangeSyncService {
     }
 
     val bars = mutableListOf<HistoricalPriceEntity>()
-    val note =
-      buildString {
-        if (parsedDetail == null) {
-          append("CSE company detail endpoint unavailable. ")
+    var sawMarketWideOnlyHistory = false
+    val histCandidates =
+      listOf(
+        "https://www.cse.com.bd/market/historicaldata?symbol=$encodedSym",
+        "https://www.cse.com.bd/market/historicaldata",
+      )
+    for (histUrl in histCandidates) {
+      val histHtml =
+        runCatching { executeGetWithRetry(histUrl, proxyBaseUrl, maxAttempts = 2, preferDesktopUa = true) }
+          .onFailure { logDiag("CSE historical fetch failed ($histUrl): ${it.message}") }
+          .getOrNull()
+          .orEmpty()
+      if (histHtml.isNotBlank()) {
+        val histParsed = parseCseHistoricalDataHtml("CSE", symbol, histHtml, now)
+        histParsed.bars.forEach { bar ->
+          if (bars.none { it.tradeDateIso == bar.tradeDateIso }) bars += bar
         }
-        append(
-          "CSE historical data portal (cse.com.bd/market/historicaldata) publishes market-wide index/turnover history; per-stock history accumulates via daily sync snapshots."
-        )
+        if (histParsed.sawMarketWideIndexTable) {
+          sawMarketWideOnlyHistory = true
+        }
+        if (bars.isNotEmpty()) break
       }
-
-    // Attempt CSE market historical endpoint if ticker-filtered table exists, otherwise rely on snapshot + daily DB
-    val histUrl = "https://www.cse.com.bd/market/historicaldata"
-    runCatching {
-      val histHtml = executeGetWithRetry(histUrl, proxyBaseUrl, maxAttempts = 2)
-      bars += parseDseDayEndArchiveHtml("CSE", symbol, histHtml, now)
     }
 
-    val bundle =
-      if (parsedDetail != null) buildNormalizedBundle("CSE", listOf(parsedDetail!!), now)
-      else null
-    bundle?.historicalSnapshots?.let { snaps ->
-      snaps.forEach { snap -> if (bars.none { it.tradeDateIso == snap.tradeDateIso }) bars += snap }
+    val detail = parsedDetail
+    val bundle = detail?.let { buildNormalizedBundle("CSE", listOf(it), now) }
+    bundle?.historicalSnapshots?.forEach { snap ->
+      if (bars.none { it.tradeDateIso == snap.tradeDateIso }) bars += snap
     }
 
     if (bundle == null && bars.isEmpty()) {
       throw IllegalStateException("Unable to fetch $symbol details from CSE right now.")
     }
+
+    val note =
+      buildString {
+        if (detail == null) {
+          append("CSE company detail endpoint unavailable. ")
+        }
+        if (bars.size <= 1 && sawMarketWideOnlyHistory) {
+          append(
+            "cse.com.bd/market/historicaldata publishes market-wide index & turnover summaries (CASPI/CSCX/CSE30) rather than per-stock OHLCV history; per-stock CSE bars accumulate via daily sync snapshots."
+          )
+        } else {
+          append("Loaded ${bars.size} CSE historical bar(s) & latest company fundamentals.")
+        }
+      }
 
     return OnDemandSecurityDetailResult(
       exchangeCode = "CSE",
@@ -1109,6 +1403,116 @@ class StockExchangeSyncService {
     )
   }
 
+  internal data class CseHistoricalParseResult(
+    val bars: List<HistoricalPriceEntity>,
+    val sawMarketWideIndexTable: Boolean,
+  )
+
+  internal fun parseCseHistoricalDataHtml(
+    exchangeCode: String,
+    symbol: String,
+    html: String,
+    now: Long = System.currentTimeMillis(),
+  ): CseHistoricalParseResult {
+    if (html.isBlank()) return CseHistoricalParseResult(emptyList(), false)
+    val securityId = "${exchangeCode}__$symbol"
+    val bars = LinkedHashMap<String, HistoricalPriceEntity>()
+    var sawMarketWide = false
+    val cleaned = stripNonContentHtml(html)
+    val tables = extractLeafHtmlTables(cleaned).ifEmpty { listOf(cleaned) }
+    val rowRegex = Regex("<tr[^>]*>(.*?)</tr>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    val cellRegex = Regex("<t[dh][^>]*>(.*?)</t[dh]>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+    val tagRegex = Regex("<[^>]+>")
+
+    for (table in tables) {
+      var dateIdx = -1
+      var symIdx = -1
+      var ltpIdx = -1
+      var highIdx = -1
+      var lowIdx = -1
+      var openIdx = -1
+      var closeIdx = -1
+      var ycpIdx = -1
+      var tradeIdx = -1
+      var valueIdx = -1
+      var volIdx = -1
+      var detected = false
+      var tableIsMarketWide = false
+
+      for (rm in rowRegex.findAll(table)) {
+        val cells =
+          cellRegex
+            .findAll(rm.groupValues[1])
+            .map {
+              it.groupValues[1]
+                .replace(tagRegex, " ")
+                .replace("&nbsp;", " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            }
+            .toList()
+        if (cells.size < 3) continue
+        val upper = cells.map { it.uppercase(Locale.US) }
+        if (upper.any { it == "DATE" || it.contains("TRADE DATE") || it.contains("TRADING DATE") }) {
+          detected = true
+          dateIdx = upper.indexOfFirst { it == "DATE" || it.contains("TRADE DATE") || it.contains("TRADING DATE") }
+          symIdx =
+            upper.indexOfFirst {
+              it.contains("TRADING CODE") || it.contains("COMPANY CODE") || it.contains("STOCK CODE") || it == "SYMBOL" || it == "CODE"
+            }
+          tableIsMarketWide =
+            symIdx < 0 &&
+              upper.any { it.contains("CASPI") || it.contains("CSCX") || it.contains("CSE30") || it.contains("MARKET CAP") }
+          if (tableIsMarketWide) {
+            sawMarketWide = true
+            break
+          }
+          ltpIdx = upper.indexOfFirst { it.contains("LTP") || it.contains("LAST TRADE") }
+          highIdx = upper.indexOfFirst { it == "HIGH" || it.contains("HIGH PRICE") }
+          lowIdx = upper.indexOfFirst { it == "LOW" || it.contains("LOW PRICE") }
+          openIdx = upper.indexOfFirst { it == "OPEN" || it.contains("OPENP") || it.contains("OPEN PRICE") }
+          closeIdx = upper.indexOfFirst { it.contains("CLOSEP") || it == "CLOSE" || it == "CLOSE PRICE" }
+          ycpIdx = upper.indexOfFirst { it.contains("YCP") || it.contains("PREV") }
+          tradeIdx = upper.indexOfFirst { it == "TRADE" || it.contains("TRADES") }
+          valueIdx = upper.indexOfFirst { it.contains("VALUE") || it.contains("TURNOVER") }
+          volIdx = upper.indexOfFirst { it.contains("VOLUME") }
+          continue
+        }
+        if (!detected || tableIsMarketWide || dateIdx < 0) continue
+
+        val rawDate = cells.getOrNull(dateIdx) ?: continue
+        val isoDate = normalizeIsoDate(rawDate) ?: continue
+        val rowSym = if (symIdx >= 0) normalizeRawSymbolCandidate(cells.getOrNull(symIdx).orEmpty()) else ""
+        if (rowSym.isNotBlank() && !rowSym.equals(symbol, ignoreCase = true)) continue
+        if (symIdx < 0 && closeIdx < 0 && ltpIdx < 0) continue
+
+        bars[isoDate] =
+          HistoricalPriceEntity(
+            historyId = "${securityId}__$isoDate",
+            securityId = securityId,
+            exchangeCode = exchangeCode,
+            symbol = symbol,
+            tradeDateIso = isoDate,
+            openPrice = if (openIdx >= 0) parseNullableDouble(cells.getOrNull(openIdx)) else null,
+            highPrice = if (highIdx >= 0) parseNullableDouble(cells.getOrNull(highIdx)) else null,
+            lowPrice = if (lowIdx >= 0) parseNullableDouble(cells.getOrNull(lowIdx)) else null,
+            closePrice = if (closeIdx >= 0) parseNullableDouble(cells.getOrNull(closeIdx)) else null,
+            ltp = if (ltpIdx >= 0) parseNullableDouble(cells.getOrNull(ltpIdx)) else null,
+            ycp = if (ycpIdx >= 0) parseNullableDouble(cells.getOrNull(ycpIdx)) else null,
+            volume = if (volIdx >= 0) parseNullableLong(cells.getOrNull(volIdx)) else null,
+            turnover = if (valueIdx >= 0) parseNullableDouble(cells.getOrNull(valueIdx)) else null,
+            tradeCount = if (tradeIdx >= 0) parseNullableInt(cells.getOrNull(tradeIdx)) else null,
+            sourceType = "CSE_ARCHIVE",
+            recordedAtMillis = now,
+          )
+      }
+    }
+    return CseHistoricalParseResult(
+      bars = bars.values.sortedByDescending { it.tradeDateIso },
+      sawMarketWideIndexTable = sawMarketWide,
+    )
+  }
+
   internal fun parseCseCompanyDetailPage(
     exchangeCode: String,
     symbol: String,
@@ -1118,16 +1522,23 @@ class StockExchangeSyncService {
   ): ParsedMarketRecord? {
     if (html.isBlank()) return null
     val kv = extractKeyValueCellsFromHtml(html)
-    val companyName = firstKvValue(kv, "Company Name", "Name", "Full Name")
-    val sector = firstKvValue(kv, "Sector", "Industry")
-    val category = firstKvValue(kv, "Market Category", "Category", "Group").orEmpty()
-    val board = firstKvValue(kv, "Board", "Market Board")
+    val companyName =
+      sanitizeCompanyName(
+        firstKvValue(kv, "Company Name", "Name", "Full Name", "Company"),
+        symbol,
+      )
+    val sector = sanitizeSectorOrBoard(firstKvValue(kv, "Sector", "Industry", "Sector Name"))
+    val category =
+      sanitizeMarketCategory(
+        firstKvValue(kv, "Market Category", "Category", "Group", "Listing Category")
+      )
+    val board = sanitizeSectorOrBoard(firstKvValue(kv, "Board", "Market Board", "Listing Status"))
     val ltp = parseNullableDouble(firstKvValue(kv, "Last Trade Price", "LTP", "Last Traded Price"))
     val open = parseNullableDouble(firstKvValue(kv, "Open Price", "Open"))
-    val close = parseNullableDouble(firstKvValue(kv, "Close Price", "Close"))
+    val close = parseNullableDouble(firstKvValue(kv, "Close Price", "Close", "Closing Price"))
     val ycp = parseNullableDouble(firstKvValue(kv, "Previous Close Price", "YCP", "Previous Close"))
-    val high = parseNullableDouble(firstKvValue(kv, "Day's High", "High"))
-    val low = parseNullableDouble(firstKvValue(kv, "Day's Low", "Low"))
+    val high = parseNullableDouble(firstKvValue(kv, "Day's High", "High", "High Price"))
+    val low = parseNullableDouble(firstKvValue(kv, "Day's Low", "Low", "Low Price"))
     val volume = parseNullableLong(firstKvValue(kv, "Total Volume", "Volume"))
     val turnover = parseNullableDouble(firstKvValue(kv, "Total Turnover", "Turnover", "Value (mn)"))
     val trades = parseNullableInt(firstKvValue(kv, "Total Trades", "Trades", "Trade"))
@@ -1546,17 +1957,32 @@ class StockExchangeSyncService {
         }
 
       val upperCells = cells.map { it.uppercase(Locale.US) }
+      val hasPriceOrMarketCols =
+        upperCells.any {
+          it.contains("LTP") ||
+            it.contains("LAST TRADE") ||
+            it == "HIGH" ||
+            it == "LOW" ||
+            it.contains("YCP") ||
+            it.contains("PREV") ||
+            it == "OPEN" ||
+            it.contains("CLOSE") ||
+            it.contains("VOLUME")
+        }
       val looksLikeHeader =
         upperCells.all { it.length <= 42 } &&
           upperCells.any {
             it.contains("TRADING CODE") ||
               it.contains("TRADING_CODE") ||
+              it.contains("COMPANY CODE") ||
+              it.contains("SECURITY CODE") ||
               it.contains("STOCK CODE") ||
               it.contains("SCRIP") ||
               it.contains("INSTRUMENT") ||
               it == "CODE" ||
               it == "SYMBOL" ||
-              it == "TICKER"
+              it == "TICKER" ||
+              (hasPriceOrMarketCols && (it == "COMPANY" || it == "COMPANY NAME" || it == "NAME"))
           }
 
       if (looksLikeHeader) {
@@ -1566,6 +1992,8 @@ class StockExchangeSyncService {
             .indexOfFirst {
               it.contains("TRADING CODE") ||
                 it.contains("TRADING_CODE") ||
+                it.contains("COMPANY CODE") ||
+                it.contains("SECURITY CODE") ||
                 it.contains("STOCK CODE") ||
                 it.contains("SCRIP") ||
                 it.contains("INSTRUMENT") ||
@@ -1573,7 +2001,11 @@ class StockExchangeSyncService {
                 it == "SYMBOL" ||
                 it == "TICKER"
             }
-            .takeIf { it >= 0 } ?: 1
+            .takeIf { it >= 0 }
+            ?: upperCells
+              .indexOfFirst { it == "COMPANY" || it == "COMPANY NAME" || it == "NAME" }
+              .takeIf { it >= 0 }
+            ?: 1
         ltpIdx =
           upperCells
             .indexOfFirst {
@@ -1595,11 +2027,11 @@ class StockExchangeSyncService {
             .takeIf { it >= 0 } ?: -1
         highIdx =
           upperCells
-            .indexOfFirst { it == "HIGH" || it.contains("HIGH PRICE") }
+            .indexOfFirst { it == "HIGH" || it.contains("HIGH PRICE") || it.contains("DAY'S HIGH") }
             .takeIf { it >= 0 } ?: -1
         lowIdx =
           upperCells
-            .indexOfFirst { it == "LOW" || it.contains("LOW PRICE") }
+            .indexOfFirst { it == "LOW" || it.contains("LOW PRICE") || it.contains("DAY'S LOW") }
             .takeIf { it >= 0 } ?: -1
         closeIdx =
           upperCells
@@ -1615,13 +2047,14 @@ class StockExchangeSyncService {
             .takeIf { it >= 0 } ?: -1
         changeIdx =
           upperCells
-            .indexOfFirst { it.contains("%") || it.contains("CHANGE") }
-            .takeIf { it >= 0 } ?: -1
+            .indexOfFirst { it.contains("%") || it.contains("PCT") }
+            .takeIf { it >= 0 }
+            ?: upperCells.indexOfFirst { it.contains("CHANGE") }.takeIf { it >= 0 } ?: -1
         isChangePercentColumn =
           changeIdx >= 0 && (upperCells[changeIdx].contains("%") || upperCells[changeIdx].contains("PCT"))
         tradeIdx =
           upperCells
-            .indexOfFirst { it == "TRADE" || it == "TRADES" || it.contains("NO. OF TRADE") || it.contains("TRADE NO") }
+            .indexOfFirst { it == "TRADE" || it == "TRADES" || it.contains("NO. OF TRADE") || it.contains("TRADE NO") || it.contains("TOTAL TRADE") }
             .takeIf { it >= 0 } ?: -1
         turnoverIdx =
           upperCells
@@ -1687,8 +2120,16 @@ class StockExchangeSyncService {
         nameIdx = -1
       }
 
+      val rawCellHtml = rawCellHtmlList.getOrNull(symbolIdx).orEmpty()
       val rawSymCell = cells.getOrNull(symbolIdx) ?: continue
-      val rawSym = rawSymCell.uppercase(Locale.US).substringBefore(" ").trim()
+      val hrefSymbol = extractSymbolFromHrefHtml(rawCellHtml)
+      val cellSymCandidate = normalizeRawSymbolCandidate(rawSymCell.substringBefore(" "))
+      val rawSym =
+        when {
+          !hrefSymbol.isNullOrBlank() && isValidSecuritySymbol(hrefSymbol) -> hrefSymbol
+          isValidSecuritySymbol(cellSymCandidate) -> cellSymCandidate
+          else -> normalizeRawSymbolCandidate(rawSymCell)
+        }
       if (!isValidSecuritySymbol(rawSym)) continue
 
       val ltp = if (ltpIdx >= 0) parseNullableDouble(cells.getOrNull(ltpIdx)) else null
@@ -1713,7 +2154,7 @@ class StockExchangeSyncService {
         when {
           isChangePercentColumn && rawChange != null -> rawChange
           ycp != null && ycp > 0.0 && effective != null -> ((effective - ycp) / ycp) * 100.0
-          else -> rawChange
+          else -> null
         }
 
       val cat =
@@ -1735,6 +2176,8 @@ class StockExchangeSyncService {
       val companyName =
         when {
           nameIdx >= 0 -> sanitizeCompanyName(cells.getOrNull(nameIdx), rawSym)
+          !hrefSymbol.isNullOrBlank() && !rawSymCell.equals(rawSym, ignoreCase = true) ->
+            sanitizeCompanyName(rawSymCell, rawSym)
           titleAttrName.isNotBlank() -> sanitizeCompanyName(titleAttrName, rawSym)
           else -> null
         }
@@ -1783,16 +2226,27 @@ class StockExchangeSyncService {
     now: Long,
   ): List<ParsedMarketRecord> {
     val trimmed = jsonText.trim()
-    val array: JSONArray =
-      if (trimmed.startsWith("[")) {
-        JSONArray(trimmed)
-      } else {
-        findBestStockJsonArray(JSONObject(trimmed)) ?: JSONArray()
+    val parsed = parseJsonSafely(trimmed) ?: return emptyList()
+    val array: JsonNode.Arr =
+      when (parsed) {
+        is JsonNode.Arr -> parsed
+        is JsonNode.Obj -> {
+          val dtArray = parsed.arr("data")
+          if (dtArray != null && dtArray.items.firstOrNull() is JsonNode.Arr) {
+            return parseDataTablesMatrixJson(exchangeCode, dtArray, sourceUrl, now)
+          }
+          findBestStockJsonArray(parsed) ?: JsonNode.Arr(emptyList())
+        }
+        else -> return emptyList()
       }
 
-    val results = ArrayList<ParsedMarketRecord>(array.length())
-    for (i in 0 until array.length()) {
-      val item = array.optJSONObject(i) ?: continue
+    if (array.items.firstOrNull() is JsonNode.Arr) {
+      return parseDataTablesMatrixJson(exchangeCode, array, sourceUrl, now)
+    }
+
+    val results = ArrayList<ParsedMarketRecord>(array.items.size)
+    for (itemNode in array.items) {
+      val item = itemNode as? JsonNode.Obj ?: continue
       val sym =
         firstNonBlankString(
             item,
@@ -2034,39 +2488,39 @@ class StockExchangeSyncService {
     return results
   }
 
-  private fun findBestStockJsonArray(obj: JSONObject, depth: Int = 0): JSONArray? {
+  private fun findBestStockJsonArray(obj: JsonNode.Obj, depth: Int = 0): JsonNode.Arr? {
     if (depth > 5) return null
     val directKeys = listOf("stocks", "data", "items", "rows", "results", "latestSharePrice", "list")
     for (key in directKeys) {
-      val candidate = obj.optJSONArray(key)
-      if (candidate != null && candidate.length() > 0 && looksLikeStockArray(candidate)) {
+      val candidate = obj.arr(key)
+      if (candidate != null && candidate.items.isNotEmpty() && looksLikeStockArray(candidate)) {
         return candidate
       }
     }
-    var best: JSONArray? = null
-    val keys = obj.keys()
-    while (keys.hasNext()) {
-      val k = keys.next()
-      val arr = obj.optJSONArray(k)
-      if (arr != null && arr.length() > 0 && looksLikeStockArray(arr)) {
-        if (best == null || arr.length() > best.length()) {
-          best = arr
+    var best: JsonNode.Arr? = null
+    for ((_, child) in obj.entries) {
+      when (child) {
+        is JsonNode.Arr -> {
+          if (child.items.isNotEmpty() && looksLikeStockArray(child)) {
+            if (best == null || child.items.size > best.items.size) {
+              best = child
+            }
+          }
         }
-      } else {
-        val childObj = obj.optJSONObject(k)
-        if (childObj != null) {
-          val nested = findBestStockJsonArray(childObj, depth + 1)
-          if (nested != null && (best == null || nested.length() > best.length())) {
+        is JsonNode.Obj -> {
+          val nested = findBestStockJsonArray(child, depth + 1)
+          if (nested != null && (best == null || nested.items.size > best.items.size)) {
             best = nested
           }
         }
+        else -> Unit
       }
     }
     return best
   }
 
-  private fun looksLikeStockArray(arr: JSONArray): Boolean {
-    val first = arr.optJSONObject(0) ?: return false
+  private fun looksLikeStockArray(arr: JsonNode.Arr): Boolean {
+    val first = arr.items.firstOrNull() as? JsonNode.Obj ?: return false
     return firstNonBlankString(
         first,
         "symbol",
@@ -2081,22 +2535,26 @@ class StockExchangeSyncService {
       .isNotBlank()
   }
 
-  private fun firstNonBlankString(obj: JSONObject, vararg keys: String): String {
+  private fun firstNonBlankString(obj: JsonNode.Obj, vararg keys: String): String {
     for (k in keys) {
-      val v = obj.optString(k, "").trim()
+      val v =
+        when (val node = obj.entries[k]) {
+          is JsonNode.Str -> node.value.trim()
+          is JsonNode.Num -> node.asPlainString()
+          is JsonNode.Bool -> node.value.toString()
+          else -> ""
+        }
       if (v.isNotEmpty() && !v.equals("null", ignoreCase = true) && v != "--") return v
     }
     return ""
   }
 
-  private fun firstNullableDouble(obj: JSONObject, vararg keys: String): Double? {
+  private fun firstNullableDouble(obj: JsonNode.Obj, vararg keys: String): Double? {
     for (k in keys) {
-      if (!obj.has(k) || obj.isNull(k)) continue
-      val raw = obj.opt(k) ?: continue
       val parsed =
-        when (raw) {
-          is Number -> raw.toDouble().takeIf { !it.isNaN() }
-          is String -> parseNullableSignedDouble(raw)
+        when (val raw = obj.entries[k]) {
+          is JsonNode.Num -> raw.value.takeIf { !it.isNaN() }
+          is JsonNode.Str -> parseNullableSignedDouble(raw.value)
           else -> null
         }
       if (parsed != null) return parsed
@@ -2104,14 +2562,12 @@ class StockExchangeSyncService {
     return null
   }
 
-  private fun firstNullableLong(obj: JSONObject, vararg keys: String): Long? {
+  private fun firstNullableLong(obj: JsonNode.Obj, vararg keys: String): Long? {
     for (k in keys) {
-      if (!obj.has(k) || obj.isNull(k)) continue
-      val raw = obj.opt(k) ?: continue
       val parsed =
-        when (raw) {
-          is Number -> raw.toLong()
-          is String -> parseNullableLong(raw)
+        when (val raw = obj.entries[k]) {
+          is JsonNode.Num -> raw.value.toLong()
+          is JsonNode.Str -> parseNullableLong(raw.value)
           else -> null
         }
       if (parsed != null) return parsed
@@ -2119,14 +2575,12 @@ class StockExchangeSyncService {
     return null
   }
 
-  private fun firstNullableInt(obj: JSONObject, vararg keys: String): Int? {
+  private fun firstNullableInt(obj: JsonNode.Obj, vararg keys: String): Int? {
     for (k in keys) {
-      if (!obj.has(k) || obj.isNull(k)) continue
-      val raw = obj.opt(k) ?: continue
       val parsed =
-        when (raw) {
-          is Number -> raw.toInt()
-          is String -> parseNullableInt(raw)
+        when (val raw = obj.entries[k]) {
+          is JsonNode.Num -> raw.value.toInt()
+          is JsonNode.Str -> parseNullableInt(raw.value)
           else -> null
         }
       if (parsed != null) return parsed
@@ -2169,25 +2623,33 @@ class StockExchangeSyncService {
     targetUrl: String,
     proxyBaseUrl: String = "",
     maxAttempts: Int = 3,
+    preferDesktopUa: Boolean = false,
+    refererUrl: String? = null,
+    acceptHeader: String = "text/html,application/xhtml+xml,application/json,text/plain,*/*",
   ): String {
     val finalUrl = buildTargetUrl(targetUrl, proxyBaseUrl)
     var lastError: Exception? = null
     for (attempt in 1..maxAttempts) {
       try {
-        val req =
+        val ua =
+          if (preferDesktopUa || attempt > 1) DESKTOP_USER_AGENT
+          else USER_AGENT
+        val reqBuilder =
           Request.Builder()
             .url(finalUrl)
-            .header("User-Agent", USER_AGENT)
-            .header("Accept", "text/html,application/xhtml+xml,application/json,text/plain,*/*")
+            .header("User-Agent", ua)
+            .header("Accept", acceptHeader)
             .header("Accept-Language", "en-US,en;q=0.9")
-            .build()
-        client.newCall(req).execute().use { resp ->
+        if (!refererUrl.isNullOrBlank()) {
+          reqBuilder.header("Referer", refererUrl)
+        }
+        client.newCall(reqBuilder.build()).execute().use { resp ->
           if (resp.isSuccessful) {
             return resp.body?.string() ?: ""
           }
           val code = resp.code
           val err = IllegalStateException("Server returned HTTP $code from $targetUrl")
-          if (code in setOf(429, 500, 502, 503, 504) && attempt < maxAttempts) {
+          if (code in setOf(403, 406, 429, 500, 502, 503, 504) && attempt < maxAttempts) {
             lastError = err
           } else {
             throw err
@@ -2201,6 +2663,416 @@ class StockExchangeSyncService {
     }
     throw lastError ?: IllegalStateException("Unable to fetch $targetUrl")
   }
+
+  private fun parseDataTablesMatrixJson(
+    exchangeCode: String,
+    matrix: JsonNode.Arr,
+    sourceUrl: String,
+    now: Long,
+  ): List<ParsedMarketRecord> {
+    val htmlRows = StringBuilder("<table>")
+    for (rowNode in matrix.items) {
+      val row = rowNode as? JsonNode.Arr ?: continue
+      htmlRows.append("<tr>")
+      for (cellNode in row.items) {
+        val cell =
+          when (cellNode) {
+            is JsonNode.Str -> cellNode.value.trim()
+            is JsonNode.Num -> cellNode.asPlainString()
+            is JsonNode.Bool -> cellNode.value.toString()
+            else -> ""
+          }
+        htmlRows.append("<td>").append(cell).append("</td>")
+      }
+      htmlRows.append("</tr>")
+    }
+    htmlRows.append("</table>")
+    val tableRecords =
+      parseSingleHtmlTable(
+        exchangeCode = exchangeCode,
+        tableHtml = htmlRows.toString(),
+        sourceUrl = sourceUrl,
+        quoteTs = now,
+        now = now,
+        allowHeaderlessFallback = true,
+      )
+    if (tableRecords.isNotEmpty()) return tableRecords
+    // Fallback check: extract anchor symbols if table cells had irregular columns
+    return parseCseDirectoryAndAnchors(exchangeCode, htmlRows.toString(), sourceUrl, now)
+  }
+
+  private fun buildHttpClientWithAiaSupport(aiaFetchClient: OkHttpClient): OkHttpClient {
+    val baseBuilder =
+      OkHttpClient.Builder()
+        .connectTimeout(18, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .followRedirects(true)
+    val tmf =
+      runCatching {
+        TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+          init(null as KeyStore?)
+        }
+      }.getOrNull()
+    val systemTrustManager =
+      tmf?.trustManagers?.filterIsInstance<X509TrustManager>()?.firstOrNull()
+        ?: return baseBuilder.build()
+
+    val aiaTrustManager = AiaResolvingTrustManager(systemTrustManager, aiaFetchClient)
+    val sslContext =
+      runCatching {
+        SSLContext.getInstance("TLS").apply {
+          init(null, arrayOf(aiaTrustManager), SecureRandom())
+        }
+      }.getOrNull() ?: return baseBuilder.build()
+
+    return baseBuilder.sslSocketFactory(sslContext.socketFactory, aiaTrustManager).build()
+  }
+
+  private class AiaResolvingTrustManager(
+    private val delegate: X509TrustManager,
+    private val aiaFetchClient: OkHttpClient,
+  ) : X509ExtendedTrustManager() {
+    private val extendedDelegate: X509ExtendedTrustManager? = delegate as? X509ExtendedTrustManager
+    private val intermediateCache = ConcurrentHashMap<String, List<X509Certificate>>()
+
+    override fun getAcceptedIssuers(): Array<X509Certificate> = delegate.acceptedIssuers
+
+    override fun checkClientTrusted(chain: Array<out X509Certificate>, authType: String) {
+      delegate.checkClientTrusted(chain, authType)
+    }
+
+    override fun checkClientTrusted(
+      chain: Array<out X509Certificate>,
+      authType: String,
+      socket: Socket,
+    ) {
+      extendedDelegate?.checkClientTrusted(chain, authType, socket)
+        ?: delegate.checkClientTrusted(chain, authType)
+    }
+
+    override fun checkClientTrusted(
+      chain: Array<out X509Certificate>,
+      authType: String,
+      engine: SSLEngine,
+    ) {
+      extendedDelegate?.checkClientTrusted(chain, authType, engine)
+        ?: delegate.checkClientTrusted(chain, authType)
+    }
+
+    override fun checkServerTrusted(chain: Array<out X509Certificate>, authType: String) {
+      verifyWithAiaFallback(chain) { candidate ->
+        delegate.checkServerTrusted(candidate, authType)
+      }
+    }
+
+    override fun checkServerTrusted(
+      chain: Array<out X509Certificate>,
+      authType: String,
+      socket: Socket,
+    ) {
+      verifyWithAiaFallback(chain) { candidate ->
+        extendedDelegate?.checkServerTrusted(candidate, authType, socket)
+          ?: delegate.checkServerTrusted(candidate, authType)
+      }
+    }
+
+    override fun checkServerTrusted(
+      chain: Array<out X509Certificate>,
+      authType: String,
+      engine: SSLEngine,
+    ) {
+      verifyWithAiaFallback(chain) { candidate ->
+        extendedDelegate?.checkServerTrusted(candidate, authType, engine)
+          ?: delegate.checkServerTrusted(candidate, authType)
+      }
+    }
+
+    private inline fun verifyWithAiaFallback(
+      chain: Array<out X509Certificate>,
+      validator: (Array<X509Certificate>) -> Unit,
+    ) {
+      val initialChain = chain.toList().toTypedArray()
+      try {
+        validator(initialChain)
+        return
+      } catch (initialError: CertificateException) {
+        if (!isMissingTrustAnchorOrPathError(initialError) || initialChain.isEmpty()) {
+          throw initialError
+        }
+        val augmented = initialChain.toMutableList()
+        val visitedUrls = HashSet<String>()
+        for (hop in 0 until 4) {
+          val tail = augmented.lastOrNull() ?: break
+          val extBytes = tail.getExtensionValue(OID_AUTHORITY_INFO_ACCESS) ?: break
+          val caUrls = extractAiaCaIssuerUrlsFromExtension(extBytes).filter { visitedUrls.add(it) }
+          if (caUrls.isEmpty()) break
+
+          var addedCert = false
+          for (aiaUrl in caUrls) {
+            val fetched = fetchIntermediateCertificates(aiaUrl)
+            for (issuerCert in fetched) {
+              val alreadyPresent = augmented.any { existing ->
+                existing.subjectX500Principal == issuerCert.subjectX500Principal &&
+                  existing.serialNumber == issuerCert.serialNumber
+              }
+              if (!alreadyPresent && tail.issuerX500Principal == issuerCert.subjectX500Principal) {
+                augmented += issuerCert
+                addedCert = true
+              }
+            }
+          }
+          if (!addedCert) break
+          try {
+            validator(augmented.toTypedArray())
+            return
+          } catch (nextError: CertificateException) {
+            if (!isMissingTrustAnchorOrPathError(nextError)) throw nextError
+          }
+        }
+        throw initialError
+      }
+    }
+
+    private fun isMissingTrustAnchorOrPathError(err: Throwable): Boolean {
+      var cur: Throwable? = err
+      var depth = 0
+      while (cur != null && depth < 8) {
+        if (cur is CertPathValidatorException) return true
+        val msg = cur.message?.lowercase(Locale.US).orEmpty()
+        if (msg.contains("trust anchor") ||
+            msg.contains("certification path") ||
+            msg.contains("certpath")
+        ) {
+          return true
+        }
+        cur = cur.cause
+        depth++
+      }
+      return false
+    }
+
+    private fun fetchIntermediateCertificates(rawUrl: String): List<X509Certificate> {
+      intermediateCache[rawUrl]?.let { return it }
+      val candidateUrls =
+        if (rawUrl.startsWith("http://", ignoreCase = true)) {
+          listOf("https://" + rawUrl.substring(7), rawUrl)
+        } else {
+          listOf(rawUrl)
+        }
+      for (url in candidateUrls) {
+        val certs =
+          runCatching {
+            val req = Request.Builder().url(url).header("User-Agent", DESKTOP_USER_AGENT).build()
+            aiaFetchClient.newCall(req).execute().use { resp ->
+              if (!resp.isSuccessful) return@use emptyList()
+              val bytes = resp.body?.bytes() ?: return@use emptyList()
+              if (bytes.isEmpty() || bytes.size > 128 * 1024) return@use emptyList()
+              val factory = CertificateFactory.getInstance("X.509")
+              factory.generateCertificates(ByteArrayInputStream(bytes))
+                .filterIsInstance<X509Certificate>()
+            }
+          }.getOrDefault(emptyList())
+        if (certs.isNotEmpty()) {
+          intermediateCache[rawUrl] = certs
+          return certs
+        }
+      }
+      return emptyList()
+    }
+  }
+
+  private sealed interface JsonNode {
+    data class Obj(val entries: Map<String, JsonNode>) : JsonNode {
+      fun obj(key: String): Obj? = entries[key] as? Obj
+      fun arr(key: String): Arr? = entries[key] as? Arr
+    }
+    data class Arr(val items: List<JsonNode>) : JsonNode
+    data class Str(val value: String) : JsonNode
+    data class Num(val value: Double) : JsonNode {
+      fun asPlainString(): String =
+        if (value % 1.0 == 0.0 && value >= Long.MIN_VALUE.toDouble() && value <= Long.MAX_VALUE.toDouble()) {
+          value.toLong().toString()
+        } else {
+          value.toString()
+        }
+    }
+    data class Bool(val value: Boolean) : JsonNode
+    data object Null : JsonNode
+  }
+
+  private fun parseJsonSafely(text: String): JsonNode? =
+    runCatching { PureJsonParser(text).parseRoot() }.getOrNull()
+
+  private class PureJsonParser(private val s: String) {
+    private var idx = 0
+
+    fun parseRoot(): JsonNode {
+      skipWs()
+      val value = parseValue()
+      skipWs()
+      return value
+    }
+
+    private fun parseValue(): JsonNode {
+      skipWs()
+      if (idx >= s.length) throw IllegalArgumentException("Unexpected EOF")
+      return when (val c = s[idx]) {
+        '{' -> parseObject()
+        '[' -> parseArray()
+        '"' -> JsonNode.Str(parseString())
+        't', 'f' -> parseBoolean()
+        'n' -> parseNull()
+        '-', in '0'..'9' -> parseNumber()
+        else -> throw IllegalArgumentException("Unexpected char '$c' at $idx")
+      }
+    }
+
+    private fun parseObject(): JsonNode.Obj {
+      idx++ // '{'
+      val map = LinkedHashMap<String, JsonNode>()
+      skipWs()
+      if (idx < s.length && s[idx] == '}') {
+        idx++
+        return JsonNode.Obj(map)
+      }
+      while (idx < s.length) {
+        skipWs()
+        if (idx >= s.length || s[idx] != '"') throw IllegalArgumentException("Expected key at $idx")
+        val key = parseString()
+        skipWs()
+        if (idx >= s.length || s[idx] != ':') throw IllegalArgumentException("Expected ':' at $idx")
+        idx++
+        val value = parseValue()
+        map[key] = value
+        skipWs()
+        if (idx < s.length && s[idx] == ',') {
+          idx++
+        } else if (idx < s.length && s[idx] == '}') {
+          idx++
+          return JsonNode.Obj(map)
+        } else {
+          throw IllegalArgumentException("Expected ',' or '}' at $idx")
+        }
+      }
+      throw IllegalArgumentException("Unterminated object")
+    }
+
+    private fun parseArray(): JsonNode.Arr {
+      idx++ // '['
+      val list = ArrayList<JsonNode>()
+      skipWs()
+      if (idx < s.length && s[idx] == ']') {
+        idx++
+        return JsonNode.Arr(list)
+      }
+      while (idx < s.length) {
+        list += parseValue()
+        skipWs()
+        if (idx < s.length && s[idx] == ',') {
+          idx++
+        } else if (idx < s.length && s[idx] == ']') {
+          idx++
+          return JsonNode.Arr(list)
+        } else {
+          throw IllegalArgumentException("Expected ',' or ']' at $idx")
+        }
+      }
+      throw IllegalArgumentException("Unterminated array")
+    }
+
+    private fun parseString(): String {
+      idx++ // '"'
+      val sb = StringBuilder()
+      while (idx < s.length) {
+        val ch = s[idx++]
+        when (ch) {
+          '"' -> return sb.toString()
+          '\\' -> {
+            if (idx >= s.length) throw IllegalArgumentException("Unterminated escape")
+            when (val esc = s[idx++]) {
+              '"' -> sb.append('"')
+              '\\' -> sb.append('\\')
+              '/' -> sb.append('/')
+              'b' -> sb.append('\b')
+              'f' -> sb.append('\u000C')
+              'n' -> sb.append('\n')
+              'r' -> sb.append('\r')
+              't' -> sb.append('\t')
+              'u' -> {
+                if (idx + 4 > s.length) throw IllegalArgumentException("Bad unicode escape")
+                val code = s.substring(idx, idx + 4).toInt(16)
+                idx += 4
+                sb.append(code.toChar())
+              }
+              else -> sb.append(esc)
+            }
+          }
+          else -> sb.append(ch)
+        }
+      }
+      throw IllegalArgumentException("Unterminated string")
+    }
+
+    private fun parseBoolean(): JsonNode.Bool {
+      return if (s.startsWith("true", idx)) {
+        idx += 4
+        JsonNode.Bool(true)
+      } else if (s.startsWith("false", idx)) {
+        idx += 5
+        JsonNode.Bool(false)
+      } else {
+        throw IllegalArgumentException("Invalid boolean at $idx")
+      }
+    }
+
+    private fun parseNull(): JsonNode.Null {
+      if (s.startsWith("null", idx)) {
+        idx += 4
+        return JsonNode.Null
+      }
+      throw IllegalArgumentException("Invalid null at $idx")
+    }
+
+    private fun parseNumber(): JsonNode.Num {
+      val start = idx
+      if (s[idx] == '-') idx++
+      while (idx < s.length && s[idx] in '0'..'9') idx++
+      if (idx < s.length && s[idx] == '.') {
+        idx++
+        while (idx < s.length && s[idx] in '0'..'9') idx++
+      }
+      if (idx < s.length && (s[idx] == 'e' || s[idx] == 'E')) {
+        idx++
+        if (idx < s.length && (s[idx] == '+' || s[idx] == '-')) idx++
+        while (idx < s.length && s[idx] in '0'..'9') idx++
+      }
+      val num = s.substring(start, idx).toDouble()
+      return JsonNode.Num(num)
+    }
+
+    private fun skipWs() {
+      while (idx < s.length && s[idx].isWhitespace()) idx++
+    }
+  }
+
+  private fun extractSymbolFromHrefHtml(cellHtml: String): String? {
+    if (cellHtml.isBlank()) return null
+    val patterns =
+      listOf(
+        Regex("""companydetails(?:/|\?[^"']*symbol=)([A-Za-z0-9.\-_&*]+)""", RegexOption.IGNORE_CASE),
+        Regex("""displayCompany\.php\?name=([A-Za-z0-9.\-_&*]+)""", RegexOption.IGNORE_CASE),
+      )
+    for (p in patterns) {
+      val raw = p.find(cellHtml)?.groupValues?.getOrNull(1) ?: continue
+      val cleaned = normalizeRawSymbolCandidate(raw)
+      if (isValidSecuritySymbol(cleaned)) return cleaned
+    }
+    return null
+  }
+
+  private fun normalizeRawSymbolCandidate(raw: String): String =
+    raw.trim().trimEnd('*', '+', ',').uppercase(Locale.US).take(20)
 
   private fun extractKeyValueCellsFromHtml(html: String): Map<String, String> {
     val map = LinkedHashMap<String, String>()
@@ -2518,7 +3390,63 @@ class StockExchangeSyncService {
         "SL",
         "NO",
       )
+    private const val OID_AUTHORITY_INFO_ACCESS = "1.3.6.1.5.5.7.1.1"
+    private val ID_AD_CA_ISSUERS_DER_OID =
+      byteArrayOf(0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02)
+
+    internal fun extractAiaCaIssuerUrlsFromExtension(extValue: ByteArray): List<String> {
+      if (extValue.size <= ID_AD_CA_ISSUERS_DER_OID.size + 2) return emptyList()
+      val urls = LinkedHashSet<String>()
+      var i = 0
+      while (i <= extValue.size - ID_AD_CA_ISSUERS_DER_OID.size - 2) {
+        var matched = true
+        for (j in ID_AD_CA_ISSUERS_DER_OID.indices) {
+          if (extValue[i + j] != ID_AD_CA_ISSUERS_DER_OID[j]) {
+            matched = false
+            break
+          }
+        }
+        if (matched) {
+          var cursor = i + ID_AD_CA_ISSUERS_DER_OID.size
+          if (cursor < extValue.size && extValue[cursor] == 0x86.toByte()) {
+            cursor++
+            if (cursor < extValue.size) {
+              val firstLen = extValue[cursor++].toInt() and 0xFF
+              val urlLen =
+                if ((firstLen and 0x80) == 0) {
+                  firstLen
+                } else {
+                  val numBytes = firstLen and 0x7F
+                  if (numBytes in 1..2 && cursor + numBytes <= extValue.size) {
+                    var acc = 0
+                    repeat(numBytes) { acc = (acc shl 8) or (extValue[cursor++].toInt() and 0xFF) }
+                    acc
+                  } else {
+                    -1
+                  }
+                }
+              if (urlLen in 8..1024 && cursor + urlLen <= extValue.size) {
+                val candidate =
+                  String(extValue, cursor, urlLen, Charsets.US_ASCII).trim()
+                if (candidate.startsWith("http://", ignoreCase = true) ||
+                    candidate.startsWith("https://", ignoreCase = true)
+                ) {
+                  urls += candidate
+                }
+                i = cursor + urlLen
+                continue
+              }
+            }
+          }
+        }
+        i++
+      }
+      return urls.toList()
+    }
+
     private const val USER_AGENT =
       "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
+    private const val DESKTOP_USER_AGENT =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
   }
 }

@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
@@ -65,6 +67,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -105,8 +109,11 @@ fun OverviewScreen(
   onViewAllLedger: () -> Unit,
   onOpenAnalytics: () -> Unit,
   onOpenMarketsDb: () -> Unit,
+  onOpenMarketTerms: () -> Unit = {},
   onRefreshHeldQuotes: () -> Unit,
   onEditRecord: (LedgerRecord) -> Unit,
+  isFloatingNavbar: Boolean = false,
+  onScrolledChanged: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val analytics = state.analytics
@@ -117,6 +124,14 @@ fun OverviewScreen(
     state.accounts.firstOrNull { it.id == state.selectedAccountId }?.name
   var inspectedStock by remember { mutableStateOf<StockCatalogItem?>(null) }
   var holdingFilter by remember { mutableStateOf(HoldingPnLFilter.ALL) }
+  val listState = rememberLazyListState()
+  val isScrolled by remember {
+    derivedStateOf {
+      listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 36
+    }
+  }
+  LaunchedEffect(isScrolled) { onScrolledChanged(isScrolled) }
+
   val profitHoldingsCount = remember(analytics.holdings) { analytics.holdings.count { it.isInProfit } }
   val lossHoldingsCount = remember(analytics.holdings) { analytics.holdings.count { it.isInLoss } }
   val filteredHoldings =
@@ -130,8 +145,15 @@ fun OverviewScreen(
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
+      state = listState,
       modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+      contentPadding =
+        PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          top = 12.dp,
+          bottom = if (isFloatingNavbar) 136.dp else 104.dp,
+        ),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       if (state.accounts.size > 1) {
@@ -222,10 +244,10 @@ fun OverviewScreen(
         }
       }
 
-      // Offline / Drive / Markets Quick Status Strip
+      // Offline / Drive / Markets / Terms Quick Status Strip
       item {
         Row(
-          modifier = Modifier.fillMaxWidth(),
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -250,7 +272,26 @@ fun OverviewScreen(
             modifier = Modifier.testTag("overview_markets_db_chip"),
           )
 
-          if (analytics.holdings.isNotEmpty()) {
+          AssistChip(
+            onClick = onOpenMarketTerms,
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+            },
+            label = {
+              Text(
+                text = "Market Terms",
+                style = MaterialTheme.typography.labelMedium,
+              )
+            },
+            shape = RoundedCornerShape(100.dp),
+            modifier = Modifier.testTag("overview_market_terms_chip"),
+          )
+
+          if (state.exchanges.isNotEmpty() || analytics.holdings.isNotEmpty()) {
             AssistChip(
               onClick = onRefreshHeldQuotes,
               enabled = !isRefreshingQuotes,
@@ -267,7 +308,7 @@ fun OverviewScreen(
               },
               label = {
                 Text(
-                  text = if (isRefreshingQuotes) "Updating..." else "Update Quotes",
+                  text = if (isRefreshingQuotes) "Syncing DBs..." else "Refresh DBs",
                   style = MaterialTheme.typography.labelMedium,
                 )
               },

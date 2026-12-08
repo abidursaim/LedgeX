@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -115,14 +117,20 @@ fun SettingsAppearanceCard(
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
       )
+      Text(
+        text = "Choose Dynamic (Material You wallpaper colors) or a curated accent palette.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
 
       Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
         ColorThemePreset.entries.forEach { preset ->
           val selected = settings.resolvedColorTheme == preset
+          val isDynamic = preset == ColorThemePreset.DYNAMIC
           Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -134,19 +142,42 @@ fun SettingsAppearanceCard(
           ) {
             Surface(
               shape = CircleShape,
-              color = Color(preset.previewHex),
+              color = if (isDynamic) MaterialTheme.colorScheme.primary else Color(preset.previewHex),
               border =
                 if (selected) BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface)
                 else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-              modifier = Modifier.size(44.dp),
+              modifier = Modifier.size(46.dp),
             ) {
-              if (selected) {
-                Box(contentAlignment = Alignment.Center) {
+              Box(
+                contentAlignment = Alignment.Center,
+                modifier =
+                  if (isDynamic) {
+                    Modifier.background(
+                      Brush.sweepGradient(
+                        colors =
+                          listOf(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.tertiary,
+                            MaterialTheme.colorScheme.secondary,
+                            MaterialTheme.colorScheme.primary,
+                          )
+                      )
+                    )
+                  } else Modifier,
+              ) {
+                if (selected) {
                   Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = "${preset.label} selected",
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
+                  )
+                } else if (isDynamic) {
+                  Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = "Material You Dynamic",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
                   )
                 }
               }
@@ -228,19 +259,19 @@ fun SettingsAppearanceCard(
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
       Text(
-        text = "Bottom Navigation Bar Style",
+        text = "Navigation Bar Style",
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
       )
       Text(
-        text = "Pick a classic docked bar or a modern Google Photos-style floating pill.",
+        text = "Pick a docked bar, a bottom floating pill, or a right-hand vertical pill.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         NavbarStyle.entries.forEach { style ->
           val selected = settings.resolvedNavbarStyle == style
@@ -254,6 +285,19 @@ fun SettingsAppearanceCard(
           val contentColor =
             if (selected) MaterialTheme.colorScheme.onPrimaryContainer
             else MaterialTheme.colorScheme.onSurface
+
+          val shortTitle =
+            when (style) {
+              NavbarStyle.NORMAL -> "Normal"
+              NavbarStyle.FLOATING_PILL -> "Bottom Pill"
+              NavbarStyle.VERTICAL_PILL -> "Right Pill"
+            }
+          val shortSubtitle =
+            when (style) {
+              NavbarStyle.NORMAL -> "Docked bar"
+              NavbarStyle.FLOATING_PILL -> "Floating row"
+              NavbarStyle.VERTICAL_PILL -> "Vertical edge"
+            }
 
           Surface(
             color = cardBg,
@@ -269,56 +313,34 @@ fun SettingsAppearanceCard(
                 .testTag("navbar_style_${style.name.lowercase()}"),
           ) {
             Column(
-              modifier = Modifier.padding(12.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+              verticalArrangement = Arrangement.spacedBy(7.dp),
               horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-              // Mini visual preview of Normal Dock vs Floating Pill
               Box(
                 modifier =
                   Modifier.fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f)),
-                contentAlignment = Alignment.BottomCenter,
+                contentAlignment =
+                  if (style == NavbarStyle.VERTICAL_PILL) Alignment.BottomEnd
+                  else Alignment.BottomCenter,
               ) {
-                if (style == NavbarStyle.NORMAL) {
-                  Row(
-                    modifier =
-                      Modifier.fillMaxWidth()
-                        .height(16.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    repeat(4) { idx ->
-                      Box(
-                        modifier =
-                          Modifier.size(if (idx == 0) 8.dp else 5.dp)
-                            .clip(CircleShape)
-                            .background(
-                              if (idx == 0) MaterialTheme.colorScheme.primary
-                              else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                            )
-                      )
-                    }
-                  }
-                } else {
-                  Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = RoundedCornerShape(100.dp),
-                    shadowElevation = 2.dp,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp).height(16.dp).fillMaxWidth(),
-                  ) {
+                when (style) {
+                  NavbarStyle.NORMAL -> {
                     Row(
+                      modifier =
+                        Modifier.fillMaxWidth()
+                          .height(14.dp)
+                          .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                       horizontalArrangement = Arrangement.SpaceEvenly,
                       verticalAlignment = Alignment.CenterVertically,
                     ) {
                       repeat(4) { idx ->
                         Box(
                           modifier =
-                            Modifier.width(if (idx == 0) 14.dp else 6.dp)
-                              .height(6.dp)
+                            Modifier.size(if (idx == 0) 7.dp else 4.dp)
                               .clip(CircleShape)
                               .background(
                                 if (idx == 0) MaterialTheme.colorScheme.primary
@@ -328,32 +350,87 @@ fun SettingsAppearanceCard(
                       }
                     }
                   }
+                  NavbarStyle.FLOATING_PILL -> {
+                    Surface(
+                      color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                      shape = RoundedCornerShape(100.dp),
+                      shadowElevation = 2.dp,
+                      modifier =
+                        Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                          .height(14.dp)
+                          .fillMaxWidth(),
+                    ) {
+                      Row(
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                      ) {
+                        repeat(4) { idx ->
+                          Box(
+                            modifier =
+                              Modifier.width(if (idx == 0) 11.dp else 5.dp)
+                                .height(5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                  if (idx == 0) MaterialTheme.colorScheme.primary
+                                  else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                )
+                          )
+                        }
+                      }
+                    }
+                  }
+                  NavbarStyle.VERTICAL_PILL -> {
+                    Surface(
+                      color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                      shape = RoundedCornerShape(100.dp),
+                      shadowElevation = 2.dp,
+                      modifier =
+                        Modifier.padding(end = 5.dp, bottom = 4.dp, top = 4.dp)
+                          .width(13.dp)
+                          .height(38.dp),
+                    ) {
+                      Column(
+                        verticalArrangement = Arrangement.SpaceEvenly,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                      ) {
+                        repeat(4) { idx ->
+                          Box(
+                            modifier =
+                              Modifier.size(if (idx == 0) 6.dp else 4.dp)
+                                .clip(CircleShape)
+                                .background(
+                                  if (idx == 0) MaterialTheme.colorScheme.primary
+                                  else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                )
+                          )
+                        }
+                      }
+                    }
+                  }
                 }
               }
 
               Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
               ) {
                 if (selected) {
                   Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(13.dp),
                   )
                 }
                 Text(
-                  text = if (style == NavbarStyle.NORMAL) "Normal Dock" else "Modern Pill",
-                  style = MaterialTheme.typography.labelLarge,
+                  text = shortTitle,
+                  style = MaterialTheme.typography.labelMedium,
                   fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
               }
               Text(
-                text =
-                  if (style == NavbarStyle.NORMAL) "Classic full-width bar"
-                  else "Google Photos floating capsule",
+                text = shortSubtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color =
                   if (selected) contentColor.copy(alpha = 0.85f)

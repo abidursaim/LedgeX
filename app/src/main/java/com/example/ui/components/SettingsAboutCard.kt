@@ -26,24 +26,29 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.example.BuildConfig
 import com.example.R
 
 @Composable
@@ -118,6 +124,8 @@ fun SettingsSectionHeader(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AboutDeveloperCreditsCard(
+  onOpenWelcomeGuide: () -> Unit = {},
+  onOpenMarketTerms: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -273,10 +281,34 @@ fun AboutDeveloperCreditsCard(
                 fontWeight = FontWeight.SemiBold,
               )
               Text(
-                text = "Ledgex • Offline-First Stock Portfolio Tracker",
+                text = "Ledgex v${BuildConfig.VERSION_NAME} • Offline-First Portfolio Tracker",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
+              Surface(
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                shape = RoundedCornerShape(100.dp),
+                modifier =
+                  Modifier.padding(top = 4.dp)
+                    .clip(RoundedCornerShape(100.dp))
+                    .clickable {
+                      val intent =
+                        Intent(
+                          Intent.ACTION_VIEW,
+                          Uri.parse("https://github.com/abidursaim/LedgeX-/releases"),
+                        )
+                      runCatching { context.startActivity(intent) }
+                    }
+                    .testTag("settings_about_version_badge"),
+              ) {
+                Text(
+                  text = "Version v${BuildConfig.VERSION_NAME} • Check Releases",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+              }
             }
           }
 
@@ -417,6 +449,51 @@ fun AboutDeveloperCreditsCard(
             }
           }
 
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            FilledTonalButton(
+              onClick = onOpenWelcomeGuide,
+              shape = RoundedCornerShape(100.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+              modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_welcome_guide_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Explore,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.size(6.dp))
+              Text(
+                text = "Welcome Guide",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+
+            FilledTonalButton(
+              onClick = onOpenMarketTerms,
+              shape = RoundedCornerShape(100.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+              modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("settings_market_terms_button"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.size(6.dp))
+              Text(
+                text = "Market Terms",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
           Row(
@@ -443,7 +520,7 @@ fun AboutDeveloperCreditsCard(
             Button(
               onClick = {
                 val intent =
-                  Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/abidursaim/ledgex"))
+                  Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/abidursaim/LedgeX-"))
                 runCatching { context.startActivity(intent) }
               },
               shape = RoundedCornerShape(100.dp),

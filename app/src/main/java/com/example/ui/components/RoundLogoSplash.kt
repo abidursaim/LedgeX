@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,25 +50,36 @@ fun RoundStockFolioLogo(
   borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
   modifier: Modifier = Modifier,
 ) {
+  val colorScheme = MaterialTheme.colorScheme
   Surface(
     shape = CircleShape,
-    color = Color(0xFF0B2615),
+    color = colorScheme.primaryContainer,
     border = BorderStroke(1.25.dp, borderColor),
     shadowElevation = 3.dp,
     modifier = modifier.size(size),
   ) {
-    Image(
-      painter = painterResource(id = R.drawable.ledgex_minimal_logo),
-      contentDescription = "Ledgex round logo",
-      contentScale = ContentScale.Crop,
+    Box(
+      contentAlignment = Alignment.Center,
       modifier =
         Modifier.fillMaxSize()
           .clip(CircleShape)
-          .graphicsLayer {
-            scaleX = 1.06f
-            scaleY = 1.06f
-          },
-    )
+          .background(
+            Brush.linearGradient(
+              colors =
+                listOf(
+                  colorScheme.primaryContainer,
+                  colorScheme.secondaryContainer,
+                )
+            )
+          ),
+    ) {
+      Icon(
+        painter = painterResource(id = R.drawable.ic_ledgex_monogram),
+        contentDescription = "Ledgex round logo",
+        tint = colorScheme.onPrimaryContainer,
+        modifier = Modifier.size(size * 0.68f),
+      )
+    }
   }
 }
 

@@ -1,11 +1,16 @@
 package com.example.ui.theme
 
+import android.content.Context
+import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.example.model.ColorThemePreset
 
 // Light Neutral Surfaces
@@ -115,9 +120,17 @@ val DarkFinancialColors =
       ),
   )
 
-fun schemeForPreset(preset: ColorThemePreset, isDark: Boolean): ColorScheme {
+fun schemeForPreset(
+  preset: ColorThemePreset,
+  isDark: Boolean,
+  context: Context? = null,
+): ColorScheme {
+  if (preset == ColorThemePreset.DYNAMIC && context != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    return if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+  }
   return if (!isDark) {
     when (preset) {
+      ColorThemePreset.DYNAMIC,
       ColorThemePreset.EMERALD ->
         lightColorScheme(
           primary = Color(0xFF0A6847),
@@ -285,6 +298,7 @@ fun schemeForPreset(preset: ColorThemePreset, isDark: Boolean): ColorScheme {
     }
   } else {
     when (preset) {
+      ColorThemePreset.DYNAMIC,
       ColorThemePreset.EMERALD ->
         darkColorScheme(
           primary = Color(0xFF5CE0A8),
@@ -453,10 +467,38 @@ fun schemeForPreset(preset: ColorThemePreset, isDark: Boolean): ColorScheme {
   }
 }
 
-fun financialColorsForPreset(preset: ColorThemePreset, isDark: Boolean): FinancialColors {
+fun financialColorsForPreset(
+  preset: ColorThemePreset,
+  isDark: Boolean,
+  activeScheme: ColorScheme? = null,
+): FinancialColors {
   val base = if (isDark) DarkFinancialColors else LightFinancialColors
+  if (preset == ColorThemePreset.DYNAMIC && activeScheme != null) {
+    val heroStart =
+      if (isDark) lerp(activeScheme.primaryContainer, Color(0xFF060A0E), 0.56f)
+      else lerp(activeScheme.primary, Color(0xFF0A1412), 0.52f)
+    val heroEnd =
+      if (isDark) lerp(activeScheme.secondaryContainer, Color(0xFF0A1218), 0.44f)
+      else lerp(lerp(activeScheme.primary, activeScheme.tertiary, 0.25f), Color(0xFF0E1B1A), 0.34f)
+    return base.copy(
+      heroStart = heroStart,
+      heroEnd = heroEnd,
+      navBarContainer = activeScheme.surfaceContainerHigh,
+      chartPalette =
+        listOf(
+          activeScheme.primary,
+          activeScheme.secondary,
+          activeScheme.tertiary,
+          base.chartPalette[0],
+          base.chartPalette[1],
+          base.chartPalette[2],
+          base.chartPalette[3],
+        ),
+    )
+  }
   val (heroStart, heroEnd) =
     when (preset) {
+      ColorThemePreset.DYNAMIC,
       ColorThemePreset.EMERALD ->
         if (isDark) Color(0xFF103026) to Color(0xFF174738)
         else Color(0xFF0B3D2E) to Color(0xFF145C46)
@@ -475,6 +517,7 @@ fun financialColorsForPreset(preset: ColorThemePreset, isDark: Boolean): Financi
     }
   val navBarContainer =
     when (preset) {
+      ColorThemePreset.DYNAMIC,
       ColorThemePreset.EMERALD -> if (isDark) Color(0xFF0F261E) else Color(0xFFDCF2E7)
       ColorThemePreset.OCEAN -> if (isDark) Color(0xFF0E2236) else Color(0xFFDDF0FC)
       ColorThemePreset.INDIGO -> if (isDark) Color(0xFF181A3A) else Color(0xFFE7E8FD)

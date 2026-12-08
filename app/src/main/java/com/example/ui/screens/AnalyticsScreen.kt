@@ -10,12 +10,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -29,7 +36,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,6 +47,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import com.example.model.HoldingPnLFilter
 import com.example.model.HoldingPosition
+import com.example.model.RecordType
 import com.example.ui.FormatUtils
 import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.AllocationDonutChart
@@ -47,6 +57,7 @@ import com.example.ui.components.DonutSlice
 import com.example.ui.components.EquityCurveChart
 import com.example.ui.theme.StockFolioThemeTokens
 import com.example.ui.theme.tabularMono
+import kotlin.math.abs
 
 private enum class AllocationBreakdownMode(val label: String) {
   CATEGORY("Category"),
@@ -60,6 +71,7 @@ fun AnalyticsScreen(
   state: PortfolioDashboardState,
   onSelectAccount: (String) -> Unit = {},
   onUpdatePrice: (HoldingPosition) -> Unit,
+  isFloatingNavbar: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val analytics = state.analytics
@@ -139,10 +151,72 @@ fun AnalyticsScreen(
       else -> FormatUtils.formatCompactCurrency(analytics.currentHoldingsValue, currency)
     }
 
+  val buyRecords = remember(state.records) { state.records.filter { it.recordType == RecordType.BUY } }
+  val sellRecords = remember(state.records) { state.records.filter { it.recordType == RecordType.SELL } }
+  val executionInsights =
+    remember(analytics, buyRecords, sellRecords) {
+      val equityDenom = analytics.totalEquity.coerceAtLeast(0.0)
+      val deploymentPct =
+        if (equityDenom > 0.0001) (analytics.currentHoldingsValue / equityDenom * 100.0).coerceIn(0.0, 100.0)
+        else 0.0
+      val cashReservePct = (100.0 - deploymentPct).coerceIn(0.0, 100.0)
+      val sortedHoldingsByVal = analytics.holdings.sortedByDescending { it.marketValue }
+      val totalHoldingsVal = analytics.currentHoldingsValue
+      val top1SharePct =
+        if (totalHoldingsVal > 0.0001 && sortedHoldingsByVal.isNotEmpty())
+          (sortedHoldingsByVal.first().marketValue / totalHoldingsVal * 100.0)
+        else 0.0
+      val top3SharePct =
+        if (totalHoldingsVal > 0.0001 && sortedHoldingsByVal.isNotEmpty())
+          (sortedHoldingsByVal.take(3).sumOf { it.marketValue } / totalHoldingsVal * 100.0)
+        else 0.0
+      val totalTradedVol = analytics.totalBuyVolume + analytics.totalSellVolume
+      val feeDragVolumePct =
+        if (totalTradedVol > 0.0001) (analytics.totalFees / totalTradedVol * 100.0) else 0.0
+      val realizedPnLs =
+        sellRecords.mapNotNull { rec -> analytics.recordPnLById[rec.id]?.takeIf { it.isRealized } }
+      val winAmounts = realizedPnLs.filter { it.amount > 0.005 }.map { it.amount }
+      val lossAmounts = realizedPnLs.filter { it.amount < -0.005 }.map { abs(it.amount) }
+      val grossWin = winAmounts.sum()
+      val grossLoss = lossAmounts.sum()
+      val profitFactor =
+        when {
+          grossWin > 0.0 && grossLoss > 0.005 -> grossWin / grossLoss
+          grossWin > 0.0 -> Double.POSITIVE_INFINITY
+          else -> 0.0
+        }
+      val avgBuyOrder = if (buyRecords.isNotEmpty()) analytics.totalBuyVolume / buyRecords.size else 0.0
+      val avgSellOrder = if (sellRecords.isNotEmpty()) analytics.totalSellVolume / sellRecords.size else 0.0
+      val avgWin = if (winAmounts.isNotEmpty()) winAmounts.average() else 0.0
+      val avgLoss = if (lossAmounts.isNotEmpty()) lossAmounts.average() else 0.0
+      Triple(
+        Triple(deploymentPct, cashReservePct, feeDragVolumePct),
+        Triple(top1SharePct, top3SharePct, sortedHoldingsByVal),
+        listOf(avgBuyOrder, avgSellOrder, profitFactor, avgWin, avgLoss),
+      )
+    }
+  val deploymentPct = executionInsights.first.first
+  val cashReservePct = executionInsights.first.second
+  val feeDragVolumePct = executionInsights.first.third
+  val top1SharePct = executionInsights.second.first
+  val top3SharePct = executionInsights.second.second
+  val sortedHoldingsByVal = executionInsights.second.third
+  val avgBuyOrder = executionInsights.third[0]
+  val avgSellOrder = executionInsights.third[1]
+  val profitFactor = executionInsights.third[2]
+  val avgWin = executionInsights.third[3]
+  val avgLoss = executionInsights.third[4]
+
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
       modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
+      contentPadding =
+        PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          top = 12.dp,
+          bottom = if (isFloatingNavbar) 128.dp else 104.dp,
+        ),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       if (state.accounts.size > 1) {
@@ -435,6 +509,279 @@ fun AnalyticsScreen(
               label = "Total Share Sell Volume",
               value = FormatUtils.formatCurrency(analytics.totalSellVolume, currency),
             )
+          }
+        }
+      }
+
+      // 5B. Portfolio Health & Concentration Risk
+      if (state.records.isNotEmpty()) {
+        item {
+          val concentrationLabel =
+            when {
+              analytics.holdings.isEmpty() -> "No Active Risk"
+              top1SharePct >= 50.0 -> "Concentrated"
+              top1SharePct >= 30.0 -> "Moderate"
+              else -> "Diversified"
+            }
+          val concentrationColor =
+            when {
+              analytics.holdings.isEmpty() -> MaterialTheme.colorScheme.onSurfaceVariant
+              top1SharePct >= 50.0 -> financial.loss
+              top1SharePct >= 30.0 -> financial.feeAccent
+              else -> financial.gain
+            }
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth().testTag("analytics_health_card"),
+          ) {
+            Column(
+              modifier = Modifier.padding(20.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Shield,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                  )
+                  Text(
+                    text = "Risk & Capital Efficiency",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                  )
+                }
+                Surface(
+                  color = concentrationColor.copy(alpha = 0.14f),
+                  shape = RoundedCornerShape(100.dp),
+                ) {
+                  Text(
+                    text = concentrationLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = concentrationColor,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                  )
+                }
+              }
+
+              Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = "Capital Deployed in Equities",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Text(
+                    text = "${String.format("%.1f", deploymentPct)}% Deployed • ${String.format("%.1f", cashReservePct)}% Cash",
+                    style = MaterialTheme.typography.labelMedium.tabularMono(),
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                }
+                LinearProgressIndicator(
+                  progress = { (deploymentPct / 100.0).toFloat().coerceIn(0f, 1f) },
+                  color = MaterialTheme.colorScheme.primary,
+                  trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                  strokeCap = StrokeCap.Round,
+                  modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(100.dp)),
+                )
+              }
+
+              AnalyticsLineRow(
+                label = "Largest Position Weight",
+                value =
+                  if (sortedHoldingsByVal.isNotEmpty())
+                    "${sortedHoldingsByVal.first().symbol} (${String.format("%.1f", top1SharePct)}%)"
+                  else "—",
+                valueColor = concentrationColor,
+              )
+              AnalyticsLineRow(
+                label = "Top 3 Holdings Share",
+                value =
+                  if (sortedHoldingsByVal.isNotEmpty()) "${String.format("%.1f", top3SharePct)}%"
+                  else "—",
+              )
+              AnalyticsLineRow(
+                label = "Fee Drag on Trade Volume",
+                value = "${String.format("%.2f", feeDragVolumePct)}%",
+                valueColor = financial.feeAccent,
+              )
+              AnalyticsLineRow(
+                label = "Active / Closed Positions",
+                value = "${analytics.holdings.size} Open • ${analytics.closedPositions.size} Closed",
+              )
+            }
+          }
+        }
+      }
+
+      // 5C. Equity Weight & Return Contribution Breakdown
+      if (sortedHoldingsByVal.isNotEmpty() && analytics.currentHoldingsValue > 0.0) {
+        item {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth().testTag("analytics_weights_card"),
+          ) {
+            Column(
+              modifier = Modifier.padding(20.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.AutoGraph,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.secondary,
+                  modifier = Modifier.size(20.dp),
+                )
+                Text(
+                  text = "Portfolio Weights & Contribution",
+                  style = MaterialTheme.typography.titleLarge,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+
+              sortedHoldingsByVal.take(6).forEachIndexed { idx, pos ->
+                val weightPct =
+                  ((pos.marketValue / analytics.currentHoldingsValue) * 100.0).coerceIn(0.0, 100.0)
+                val barColor =
+                  financial.chartPalette[idx % financial.chartPalette.size]
+                val contribColor =
+                  if (pos.unrealizedPnL >= 0.0) financial.gain else financial.loss
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Text(
+                        text = pos.symbol,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                      )
+                      Text(
+                        text = "${String.format("%.1f", weightPct)}%",
+                        style = MaterialTheme.typography.labelMedium.tabularMono(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
+                    Text(
+                      text =
+                        "${
+                          FormatUtils.formatCurrency(pos.unrealizedPnL, currency, showSign = true)
+                        } (${FormatUtils.formatPercent(pos.unrealizedPnLPct)})",
+                      style = MaterialTheme.typography.labelMedium.tabularMono(),
+                      fontWeight = FontWeight.SemiBold,
+                      color = contribColor,
+                    )
+                  }
+                  LinearProgressIndicator(
+                    progress = { (weightPct / 100.0).toFloat() },
+                    color = barColor,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(100.dp)),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // 5D. Trading & Execution Scorecard
+      if (buyRecords.isNotEmpty() || sellRecords.isNotEmpty()) {
+        item {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxWidth().testTag("analytics_execution_scorecard"),
+          ) {
+            Column(
+              modifier = Modifier.padding(20.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Speed,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.tertiary,
+                  modifier = Modifier.size(20.dp),
+                )
+                Text(
+                  text = "Trading & Execution Scorecard",
+                  style = MaterialTheme.typography.titleLarge,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
+
+              AnalyticsLineRow(
+                label = "Executed Orders (Buy / Sell)",
+                value = "${buyRecords.size} Buys • ${sellRecords.size} Sells",
+              )
+              AnalyticsLineRow(
+                label = "Avg Buy Order Size",
+                value =
+                  if (buyRecords.isNotEmpty()) FormatUtils.formatCurrency(avgBuyOrder, currency)
+                  else "—",
+              )
+              AnalyticsLineRow(
+                label = "Avg Sell Order Size",
+                value =
+                  if (sellRecords.isNotEmpty()) FormatUtils.formatCurrency(avgSellOrder, currency)
+                  else "—",
+              )
+              if (sellRecords.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AnalyticsLineRow(
+                  label = "Realized Profit Factor",
+                  value =
+                    when {
+                      profitFactor.isInfinite() -> "∞ (All Wins)"
+                      profitFactor > 0.0 -> String.format("%.2fx", profitFactor)
+                      else -> "0.00x"
+                    },
+                  valueColor =
+                    if (profitFactor >= 1.0) financial.gain else financial.loss,
+                )
+                AnalyticsLineRow(
+                  label = "Avg Winning Sell",
+                  value =
+                    if (avgWin > 0.0) FormatUtils.formatCurrency(avgWin, currency, showSign = true)
+                    else "—",
+                  valueColor = financial.gain,
+                )
+                AnalyticsLineRow(
+                  label = "Avg Losing Sell",
+                  value =
+                    if (avgLoss > 0.0) FormatUtils.formatCurrency(-avgLoss, currency, showSign = true)
+                    else "—",
+                  valueColor = financial.loss,
+                )
+              }
+            }
           }
         }
       }

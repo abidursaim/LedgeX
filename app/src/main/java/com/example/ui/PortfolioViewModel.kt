@@ -465,21 +465,30 @@ class PortfolioViewModel(
   }
 
   fun refreshActiveHoldingsQuotes(holdings: List<HoldingPosition>) {
-    if (holdings.isEmpty()) {
-      _bannerMessage.value = "No active holdings to refresh"
-      return
-    }
     viewModelScope.launch {
       _isRefreshingQuotes.value = true
       repository
         .refreshActiveHoldingsQuotes(holdings)
-        .onSuccess { count ->
+        .onSuccess { summary ->
           _bannerMessage.value =
-            if (count > 0) "Updated live prices for $count holding(s)"
-            else "No online quotes matched right now; local prices preserved"
+            buildString {
+              if (summary.syncedExchanges > 0) {
+                append("Synced ${summary.syncedExchanges} market DB(s) (${summary.totalCatalogStocks} stocks)")
+                if (summary.updatedHoldings > 0) {
+                  append(" & updated ${summary.updatedHoldings} holding(s)")
+                }
+                if (summary.failedExchanges > 0) {
+                  append(" • ${summary.failedExchanges} failed")
+                }
+              } else if (summary.updatedHoldings > 0) {
+                append("Updated live prices for ${summary.updatedHoldings} holding(s)")
+              } else {
+                append("No online market updates available right now; local data preserved")
+              }
+            }
         }
         .onFailure { e ->
-          _bannerMessage.value = e.localizedMessage ?: "Quote refresh failed (offline?)"
+          _bannerMessage.value = e.localizedMessage ?: "Database refresh failed (offline?)"
         }
       _isRefreshingQuotes.value = false
     }

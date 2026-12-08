@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccountBalance
@@ -78,6 +79,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.domain.CountrySuggestionsCatalog
 import com.example.domain.CurrencyCatalog
 import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
@@ -141,6 +143,9 @@ fun SettingsScreen(
   onLockOnBackgroundChange: (Boolean) -> Unit,
   onTestAppLockPrompt: () -> Unit,
   onBeforeExternalPicker: () -> Unit = {},
+  onOpenWelcomeGuide: () -> Unit = {},
+  onOpenMarketTerms: () -> Unit = {},
+  isFloatingNavbar: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -166,7 +171,13 @@ fun SettingsScreen(
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
       modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 128.dp),
+      contentPadding =
+        PaddingValues(
+          start = 16.dp,
+          end = 16.dp,
+          top = 12.dp,
+          bottom = if (isFloatingNavbar) 144.dp else 128.dp,
+        ),
       verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       // =========================================================================
@@ -987,7 +998,10 @@ fun SettingsScreen(
       }
 
       item(key = "card_about_credits") {
-        AboutDeveloperCreditsCard()
+        AboutDeveloperCreditsCard(
+          onOpenWelcomeGuide = onOpenWelcomeGuide,
+          onOpenMarketTerms = onOpenMarketTerms,
+        )
       }
     }
   }
@@ -1039,6 +1053,14 @@ private fun BrokerageAccountEditorDialog(
     mutableLongStateOf(existing?.colorHex ?: swatchHexes.first())
   }
 
+  var selectedCountryCode by remember {
+    mutableStateOf(CountrySuggestionsCatalog.detectCountryCode())
+  }
+  val countryProfile =
+    remember(selectedCountryCode) { CountrySuggestionsCatalog.resolveProfile(selectedCountryCode) }
+  val supportedCountries = remember { CountrySuggestionsCatalog.supportedCountries() }
+  var lastSuggestedShortName by remember { mutableStateOf("") }
+
   AlertDialog(
     onDismissRequest = onDismiss,
     shape = RoundedCornerShape(28.dp),
@@ -1049,7 +1071,55 @@ private fun BrokerageAccountEditorDialog(
       )
     },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Text(
+          text = "Suggested Brokers (${countryProfile.countryName})",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          supportedCountries.forEach { country ->
+            FilterChip(
+              selected = selectedCountryCode == country.countryCode,
+              onClick = { selectedCountryCode = country.countryCode },
+              label = { Text(country.countryCode, style = MaterialTheme.typography.labelSmall) },
+              shape = RoundedCornerShape(100.dp),
+              modifier = Modifier.testTag("broker_country_chip_${country.countryCode}"),
+            )
+          }
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          countryProfile.suggestedBrokers.forEach { preset ->
+            val picked = brokerName.equals(preset.name, ignoreCase = true)
+            FilterChip(
+              selected = picked,
+              onClick = {
+                if (name.isBlank() || name == lastSuggestedShortName) {
+                  name = preset.shortName
+                }
+                lastSuggestedShortName = preset.shortName
+                brokerName = preset.name
+                accountType = preset.accountType
+                feePercentText =
+                  if (preset.defaultFeePercent > 0.0) preset.defaultFeePercent.toString() else ""
+                selectedColorHex = preset.colorHex
+              },
+              label = { Text(preset.shortName, style = MaterialTheme.typography.labelSmall) },
+              shape = RoundedCornerShape(100.dp),
+              modifier = Modifier.testTag("broker_suggestion_${preset.shortName}"),
+            )
+          }
+        }
         OutlinedTextField(
           value = name,
           onValueChange = { name = it.take(40) },

@@ -1,4 +1,3 @@
-
 name: Build LedgeX APK
 
 on:
@@ -6,6 +5,11 @@ on:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -14,6 +18,24 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve app version
+        id: meta
+        run: |
+          GRADLE_VERSION=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
+          if [ -z "$GRADLE_VERSION" ]; then
+            GRADLE_VERSION="2.6"
+          fi
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_TAG="${GITHUB_REF#refs/tags/}"
+          else
+            VERSION_TAG="v${GRADLE_VERSION}"
+          fi
+          echo "version_name=${GRADLE_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release version: ${VERSION_TAG}"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -41,15 +63,41 @@ jobs:
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
 
-      - name: Build debug APK
+      - name: Run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew :app:testDebugUnitTest \
+            --tests com.example.ExampleUnitTest \
+            --tests com.example.PortfolioCalculatorTest \
+            --tests com.example.PortfolioBackupCodecTest \
+            --tests com.example.RemoteBackupSyncTest \
+            --tests com.example.StockExchangeParserTest \
+            --tests com.example.CountrySuggestionsAndTermsTest
 
-      - name: Upload APK
+      - name: Build versioned debug APK
+        run: |
+          ./gradlew assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/LedgeX-${{ steps.meta.outputs.version_tag }}-debug.apk"
+
+      - name: Upload versioned APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: LedgeX-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: LedgeX-${{ steps.meta.outputs.version_tag }}-APK
+          path: dist/LedgeX-${{ steps.meta.outputs.version_tag }}-debug.apk
           if-no-files-found: error
-          
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.version_tag }}"
+          APK="dist/LedgeX-${TAG}-debug.apk"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "${APK}" --clobber
+          else
+            gh release create "${TAG}" "${APK}" \
+              --title "LedgeX ${TAG}" \
+              --generate-notes \
+              --target "${GITHUB_SHA}"
+          fi

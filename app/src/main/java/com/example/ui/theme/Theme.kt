@@ -1,6 +1,7 @@
 package com.example.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -13,7 +14,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -51,9 +52,13 @@ private fun animatedColorScheme(target: ColorScheme): ColorScheme {
     primaryContainer = animateColor(target.primaryContainer),
     onPrimaryContainer = animateColor(target.onPrimaryContainer),
     secondary = animateColor(target.secondary),
+    onSecondary = animateColor(target.onSecondary),
     secondaryContainer = animateColor(target.secondaryContainer),
+    onSecondaryContainer = animateColor(target.onSecondaryContainer),
     tertiary = animateColor(target.tertiary),
+    onTertiary = animateColor(target.onTertiary),
     tertiaryContainer = animateColor(target.tertiaryContainer),
+    onTertiaryContainer = animateColor(target.onTertiaryContainer),
     background = animateColor(target.background),
     onBackground = animateColor(target.onBackground),
     surface = animateColor(target.surface),
@@ -73,6 +78,7 @@ fun StockFolioTheme(
   fontPreset: FontPreset = FontPreset.JAKARTA,
   content: @Composable () -> Unit,
 ) {
+  val context = LocalContext.current
   val systemDark = isSystemInDarkTheme()
   val isDark =
     when (themeMode) {
@@ -81,9 +87,9 @@ fun StockFolioTheme(
       ThemeMode.DARK -> true
     }
 
-  val targetScheme = schemeForPreset(colorTheme, isDark)
+  val targetScheme = schemeForPreset(colorTheme, isDark, context)
   val smoothScheme = animatedColorScheme(targetScheme)
-  val targetFinancial = financialColorsForPreset(colorTheme, isDark)
+  val targetFinancial = financialColorsForPreset(colorTheme, isDark, targetScheme)
   val smoothFinancial =
     targetFinancial.copy(
       heroStart = animateColor(targetFinancial.heroStart),
@@ -95,12 +101,14 @@ fun StockFolioTheme(
 
   val view = LocalView.current
   if (!view.isInEditMode) {
-    val navColorArgb = smoothFinancial.navBarContainer.toArgb()
     SideEffect {
       val window = (view.context as? Activity)?.window
       if (window != null) {
         @Suppress("DEPRECATION")
-        window.navigationBarColor = navColorArgb
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+          window.isNavigationBarContrastEnforced = false
+        }
         WindowCompat.getInsetsController(window, view).apply {
           isAppearanceLightStatusBars = !isDark
           isAppearanceLightNavigationBars = !isDark

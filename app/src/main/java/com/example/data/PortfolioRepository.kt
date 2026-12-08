@@ -46,20 +46,39 @@ import com.example.model.UserPortfolioSettings
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class WholeDatabaseRefreshSummary(
+  val syncedExchanges: Int,
+  val failedExchanges: Int,
+  val totalCatalogStocks: Int,
+  val updatedHoldings: Int,
+)
+
 class PortfolioRepository(
   private val db: AppDatabase,
-  private val syncService: StockExchangeSyncService = StockExchangeSyncService(),
+  private val syncService: StockExchangeSyncService = StockExchangeSyncService { msg ->
+    runCatching { android.util.Log.d("LedgexSync", msg) }
+  },
+  private val appContext: Context? = null,
 ) {
-  constructor(context: Context) : this(AppDatabase.getInstance(context))
+  constructor(context: Context) : this(
+    db = AppDatabase.getInstance(context),
+    appContext = context.applicationContext,
+  )
 
   private val portfolioDao = db.portfolioDao()
   private val catalogDao = db.exchangeCatalogDao()
+  private val settingsMutex = Mutex()
 
   fun observeSettings(): Flow<UserPortfolioSettings> =
     portfolioDao.observeSettings().map { entity -> entity?.toDomain() ?: UserPortfolioSettings() }
@@ -165,42 +184,50 @@ class PortfolioRepository(
           )
         )
       }
-      catalogDao.insertExchangesIfAbsent(
-        listOf(
-          ExchangeDatabaseEntity(
-            code = "DSE",
-            displayName = "Dhaka Stock Exchange",
-            sourceType = ExchangeSourceType.DSE_WEB.name,
-            sourceUrl = "https://old.dsebd.org/latest_share_price_all.php",
-            stockCount = 0,
-            lastSyncedMillis = 0L,
-          ),
-          ExchangeDatabaseEntity(
-            code = "CSE",
-            displayName = "Chittagong Stock Exchange",
-            sourceType = ExchangeSourceType.CSE_WEB.name,
-            sourceUrl = "https://www.cse.com.bd/market/current_price",
-            stockCount = 0,
-            lastSyncedMillis = 0L,
-          ),
-          ExchangeDatabaseEntity(
-            code = "NASDAQ",
-            displayName = "NASDAQ Exchange",
-            sourceType = ExchangeSourceType.NASDAQ_TXT.name,
-            sourceUrl = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
-            stockCount = 0,
-            lastSyncedMillis = 0L,
-          ),
-          ExchangeDatabaseEntity(
-            code = "NYSE_US",
-            displayName = "NYSE & US Exchanges",
-            sourceType = ExchangeSourceType.US_OTHER_TXT.name,
-            sourceUrl = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
-            stockCount = 0,
-            lastSyncedMillis = 0L,
-          ),
-        )
-      )
+      val prefs = appContext?.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+      val alreadySeededExchanges = prefs?.getBoolean("initial_exchanges_seeded", false) == true
+      val existingExchanges = catalogDao.getExchangesOnce()
+      if (!alreadySeededExchanges) {
+        if (existingExchanges.isEmpty()) {
+          catalogDao.insertExchangesIfAbsent(
+            listOf(
+              ExchangeDatabaseEntity(
+                code = "DSE",
+                displayName = "Dhaka Stock Exchange",
+                sourceType = ExchangeSourceType.DSE_WEB.name,
+                sourceUrl = "https://old.dsebd.org/latest_share_price_all.php",
+                stockCount = 0,
+                lastSyncedMillis = 0L,
+              ),
+              ExchangeDatabaseEntity(
+                code = "CSE",
+                displayName = "Chittagong Stock Exchange",
+                sourceType = ExchangeSourceType.CSE_WEB.name,
+                sourceUrl = "https://www.cse.com.bd/market/marketprice",
+                stockCount = 0,
+                lastSyncedMillis = 0L,
+              ),
+              ExchangeDatabaseEntity(
+                code = "NASDAQ",
+                displayName = "NASDAQ Exchange",
+                sourceType = ExchangeSourceType.NASDAQ_TXT.name,
+                sourceUrl = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
+                stockCount = 0,
+                lastSyncedMillis = 0L,
+              ),
+              ExchangeDatabaseEntity(
+                code = "NYSE_US",
+                displayName = "NYSE & US Exchanges",
+                sourceType = ExchangeSourceType.US_OTHER_TXT.name,
+                sourceUrl = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
+                stockCount = 0,
+                lastSyncedMillis = 0L,
+              ),
+            )
+          )
+        }
+        prefs?.edit()?.putBoolean("initial_exchanges_seeded", true)?.apply()
+      }
     }
 
   suspend fun updateSettings(
@@ -466,23 +493,26 @@ class PortfolioRepository(
             legacyCatalog = bundle.legacyCatalog,
           )
 
-          val currentMarkets = settings.toDomain().markets
-          val currentCats = settings.toDomain().categories
-          val discoveredCats =
-            mergedSecurities
-              .mapNotNull { sec ->
-                syncService.sanitizeMarketCategory(sec.marketCategory).takeIf { it.isNotBlank() }
-              }
-              .distinct()
-          val mergedCats = (currentCats + discoveredCats).distinct().take(30)
-          val mergedMarkets = (currentMarkets + exchange.code).distinct().take(30)
-          portfolioDao.upsertSettings(
-            settings.copy(
-              marketsCsv = mergedMarkets.joinToString(","),
-              categoriesCsv = mergedCats.joinToString(","),
-              updatedAtMillis = now,
+          settingsMutex.withLock {
+            val latestSettings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
+            val currentMarkets = latestSettings.toDomain().markets
+            val currentCats = latestSettings.toDomain().categories
+            val discoveredCats =
+              mergedSecurities
+                .mapNotNull { sec ->
+                  syncService.sanitizeMarketCategory(sec.marketCategory).takeIf { it.isNotBlank() }
+                }
+                .distinct()
+            val mergedCats = (currentCats + discoveredCats).distinct().take(30)
+            val mergedMarkets = (currentMarkets + exchange.code).distinct().take(30)
+            portfolioDao.upsertSettings(
+              latestSettings.copy(
+                marketsCsv = mergedMarkets.joinToString(","),
+                categoriesCsv = mergedCats.joinToString(","),
+                updatedAtMillis = now,
+              )
             )
-          )
+          }
 
           // Update active StockQuotes only when upstream provides a positive effective price
           val activeQuotes = portfolioDao.getQuotesOnce().associateBy { it.holdingKey }
@@ -758,22 +788,51 @@ class PortfolioRepository(
       }
     }
 
-  suspend fun refreshActiveHoldingsQuotes(holdings: List<HoldingPosition>): Result<Int> =
+  suspend fun refreshActiveHoldingsQuotes(
+    holdings: List<HoldingPosition>
+  ): Result<WholeDatabaseRefreshSummary> =
     withContext(Dispatchers.IO) {
-      if (holdings.isEmpty()) return@withContext Result.success(0)
+      val remoteExchanges =
+        catalogDao.getExchangesOnce().filter {
+          it.sourceType != ExchangeSourceType.LOCAL_FILE.name
+        }
+
+      var syncedExchanges = 0
+      var failedExchanges = 0
+      var totalCatalogStocks = 0
+      var lastPullError: Throwable? = null
+
+      if (remoteExchanges.isNotEmpty()) {
+        val pullResults =
+          coroutineScope {
+            remoteExchanges.map { ex ->
+              async { pullExchangeDatabase(ex.toDomain()) }
+            }.awaitAll()
+          }
+        for (res in pullResults) {
+          res.fold(
+            onSuccess = { stockCount ->
+              syncedExchanges++
+              totalCatalogStocks += stockCount
+            },
+            onFailure = { err ->
+              failedExchanges++
+              lastPullError = err
+            },
+          )
+        }
+      }
+
       var updatedCount = 0
       val now = System.currentTimeMillis()
       for (pos in holdings) {
-        val livePrice = syncService.fetchLatestQuotePrice(pos.symbol, pos.marketType)
-        val normalizedFallback =
-          if (livePrice == null) {
-            catalogDao.findExactNormalizedSecurity(pos.marketType, pos.symbol)?.let { sec ->
-              sec.ltp?.takeIf { it > 0.0 }
-                ?: sec.closePrice?.takeIf { it > 0.0 }
-                ?: sec.ycp?.takeIf { it > 0.0 }
-            }
-          } else null
-        val chosen = livePrice ?: normalizedFallback
+        val normalizedPrice =
+          catalogDao.findExactNormalizedSecurity(pos.marketType, pos.symbol)?.let { sec ->
+            sec.ltp?.takeIf { it > 0.0 }
+              ?: sec.closePrice?.takeIf { it > 0.0 }
+              ?: sec.ycp?.takeIf { it > 0.0 }
+          }
+        val chosen = normalizedPrice ?: syncService.fetchLatestQuotePrice(pos.symbol, pos.marketType)
         if (chosen != null && chosen > 0.0) {
           portfolioDao.upsertQuote(
             StockQuoteEntity(
@@ -787,7 +846,19 @@ class PortfolioRepository(
           updatedCount++
         }
       }
-      Result.success(updatedCount)
+
+      if (remoteExchanges.isNotEmpty() && syncedExchanges == 0 && updatedCount == 0 && lastPullError != null) {
+        Result.failure(lastPullError)
+      } else {
+        Result.success(
+          WholeDatabaseRefreshSummary(
+            syncedExchanges = syncedExchanges,
+            failedExchanges = failedExchanges,
+            totalCatalogStocks = totalCatalogStocks,
+            updatedHoldings = updatedCount,
+          )
+        )
+      }
     }
 
   suspend fun exportPortfolioBackupJson(): String =

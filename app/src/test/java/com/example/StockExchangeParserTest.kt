@@ -446,4 +446,302 @@ class StockExchangeParserTest {
     val parsed = service.parseRawRecords("DSE", nextJsHtml, "https://www.dse.com.bd/companies")
     assertTrue(parsed.none { it.symbol.contains("<") || it.symbol == "DIV" || it.symbol == "PAGE" })
   }
+
+  @Test
+  fun cseCompanyCodeHeadersTrailingMarkersAndAnchors_extractCorrectly() {
+    val cseHtml =
+      """
+      <html><body>
+        <table>
+          <thead>
+            <tr>
+              <th>#</th><th>Company Code</th><th>Company</th><th>LTP*</th><th>Open</th><th>High</th><th>Low</th><th>YCP</th><th>Volume</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td><a href="/company/companydetails/GP">GP*</a></td>
+              <td>Grameenphone Ltd.</td>
+              <td>332.80</td>
+              <td>331.00</td>
+              <td>334.00</td>
+              <td>330.00</td>
+              <td>331.50</td>
+              <td>45,200</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td><a href="/company/companydetails?symbol=ROBI">ROBI+</a></td>
+              <td>Robi Axiata PLC</td>
+              <td>28.40</td>
+              <td>28.00</td>
+              <td>28.70</td>
+              <td>27.90</td>
+              <td>28.10</td>
+              <td>120,000</td>
+            </tr>
+          </tbody>
+        </table>
+      </body></html>
+      """.trimIndent()
+
+    val parsed = service.parseCsePayload("CSE", cseHtml, "https://www.cse.com.bd/market/current_price")
+    val bundle = service.buildNormalizedBundle("CSE", parsed)
+    assertEquals(2, bundle.securities.size)
+
+    val gp = bundle.securities.first { it.symbol == "GP" }
+    val gpQuote = bundle.quotes.first { it.symbol == "GP" }
+    assertEquals("Grameenphone Ltd.", gp.securityName)
+    assertEquals(332.80, gpQuote.ltp!!, 0.01)
+    assertEquals(45200L, gpQuote.volume!!)
+
+    val robi = bundle.securities.first { it.symbol == "ROBI" }
+    val robiQuote = bundle.quotes.first { it.symbol == "ROBI" }
+    assertEquals("Robi Axiata PLC", robi.securityName)
+    assertEquals(28.40, robiQuote.ltp!!, 0.01)
+  }
+
+  @Test
+  fun cseListedCompaniesDirectoryAndAjaxDataTablesMatrix_extractCleanly() {
+    val directoryHtml =
+      """
+      <html><body>
+        <div class="company-list">
+          <a href="https://www.cse.com.bd/company/companydetails/SQURPHARMA">SQURPHARMA</a> (Square Pharmaceuticals PLC)
+          <a href="/company/companydetails/BRACBANK">BRACBANK (BRAC Bank PLC)</a>
+        </div>
+        <script>
+          $('#market-table').DataTable({
+            ajax: '/market/current_price_data'
+          });
+        </script>
+      </body></html>
+      """.trimIndent()
+
+    val ajaxEndpoints =
+      service.extractCseAjaxEndpoints(directoryHtml, "https://www.cse.com.bd/market/current_price")
+    assertEquals(listOf("https://www.cse.com.bd/market/current_price_data"), ajaxEndpoints)
+
+    val dirRecords =
+      service.parseCsePayload("CSE", directoryHtml, "https://www.cse.com.bd/company/listedcompanies")
+    val dataTablesJson =
+      """
+      {
+        "draw": 1,
+        "recordsTotal": 2,
+        "data": [
+          ["1", "<a href='/company/companydetails/SQURPHARMA'>SQURPHARMA</a>", "215.40", "216.00", "214.00", "213.80", "55,000"],
+          ["2", "<a href='/company/companydetails/BRACBANK'>BRACBANK</a>", "49.10", "49.50", "48.80", "48.90", "98,400"]
+        ]
+      }
+      """.trimIndent()
+
+    val matrixRecords =
+      service.parseCsePayload("CSE", dataTablesJson, "https://www.cse.com.bd/market/current_price_data")
+    val bundle = service.buildNormalizedBundle("CSE", dirRecords + matrixRecords)
+
+    assertEquals(2, bundle.securities.size)
+    val sq = bundle.securities.first { it.symbol == "SQURPHARMA" }
+    val sqQuote = bundle.quotes.first { it.symbol == "SQURPHARMA" }
+    assertEquals("Square Pharmaceuticals PLC", sq.securityName)
+    assertEquals(215.40, sqQuote.ltp!!, 0.01)
+    assertEquals(216.00, sqQuote.highPrice!!, 0.01)
+    assertEquals(213.80, sqQuote.closePrice!!, 0.01)
+
+    val brac = bundle.quotes.first { it.symbol == "BRACBANK" }
+    assertEquals(49.10, brac.ltp!!, 0.01)
+  }
+
+  @Test
+  fun dynamicColorThemePreset_roundTripsFromRaw() {
+    assertEquals(
+      com.example.model.ColorThemePreset.DYNAMIC,
+      com.example.model.ColorThemePreset.fromRaw("DYNAMIC"),
+    )
+    assertEquals(
+      com.example.model.ColorThemePreset.EMERALD,
+      com.example.model.ColorThemePreset.fromRaw("UNKNOWN_PRESET"),
+    )
+  }
+
+  @Test
+  fun aiaExtensionParser_extractsOnlyCaIssuerUrlsIgnoringOcsp() {
+    val ocspUrl = "http://ocsp.sectigo.com".toByteArray(Charsets.US_ASCII)
+    val caIssuerUrl =
+      "http://crt.sectigo.com/SectigoRSADomainValidationSecureServerCA.crt"
+        .toByteArray(Charsets.US_ASCII)
+    val derBytes =
+      byteArrayOf(0x04, 0x6A, 0x30, 0x68) + // OCTET STRING + SEQUENCE
+        // id-ad-ocsp (1.3.6.1.5.5.7.48.1)
+        byteArrayOf(0x30, 0x20, 0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01, 0x86.toByte(), ocspUrl.size.toByte()) +
+        ocspUrl +
+        // id-ad-caIssuers (1.3.6.1.5.5.7.48.2)
+        byteArrayOf(0x30, 0x44, 0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02, 0x86.toByte(), caIssuerUrl.size.toByte()) +
+        caIssuerUrl
+
+    val urls = StockExchangeSyncService.extractAiaCaIssuerUrlsFromExtension(derBytes)
+    assertEquals(
+      listOf("http://crt.sectigo.com/SectigoRSADomainValidationSecureServerCA.crt"),
+      urls,
+    )
+  }
+
+  @Test
+  fun navbarStyleEnum_roundTripsVerticalPillAndFloatingPill() {
+    assertEquals(
+      com.example.model.NavbarStyle.VERTICAL_PILL,
+      com.example.model.NavbarStyle.fromRaw("VERTICAL_PILL"),
+    )
+    assertEquals(
+      com.example.model.NavbarStyle.FLOATING_PILL,
+      com.example.model.NavbarStyle.fromRaw("FLOATING_PILL"),
+    )
+    assertEquals(
+      com.example.model.NavbarStyle.NORMAL,
+      com.example.model.NavbarStyle.fromRaw("OTHER"),
+    )
+  }
+
+  @Test
+  fun cseDirectoryPaginationUrls_discoversAlphabetAndPageLinksAndIgnoresDuplicates() {
+    val html =
+      """
+      <html><body>
+        <div class="pagination">
+          <a href="/company/listedcompanies?letter=A">A</a>
+          <a href="/company/listedcompanies?letter=B">B</a>
+          <a href="https://www.cse.com.bd/company/listedcompanies?page=2">Next</a>
+          <a href="/company/listedcompanies?letter=B">B duplicate</a>
+          <a href="/market/marketprice">Market Price</a>
+        </div>
+      </body></html>
+      """.trimIndent()
+
+    val pages =
+      service.extractCseDirectoryPaginationUrls(
+        html,
+        "https://www.cse.com.bd/company/listedcompanies",
+      )
+    assertEquals(
+      listOf(
+        "https://www.cse.com.bd/company/listedcompanies?letter=A",
+        "https://www.cse.com.bd/company/listedcompanies?letter=B",
+        "https://www.cse.com.bd/company/listedcompanies?page=2",
+      ),
+      pages,
+    )
+  }
+
+  @Test
+  fun cseHistoricalDataHtml_detectsMarketWideIndexSummaryWithoutFabricatingTickerBars() {
+    val marketWideHtml =
+      """
+      <table>
+        <thead>
+          <tr><th>Date</th><th>CASPI</th><th>CSCX</th><th>CSE30</th><th>Turnover (Mn)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>2025-05-14</td><td>14,210.50</td><td>8,650.10</td><td>11,980.00</td><td>215.40</td></tr>
+          <tr><td>2025-05-13</td><td>14,195.00</td><td>8,642.00</td><td>11,950.25</td><td>198.10</td></tr>
+        </tbody>
+      </table>
+      """.trimIndent()
+
+    val res = service.parseCseHistoricalDataHtml("CSE", "GP", marketWideHtml)
+    assertTrue(res.sawMarketWideIndexTable)
+    assertTrue(res.bars.isEmpty())
+  }
+
+  @Test
+  fun cseHistoricalDataHtml_extractsPerSymbolRowsWhenPresentAndFiltersOtherSymbols() {
+    val tickerHistoryHtml =
+      """
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Trading Code</th><th>Open</th><th>High</th><th>Low</th><th>CloseP</th><th>Volume</th><th>Turnover</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>2025-05-14</td><td>GP</td><td>330.00</td><td>334.00</td><td>329.00</td><td>332.50</td><td>45,000</td><td>14.95</td></tr>
+          <tr><td>2025-05-13</td><td>GP</td><td>328.00</td><td>331.00</td><td>327.00</td><td>330.00</td><td>31,200</td><td>10.29</td></tr>
+          <tr><td>2025-05-14</td><td>ROBI</td><td>28.00</td><td>28.50</td><td>27.90</td><td>28.20</td><td>90,000</td><td>2.53</td></tr>
+        </tbody>
+      </table>
+      """.trimIndent()
+
+    val res = service.parseCseHistoricalDataHtml("CSE", "GP", tickerHistoryHtml)
+    assertEquals(false, res.sawMarketWideIndexTable)
+    assertEquals(2, res.bars.size)
+    assertEquals("CSE__GP", res.bars[0].securityId)
+    assertEquals("2025-05-14", res.bars[0].tradeDateIso)
+    assertEquals(332.50, res.bars[0].closePrice!!, 0.01)
+    assertEquals(45000L, res.bars[0].volume!!)
+  }
+
+  @Test
+  fun cseAndDseSameSymbol_maintainDistinctCompositeIdentityKeys() {
+    val dseBundle =
+      service.buildNormalizedBundle(
+        "DSE",
+        listOf(
+          ParsedMarketRecord(
+            exchangeCode = "DSE",
+            symbol = "GP",
+            companyName = "Grameenphone Ltd.",
+            ltp = 332.80,
+            closePrice = 332.80,
+          )
+        ),
+      )
+    val cseBundle =
+      service.buildNormalizedBundle(
+        "CSE",
+        listOf(
+          ParsedMarketRecord(
+            exchangeCode = "CSE",
+            symbol = "GP",
+            companyName = "Grameenphone Ltd.",
+            ltp = 333.10,
+            closePrice = 332.90,
+          )
+        ),
+      )
+
+    assertEquals("DSE__GP", dseBundle.securities.single().securityId)
+    assertEquals("CSE__GP", cseBundle.securities.single().securityId)
+    assertEquals(332.80, dseBundle.quotes.single().ltp!!, 0.01)
+    assertEquals(333.10, cseBundle.quotes.single().ltp!!, 0.01)
+  }
+
+  @Test
+  fun cseCompanyDetailPage_extractsAllFundamentalsIncludingZeroChangeAndTurnover() {
+    val detailHtml =
+      """
+      <html><body>
+        <table>
+          <tr><th>Company Name</th><td>Square Pharmaceuticals PLC</td><th>Sector</th><td>Pharmaceuticals & Chemicals</td></tr>
+          <tr><th>Market Category</th><td>A</td><th>Board</th><td>Public</td></tr>
+          <tr><th>Last Trade Price</th><td>215.10</td><th>Close Price</th><td>215.00</td></tr>
+          <tr><th>Open Price</th><td>214.50</td><th>Previous Close Price</th><td>215.00</td></tr>
+          <tr><th>Day's High</th><td>216.20</td><th>Day's Low</th><td>213.80</td></tr>
+          <tr><th>Total Volume</th><td>85,400</td><th>Total Trades</th><td>412</td></tr>
+          <tr><th>Total Turnover</th><td>18.37</td><th>Change (%)</th><td>0.00%</td></tr>
+        </table>
+      </body></html>
+      """.trimIndent()
+
+    val rec = service.parseCseCompanyDetailPage("CSE", "SQURPHARMA", detailHtml)
+    assertNotNull(rec)
+    assertEquals("Square Pharmaceuticals PLC", rec!!.companyName)
+    assertEquals("Pharmaceuticals & Chemicals", rec.sector)
+    assertEquals("A", rec.marketCategory)
+    assertEquals("Public", rec.board)
+    assertEquals(215.10, rec.ltp!!, 0.01)
+    assertEquals(215.00, rec.closePrice!!, 0.01)
+    assertEquals(214.50, rec.openPrice!!, 0.01)
+    assertEquals(215.00, rec.ycp!!, 0.01)
+    assertEquals(85400L, rec.volume!!)
+    assertEquals(412, rec.tradeCount!!)
+    assertEquals(0.0, rec.changePct!!, 0.001)
+  }
 }

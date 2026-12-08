@@ -12,11 +12,14 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/abidursaim/LedgeX-/releases">
+    <img src="https://img.shields.io/badge/Version-v2.6-2563EB?style=flat-square" alt="Version v2.6">
+  </a>
   <a href="https://github.com/abidursaim/LedgeX-">
     <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=flat-square&logo=github" alt="GitHub">
   </a>
   <img src="https://img.shields.io/badge/Platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
-  <img src="https://img.shields.io/badge/Status-In%20Development-orange?style=flat-square" alt="Development Status">
+  <img src="https://img.shields.io/badge/Compose-Material%203-0A6847?style=flat-square" alt="Material 3">
 </p>
 
 ---
@@ -58,36 +61,24 @@
 
 ## ✨ About LedgeX
 
-LedgeX is a personal investment record-keeping application designed for investors who want to manage their stock market activities without relying on brokerage account integrations.
-
-Instead of depending on external financial services, the idea is simple: you maintain your own investment ledger and control the information you enter.
-
-Whether you're tracking deposits, recording stock purchases, or calculating your investment position, LedgeX aims to make portfolio management straightforward.
+LedgeX is an offline-first Android stock portfolio and investment ledger built with Kotlin, Jetpack Compose, and Room. You keep complete local ownership of your portfolio while optionally pulling live and day-end exchange quotes from **DSE** (Dhaka Stock Exchange), **CSE** (Chittagong Stock Exchange), **NASDAQ / NYSE**, or custom local CSV/JSON files.
 
 ## 🚀 Key Features
 
-- **Portfolio Management** — Organize and monitor your stock holdings.
-- **Deposit & Withdrawal Records** — Track your investment cash flow.
-- **Buy & Sell Transactions** — Maintain individual transaction records.
-- **Commission Tracking** — Include brokerage charges in your records.
-- **Quantity & Price Management** — Record share quantities and purchase prices.
-- **Market Categories** — Organize investments by market.
-- **Manual Data Entry** — Maintain control over your financial records.
-- **Offline-oriented Experience** — Designed around personal record keeping rather than live brokerage integration.
-
-## 🎯 Project Philosophy
-
-LedgeX follows three simple principles:
-
-1. **Simplicity** — Focus on essential investment management tools.
-2. **Control** — Let users manage their own financial records.
-3. **Independence** — Avoid unnecessary dependence on external market-data services.
+- **Multi-Account Ledger** — Track **Buy, Sell, Deposit, Withdraw, and Dividend** records across multiple brokerage accounts with per-account fee percentages.
+- **DSE & CSE Market Sync** — Pull company directories, multi-board quotes (`Public`, `SME`, `ATB`), and historical snapshots with strict `exchange + symbol` isolation (`DSE__GP` vs `CSE__GP`).
+- **Country-Aware Onboarding & Suggestions** — First-install welcome guide with regional exchange database and brokerage recommendations plus a searchable **Stock Market Terms** glossary.
+- **Rich Portfolio Analytics** — Realized & unrealized P/L, weighted average cost basis, win rate, profit factor, cash flow breakdown, and per-holding inspection.
+- **Material 3 Dynamic Expressive UI** — System dynamic colors, light/dark/system modes, customizable fonts, and Normal, Google Photos-style Floating Pill, or Vertical Pill navigation bars.
+- **Security & Cloud/Local Backups** — Biometric App Lock, Google Drive sync, WebDAV remote backup, and scheduled local folder auto-backups.
 
 ## 🛠️ Getting Started
 
 ### Download
 
-Check the [GitHub Releases](https://github.com/abidursaim/LedgeX-/releases) page for available builds.
+Check the [GitHub Releases](https://github.com/abidursaim/LedgeX-/releases) page for versioned APK builds (e.g., `LedgeX-v2.6-debug.apk`).
+
+To publish a new version on GitHub, bump `versionName` and `versionCode` in `app/build.gradle.kts` (and optionally push a `v*` tag such as `git tag v2.6 && git push origin v2.6`) — GitHub Actions automatically runs tests, builds the versioned APK, and publishes the release.
 
 ### Build from Source
 

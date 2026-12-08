@@ -329,6 +329,9 @@ interface ExchangeCatalogDao {
   @Query("SELECT * FROM exchange_databases ORDER BY stockCount DESC, code ASC")
   fun observeExchanges(): Flow<List<ExchangeDatabaseEntity>>
 
+  @Query("SELECT * FROM exchange_databases ORDER BY stockCount DESC, code ASC")
+  suspend fun getExchangesOnce(): List<ExchangeDatabaseEntity>
+
   @Query("SELECT * FROM exchange_databases WHERE code = :code LIMIT 1")
   suspend fun getExchange(code: String): ExchangeDatabaseEntity?
 

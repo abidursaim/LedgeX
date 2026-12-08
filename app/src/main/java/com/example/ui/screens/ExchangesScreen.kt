@@ -71,6 +71,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.domain.CountrySuggestionsCatalog
+import com.example.domain.SuggestedExchangePreset
 import com.example.model.ExchangeDatabase
 import com.example.model.ExchangeSourceType
 import com.example.model.HistoricalPriceBar
@@ -81,8 +83,6 @@ import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.StockDetailInspectDialog
 import com.example.ui.theme.StockFolioThemeTokens
 import com.example.ui.theme.tabularMono
-
-private val PRESET_EXCHANGE_CODES = setOf("DSE", "CSE", "NASDAQ", "NYSE_US")
 
 @Composable
 fun ExchangesScreen(
@@ -134,6 +134,16 @@ fun ExchangesScreen(
   var pendingImportTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
   var inspectedStock by remember { mutableStateOf<StockCatalogItem?>(null) }
   var sortByPriceDesc by remember { mutableStateOf(false) }
+  var pendingDeleteExchange by remember { mutableStateOf<ExchangeDatabase?>(null) }
+  var suggestionCountryCode by remember {
+    mutableStateOf(CountrySuggestionsCatalog.detectCountryCode())
+  }
+  val regionProfile =
+    remember(suggestionCountryCode) {
+      CountrySuggestionsCatalog.resolveProfile(suggestionCountryCode)
+    }
+  val supportedCountries = remember { CountrySuggestionsCatalog.supportedCountries() }
+  val activeExchangeCodes = remember(state.exchanges) { state.exchanges.map { it.code }.toSet() }
 
   val displayedCatalogResults =
     remember(catalogResults, sortByPriceDesc) {
@@ -226,7 +236,7 @@ fun ExchangesScreen(
             ) {
               FilledTonalButton(
                 onClick = onRefreshHeldQuotes,
-                enabled = !isRefreshingQuotes && state.analytics.holdings.isNotEmpty(),
+                enabled = !isRefreshingQuotes && (state.exchanges.isNotEmpty() || state.analytics.holdings.isNotEmpty()),
                 shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("refresh_held_quotes_button"),
               ) {
@@ -236,7 +246,7 @@ fun ExchangesScreen(
                   Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                 }
                 Spacer(modifier = Modifier.size(6.dp))
-                Text(if (isRefreshingQuotes) "Updating..." else "Refresh Held Quotes")
+                Text(if (isRefreshingQuotes) "Syncing DBs..." else "Refresh All DBs")
               }
 
               OutlinedButton(
@@ -273,6 +283,27 @@ fun ExchangesScreen(
         }
       }
 
+      // Country-Based Suggested Exchange Databases
+      item {
+        CountrySuggestedExchangesCard(
+          selectedCountryCode = suggestionCountryCode,
+          countryName = regionProfile.countryName,
+          supportedCountryCodesAndNames = supportedCountries.map { it.countryCode to it.countryName },
+          suggestedExchanges = regionProfile.suggestedExchanges,
+          activeExchangeCodes = activeExchangeCodes,
+          onSelectCountry = { code -> suggestionCountryCode = code },
+          onAddSuggestedExchange = { preset ->
+            onAddCustomExchange(
+              preset.code,
+              preset.displayName,
+              preset.sourceType,
+              preset.sourceUrl,
+              preset.isLiveSyncReady,
+            )
+          },
+        )
+      }
+
       // Exchange Databases Section
       item {
         Text(
@@ -282,19 +313,45 @@ fun ExchangesScreen(
         )
       }
 
-      items(state.exchanges, key = { it.code }) { exchange ->
-        ExchangeSourceCard(
-          exchange = exchange,
-          isSyncing = syncingExchangeCode == exchange.code,
-          isPreset = exchange.code in PRESET_EXCHANGE_CODES,
-          onPull = { onPullExchange(exchange) },
-          onImportFile = {
-            pendingImportTarget = exchange.code to exchange.displayName
-            onBeforeExternalPicker()
-            filePickerLauncher.launch(arrayOf("text/*", "application/json", "application/csv", "*/*"))
-          },
-          onRemove = { onRemoveExchange(exchange.code) },
-        )
+      if (state.exchanges.isEmpty()) {
+        item {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(20.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = "No exchange databases configured",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text = "Add any exchange from Regional Suggestions above or tap Add Exchange DB.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        }
+      } else {
+        items(state.exchanges, key = { it.code }) { exchange ->
+          ExchangeSourceCard(
+            exchange = exchange,
+            isSyncing = syncingExchangeCode == exchange.code,
+            onPull = { onPullExchange(exchange) },
+            onImportFile = {
+              pendingImportTarget = exchange.code to exchange.displayName
+              onBeforeExternalPicker()
+              filePickerLauncher.launch(arrayOf("text/*", "application/json", "application/csv", "*/*"))
+            },
+            onRemove = { pendingDeleteExchange = exchange },
+          )
+        }
       }
 
       // Offline Stock Search & Catalog Browser
@@ -470,6 +527,42 @@ fun ExchangesScreen(
     )
   }
 
+  pendingDeleteExchange?.let { targetEx ->
+    AlertDialog(
+      onDismissRequest = { pendingDeleteExchange = null },
+      shape = RoundedCornerShape(28.dp),
+      title = {
+        Text(
+          text = "Remove ${targetEx.code} Database?",
+          fontWeight = FontWeight.Bold,
+        )
+      },
+      text = {
+        Text(
+          text =
+            "This removes ${targetEx.displayName} (${targetEx.code}) and deletes its ${targetEx.stockCount} cached offline stock records. Your personal ledger transactions will remain untouched, and you can re-add ${targetEx.code} anytime from Regional Suggestions.",
+          style = MaterialTheme.typography.bodyMedium,
+        )
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            val code = targetEx.code
+            pendingDeleteExchange = null
+            onRemoveExchange(code)
+          },
+          shape = RoundedCornerShape(100.dp),
+          modifier = Modifier.testTag("confirm_remove_exchange_${targetEx.code}"),
+        ) {
+          Text("Remove")
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingDeleteExchange = null }) { Text("Cancel") }
+      },
+    )
+  }
+
   inspectedStock?.let { initialItem ->
     val liveItem =
       catalogResults.firstOrNull {
@@ -488,6 +581,136 @@ fun ExchangesScreen(
       },
       onDismiss = { inspectedStock = null },
     )
+  }
+}
+
+@Composable
+private fun CountrySuggestedExchangesCard(
+  selectedCountryCode: String,
+  countryName: String,
+  supportedCountryCodesAndNames: List<Pair<String, String>>,
+  suggestedExchanges: List<SuggestedExchangePreset>,
+  activeExchangeCodes: Set<String>,
+  onSelectCountry: (String) -> Unit,
+  onAddSuggestedExchange: (SuggestedExchangePreset) -> Unit,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = RoundedCornerShape(24.dp),
+    modifier = Modifier.fillMaxWidth().animateContentSize().testTag("country_suggested_exchanges_card"),
+  ) {
+    Column(
+      modifier = Modifier.padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.Public,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(20.dp),
+        )
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Suggested for $countryName",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = "Pick your region to add local exchange databases in one tap",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        supportedCountryCodesAndNames.forEach { (code, name) ->
+          FilterChip(
+            selected = selectedCountryCode.equals(code, ignoreCase = true),
+            onClick = { onSelectCountry(code) },
+            label = { Text(name) },
+            shape = RoundedCornerShape(100.dp),
+            modifier = Modifier.testTag("exchanges_country_chip_${code.lowercase()}"),
+          )
+        }
+      }
+
+      suggestedExchanges.forEach { preset ->
+        val alreadyAdded = preset.code in activeExchangeCodes
+        Surface(
+          color = MaterialTheme.colorScheme.surfaceContainer,
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Surface(
+              color = MaterialTheme.colorScheme.secondaryContainer,
+              shape = RoundedCornerShape(10.dp),
+            ) {
+              Text(
+                text = preset.code,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = preset.displayName,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = preset.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            if (alreadyAdded) {
+              Surface(
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(100.dp),
+              ) {
+                Text(
+                  text = "Added",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                )
+              }
+            } else {
+              FilledTonalButton(
+                onClick = { onAddSuggestedExchange(preset) },
+                shape = RoundedCornerShape(100.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.testTag("add_suggested_exchange_${preset.code}"),
+              ) {
+                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(4.dp))
+                Text(if (preset.isLiveSyncReady) "Add & Pull" else "Add")
+              }
+            }
+          }
+        }
+      }
+    }
   }
 }
 
@@ -546,7 +769,6 @@ private fun MarketProxyDialog(
 private fun ExchangeSourceCard(
   exchange: ExchangeDatabase,
   isSyncing: Boolean,
-  isPreset: Boolean,
   onPull: () -> Unit,
   onImportFile: () -> Unit,
   onRemove: () -> Unit,
@@ -618,18 +840,17 @@ private fun ExchangeSourceCard(
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          if (!isPreset) {
-            IconButton(
-              onClick = onRemove,
-              modifier = Modifier.size(40.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.DeleteOutline,
-                contentDescription = "Remove ${exchange.code}",
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(18.dp),
-              )
-            }
+          IconButton(
+            onClick = onRemove,
+            enabled = !isSyncing,
+            modifier = Modifier.size(48.dp).testTag("remove_exchange_${exchange.code}"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.DeleteOutline,
+              contentDescription = "Remove ${exchange.code} database",
+              tint = MaterialTheme.colorScheme.error,
+              modifier = Modifier.size(20.dp),
+            )
           }
 
           if (exchange.sourceType == ExchangeSourceType.LOCAL_FILE) {

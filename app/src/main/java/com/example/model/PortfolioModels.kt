@@ -24,6 +24,7 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class ColorThemePreset(val label: String, val previewHex: Long) {
+  DYNAMIC("Dynamic", 0xFF6750A4),
   EMERALD("Emerald", 0xFF0A6847),
   OCEAN("Ocean", 0xFF0284C7),
   INDIGO("Indigo", 0xFF4F46E5),
@@ -230,7 +231,8 @@ data class UserPortfolioSettings(
 
 enum class NavbarStyle(val label: String) {
   NORMAL("Normal"),
-  FLOATING_PILL("Modern Floating Pill (Google Photos Style)");
+  FLOATING_PILL("Modern Floating Pill (Google Photos Style)"),
+  VERTICAL_PILL("Vertical Pill (Bottom Right Corner)");
 
   companion object {
     fun fromRaw(raw: String?): NavbarStyle {

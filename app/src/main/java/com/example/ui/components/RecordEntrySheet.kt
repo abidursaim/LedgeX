@@ -63,6 +63,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -262,6 +264,9 @@ fun RecordEntrySheet(
     mutableStateOf(editingRecord != null || prefilledHolding != null)
   }
   var lastAutoPulledSignature by remember { mutableStateOf("") }
+  var suppressSuggestions by remember { mutableStateOf(false) }
+  val keyboardController = LocalSoftwareKeyboardController.current
+  val focusManager = LocalFocusManager.current
 
   val isCashEntry =
     selectedType == RecordType.DEPOSIT || selectedType == RecordType.WITHDRAWAL
@@ -637,6 +642,7 @@ fun RecordEntrySheet(
             onValueChange = { input ->
               val clean = input.uppercase().take(40)
               symbolText = clean
+              suppressSuggestions = false
               priceEditedForCatalogId = null
               categoryEditedManually = false
               onSearchCatalog(clean.trim(), marketText.trim())
@@ -765,8 +771,8 @@ fun RecordEntrySheet(
 
         // Offline Catalog Search Suggestions (Shows Symbol, Company Name, Category & Current Price)
         val suggestionList =
-          remember(catalogResults, exactCatalogMatch, symbolText) {
-            if (symbolText.isBlank()) {
+          remember(catalogResults, exactCatalogMatch, symbolText, suppressSuggestions) {
+            if (symbolText.isBlank() || suppressSuggestions) {
               emptyList()
             } else {
               catalogResults
@@ -805,6 +811,9 @@ fun RecordEntrySheet(
                   modifier =
                     Modifier.fillMaxWidth()
                       .clickable {
+                        suppressSuggestions = true
+                        focusManager.clearFocus(force = true)
+                        keyboardController?.hide()
                         symbolText = item.symbol
                         marketText = item.exchangeCode
                         priceEditedForCatalogId = null

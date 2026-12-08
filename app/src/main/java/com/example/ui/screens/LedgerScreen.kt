@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.HoldingPnLFilter
 import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
+import com.example.model.NavbarStyle
 import com.example.model.RecordPnL
 import com.example.model.RecordType
 import com.example.ui.FormatUtils
@@ -144,6 +146,8 @@ fun LedgerScreen(
   onUpdateHoldingPrice: (HoldingPosition) -> Unit = {},
   onSellHolding: (HoldingPosition) -> Unit = {},
   onRefreshHeldQuotes: () -> Unit = {},
+  isFloatingNavbar: Boolean = false,
+  navbarStyle: NavbarStyle = NavbarStyle.NORMAL,
   modifier: Modifier = Modifier,
 ) {
   var selectedSubTab by remember { mutableStateOf(LedgerSubTab.ACTIVITY) }
@@ -613,7 +617,13 @@ fun LedgerScreen(
           LazyColumn(
             state = activityListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
+            contentPadding =
+              PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = if (isFloatingNavbar) 172.dp else 148.dp,
+              ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             items(filteredRecords, key = { it.id }) { record ->
@@ -695,7 +705,13 @@ fun LedgerScreen(
           LazyColumn(
             state = holdingsListState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 148.dp),
+            contentPadding =
+              PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 4.dp,
+                bottom = if (isFloatingNavbar) 172.dp else 148.dp,
+              ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
           ) {
             item(key = "ledger_holdings_summary") {
@@ -745,7 +761,10 @@ fun LedgerScreen(
                         )
                       }
                       Spacer(modifier = Modifier.size(6.dp))
-                      Text("Latest Prices", style = MaterialTheme.typography.labelMedium)
+                      Text(
+                        text = if (isRefreshingQuotes) "Syncing DB..." else "Refresh DB",
+                        style = MaterialTheme.typography.labelMedium,
+                      )
                     }
                   }
 
@@ -808,7 +827,20 @@ fun LedgerScreen(
           slideInVertically { it / 2 } +
           fadeIn(),
       exit = scaleOut(targetScale = 0.85f) + slideOutVertically { it / 2 } + fadeOut(),
-      modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 84.dp),
+      modifier =
+        when (navbarStyle) {
+          NavbarStyle.FLOATING_PILL ->
+            Modifier.align(Alignment.BottomEnd)
+              .navigationBarsPadding()
+              .padding(end = 16.dp, bottom = 144.dp)
+          NavbarStyle.VERTICAL_PILL ->
+            Modifier.align(Alignment.BottomEnd)
+              .navigationBarsPadding()
+              .padding(end = 90.dp, bottom = 84.dp)
+          NavbarStyle.NORMAL ->
+            Modifier.align(Alignment.BottomEnd)
+              .padding(end = 16.dp, bottom = if (isFloatingNavbar) 144.dp else 84.dp)
+        },
     ) {
       Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -1733,12 +1765,12 @@ private fun LedgerHoldingPnLCard(
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.Start,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
               Text(
-                text = if (holding.manualCurrentPrice != null) "Custom Price" else "Latest Price",
+                text = "Market Price",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -1747,25 +1779,6 @@ private fun LedgerHoldingPnLCard(
                 style = MaterialTheme.typography.bodyMedium.tabularMono(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
-              )
-            }
-            Column(
-              modifier = Modifier.weight(1f).testTag("ledger_holding_unrealized_${holding.symbol}"),
-              horizontalAlignment = Alignment.End,
-            ) {
-              Text(
-                text = "Unrealized P/L",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              Text(
-                text =
-                  "${
-                    FormatUtils.formatCurrency(holding.unrealizedPnL, currencySymbol, showSign = true)
-                  } (${FormatUtils.formatPercent(holding.unrealizedPnLPct)})",
-                style = MaterialTheme.typography.bodyMedium.tabularMono(),
-                fontWeight = FontWeight.Bold,
-                color = pnlColor,
               )
             }
           }

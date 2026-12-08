@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <!-- Allow fetching signed public X.509 intermediate certificates over RFC 5280 AIA HTTP endpoints -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">crt.sectigo.com</domain>
+        <domain includeSubdomains="true">crt.comodoca.com</domain>
+        <domain includeSubdomains="true">crt.usertrust.com</domain>
+        <domain includeSubdomains="true">cacerts.digicert.com</domain>
+        <domain includeSubdomains="true">aia.entrust.net</domain>
+        <domain includeSubdomains="true">secure.globalsign.com</domain>
+        <domain includeSubdomains="true">pki.goog</domain>
+        <domain includeSubdomains="true">i.lencr.org</domain>
+    </domain-config>
+</network-security-config>

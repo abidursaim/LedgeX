@@ -96,6 +96,7 @@ import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.AboutDeveloperCreditsCard
 import com.example.ui.components.SettingsAppearanceCard
 import com.example.ui.components.SettingsBackupCard
+import com.example.ui.components.SettingsMarketBriefCard
 import com.example.ui.components.SettingsSectionHeader
 import com.example.ui.components.WorldCurrencyPickerDialog
 
@@ -145,6 +146,18 @@ fun SettingsScreen(
   onBeforeExternalPicker: () -> Unit = {},
   onOpenWelcomeGuide: () -> Unit = {},
   onOpenMarketTerms: () -> Unit = {},
+  marketBriefEnabled: Boolean = false,
+  marketBriefHour: Int = 14,
+  marketBriefMinute: Int = 30,
+  onMarketBriefScheduleChange: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
+  onPullMarketAndSendBriefNow: (onFinished: (Boolean, String) -> Unit) -> Unit = {},
+  showDevOptions: Boolean = false,
+  selectedLauncherIcon: String = "default",
+  onSelectLauncherIcon: (String) -> Unit = {},
+  customAppName: String = "Ledgex",
+  onCustomAppNameChange: (String) -> Unit = {},
+  onApplyCustomIconAndName: (String, String) -> Unit = { _, _ -> },
+  onDevUnlocked: () -> Unit = {},
   isFloatingNavbar: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
@@ -242,6 +255,20 @@ fun SettingsScreen(
             }
           }
         }
+      }
+
+      // Daily Market DB Web Sync & Profit/Loss Brief Notification
+      item(key = "card_market_brief") {
+        SettingsMarketBriefCard(
+          analytics = state.analytics,
+          currencySymbol = settings.currencySymbol,
+          customAppName = customAppName,
+          marketBriefEnabled = marketBriefEnabled,
+          marketBriefHour = marketBriefHour,
+          marketBriefMinute = marketBriefMinute,
+          onScheduleChange = onMarketBriefScheduleChange,
+          onPullMarketAndSendBriefNow = onPullMarketAndSendBriefNow,
+        )
       }
 
       // Brokerage & Investment Accounts Manager
@@ -940,6 +967,12 @@ fun SettingsScreen(
       item(key = "card_appearance") {
         SettingsAppearanceCard(
           settings = settings,
+          showDevOptions = showDevOptions,
+          selectedLauncherIcon = selectedLauncherIcon,
+          onSelectLauncherIcon = onSelectLauncherIcon,
+          customAppName = customAppName,
+          onCustomAppNameChange = onCustomAppNameChange,
+          onApplyCustomIconAndName = onApplyCustomIconAndName,
           onThemeModeChange = onThemeModeChange,
           onColorThemeChange = onColorThemeChange,
           onFontPresetChange = onFontPresetChange,
@@ -1001,6 +1034,7 @@ fun SettingsScreen(
         AboutDeveloperCreditsCard(
           onOpenWelcomeGuide = onOpenWelcomeGuide,
           onOpenMarketTerms = onOpenMarketTerms,
+          onDevUnlocked = onDevUnlocked,
         )
       }
     }
@@ -1053,8 +1087,9 @@ private fun BrokerageAccountEditorDialog(
     mutableLongStateOf(existing?.colorHex ?: swatchHexes.first())
   }
 
+  val dialogContext = LocalContext.current
   var selectedCountryCode by remember {
-    mutableStateOf(CountrySuggestionsCatalog.detectCountryCode())
+    mutableStateOf(CountrySuggestionsCatalog.detectBestRegion(dialogContext).countryCode)
   }
   val countryProfile =
     remember(selectedCountryCode) { CountrySuggestionsCatalog.resolveProfile(selectedCountryCode) }

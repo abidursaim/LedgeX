@@ -51,4 +51,48 @@ class CountrySuggestionsAndTermsTest {
     val emptyMatches = MarketTermsCatalog.filterTerms(MarketTermCategory.ALL, "nonexistent_term_xyz")
     assertTrue(emptyMatches.isEmpty())
   }
+
+  @Test
+  fun multiSignalRegionDetection_prioritizesNetworkSimTimeZoneAndLocale() {
+    val networkWins =
+      CountrySuggestionsCatalog.detectBestRegionFromSignals(
+        networkCountryIso = "bd",
+        simCountryIso = "gb",
+        timeZoneId = "America/New_York",
+        locale = Locale.US,
+      )
+    assertEquals("BD", networkWins.countryCode)
+    assertEquals("Mobile Network", networkWins.sourceLabel)
+
+    val simWins =
+      CountrySuggestionsCatalog.detectBestRegionFromSignals(
+        networkCountryIso = "",
+        simCountryIso = "in",
+        timeZoneId = "America/New_York",
+        locale = Locale.US,
+      )
+    assertEquals("IN", simWins.countryCode)
+    assertEquals("SIM Card", simWins.sourceLabel)
+
+    // Solves user in Dhaka whose Android phone language is set to English (US)
+    val timezoneWinsOverUsLanguage =
+      CountrySuggestionsCatalog.detectBestRegionFromSignals(
+        networkCountryIso = null,
+        simCountryIso = null,
+        timeZoneId = "Asia/Dhaka",
+        locale = Locale.US,
+      )
+    assertEquals("BD", timezoneWinsOverUsLanguage.countryCode)
+    assertEquals("Time Zone", timezoneWinsOverUsLanguage.sourceLabel)
+
+    val localeFallback =
+      CountrySuggestionsCatalog.detectBestRegionFromSignals(
+        networkCountryIso = null,
+        simCountryIso = null,
+        timeZoneId = "Etc/UTC",
+        locale = Locale.UK,
+      )
+    assertEquals("GB", localeFallback.countryCode)
+    assertEquals("Device Locale", localeFallback.sourceLabel)
+  }
 }

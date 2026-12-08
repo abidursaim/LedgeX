@@ -48,9 +48,18 @@ import kotlinx.coroutines.launch
 fun RoundStockFolioLogo(
   size: Dp = 40.dp,
   borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
+  iconPreset: String = "default",
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = MaterialTheme.colorScheme
+  val iconRes =
+    when (iconPreset.lowercase().trim()) {
+      "bull" -> R.drawable.ic_explosive_bull
+      "rocket" -> R.drawable.ic_explosive_rocket
+      "star" -> R.drawable.ic_explosive_star
+      else -> R.drawable.ic_ledgex_monogram
+    }
+
   Surface(
     shape = CircleShape,
     color = colorScheme.primaryContainer,
@@ -74,8 +83,8 @@ fun RoundStockFolioLogo(
           ),
     ) {
       Icon(
-        painter = painterResource(id = R.drawable.ic_ledgex_monogram),
-        contentDescription = "Ledgex round logo",
+        painter = painterResource(id = iconRes),
+        contentDescription = "StockFolio round logo",
         tint = colorScheme.onPrimaryContainer,
         modifier = Modifier.size(size * 0.68f),
       )
@@ -87,6 +96,8 @@ fun RoundStockFolioLogo(
 fun AppOpeningSplashOverlay(
   visible: Boolean,
   onFinished: () -> Unit,
+  iconPreset: String = "default",
+  appName: String = "Ledgex",
   modifier: Modifier = Modifier,
 ) {
   val logoScale = remember { Animatable(0.72f) }
@@ -176,6 +187,7 @@ fun AppOpeningSplashOverlay(
             RoundStockFolioLogo(
               size = 104.dp,
               borderColor = colorScheme.primary.copy(alpha = 0.45f),
+              iconPreset = iconPreset,
               modifier =
                 Modifier.graphicsLayer {
                   scaleX = logoScale.value
@@ -197,7 +209,7 @@ fun AppOpeningSplashOverlay(
             },
         ) {
           Text(
-            text = "Ledgex",
+            text = appName.ifBlank { "Ledgex" },
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = colorScheme.onSurface,

@@ -80,7 +80,7 @@ enum class PendingDriveOperation {
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class PortfolioViewModel(
-  private val repository: PortfolioRepository,
+  val repository: PortfolioRepository,
   private val driveSyncManager: GoogleDriveSyncManager = GoogleDriveSyncManager(),
   private val remoteSyncManager: RemoteBackupSyncManager = RemoteBackupSyncManager(),
 ) : ViewModel() {
@@ -532,6 +532,88 @@ class PortfolioViewModel(
     }
   }
 
+  fun pullSuggestedExchange(
+    preset: com.example.domain.SuggestedExchangePreset,
+    existingExchanges: List<ExchangeDatabase>,
+  ) {
+    viewModelScope.launch {
+      pullSinglePresetInternal(preset, existingExchanges)
+    }
+  }
+
+  fun pullSuggestedExchanges(
+    presets: List<com.example.domain.SuggestedExchangePreset>,
+    existingExchanges: List<ExchangeDatabase>,
+  ) {
+    val livePresets = presets.filter { it.isLiveSyncReady }
+    if (livePresets.isEmpty()) return
+    viewModelScope.launch {
+      var syncedExchanges = 0
+      var totalStocks = 0
+      var lastErr: String? = null
+      for (preset in livePresets) {
+        val currentTarget =
+          existingExchanges.firstOrNull { it.code.equals(preset.code, ignoreCase = true) }
+            ?: repository
+              .addCustomExchange(preset.code, preset.displayName, preset.sourceType, preset.sourceUrl)
+              .getOrNull()
+        if (currentTarget != null) {
+          _syncingExchangeCode.value = currentTarget.code
+          repository
+            .pullExchangeDatabase(currentTarget)
+            .onSuccess { count ->
+              syncedExchanges++
+              totalStocks += count
+            }
+            .onFailure { e ->
+              lastErr = "${currentTarget.code}: ${e.localizedMessage ?: "failed"}"
+            }
+        }
+      }
+      _syncingExchangeCode.value = null
+      _bannerMessage.value =
+        when {
+          syncedExchanges > 0 && lastErr == null ->
+            "Pulled $syncedExchanges database(s) ($totalStocks stocks cached offline)"
+          syncedExchanges > 0 ->
+            "Pulled $syncedExchanges database(s) ($totalStocks stocks); issue on $lastErr"
+          else -> "Could not pull databases (${lastErr ?: "check internet"})"
+        }
+    }
+  }
+
+  private suspend fun pullSinglePresetInternal(
+    preset: com.example.domain.SuggestedExchangePreset,
+    existingExchanges: List<ExchangeDatabase>,
+  ) {
+    val existing = existingExchanges.firstOrNull { it.code.equals(preset.code, ignoreCase = true) }
+    val target =
+      existing
+        ?: repository
+          .addCustomExchange(preset.code, preset.displayName, preset.sourceType, preset.sourceUrl)
+          .onFailure { e ->
+            _bannerMessage.value = e.localizedMessage ?: "Failed to add ${preset.code}"
+          }
+          .getOrNull()
+        ?: return
+
+    if (!preset.isLiveSyncReady || preset.sourceType == ExchangeSourceType.LOCAL_FILE) {
+      _bannerMessage.value = "Added ${target.code} database (ready for CSV/JSON import)"
+      return
+    }
+    _syncingExchangeCode.value = target.code
+    repository
+      .pullExchangeDatabase(target)
+      .onSuccess { count ->
+        _bannerMessage.value = "Synced $count stocks for ${target.code} (available offline)"
+      }
+      .onFailure { e ->
+        _bannerMessage.value =
+          "Could not pull ${target.code}: ${e.localizedMessage ?: "check internet"}"
+      }
+    _syncingExchangeCode.value = null
+  }
+
   fun importExchangeFile(
     context: Context,
     exchangeCode: String,
@@ -839,10 +921,12 @@ class PortfolioViewModel(
     viewModelScope.launch { repository.updateSettings(navbarStyle = style) }
   }
 
-  fun setCurrencySymbol(symbol: String) {
+  fun setCurrencySymbol(symbol: String, silent: Boolean = false) {
     viewModelScope.launch {
       repository.updateSettings(currencySymbol = symbol).onSuccess {
-        _bannerMessage.value = "Currency updated to $symbol"
+        if (!silent) {
+          _bannerMessage.value = "Currency updated to $symbol"
+        }
       }
     }
   }

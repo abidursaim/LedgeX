@@ -10,6 +10,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -18,9 +19,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.rememberCoroutineScope
+import com.example.notification.MarketBriefNotificationManager
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -191,9 +197,28 @@ fun StockFolioApp(
   var suppressNextBackgroundLock by remember { mutableStateOf(false) }
   var lockErrorMessage by remember { mutableStateOf<String?>(null) }
 
+  val prefs = remember { context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE) }
+  val coroutineScope = rememberCoroutineScope()
+
   var selectedTab by remember { mutableStateOf(AppTab.OVERVIEW) }
   var showMarketsDbScreen by remember { mutableStateOf(false) }
   var isOverviewScrolled by remember { mutableStateOf(false) }
+  var showDevOptions by remember { mutableStateOf(false) }
+  var selectedLauncherIcon by remember {
+    mutableStateOf(prefs.getString("custom_launcher_icon", "default") ?: "default")
+  }
+  var customAppName by remember {
+    mutableStateOf(prefs.getString("custom_app_name", "Ledgex") ?: "Ledgex")
+  }
+  var marketBriefEnabled by remember {
+    mutableStateOf(prefs.getBoolean(MarketBriefNotificationManager.PREF_MARKET_BRIEF_ENABLED, false))
+  }
+  var marketBriefHour by remember {
+    mutableIntStateOf(prefs.getInt(MarketBriefNotificationManager.PREF_MARKET_BRIEF_HOUR, 14))
+  }
+  var marketBriefMinute by remember {
+    mutableIntStateOf(prefs.getInt(MarketBriefNotificationManager.PREF_MARKET_BRIEF_MINUTE, 30))
+  }
 
   var showRecordSheet by remember { mutableStateOf(false) }
   var sheetInitialType by remember { mutableStateOf(RecordType.BUY) }
@@ -471,9 +496,10 @@ fun StockFolioApp(
                     RoundStockFolioLogo(
                       size = 34.dp,
                       borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                      iconPreset = selectedLauncherIcon,
                     )
                     Text(
-                      text = "Ledgex",
+                      text = customAppName.ifBlank { "Ledgex" },
                       style = MaterialTheme.typography.headlineSmall,
                       fontWeight = FontWeight.Bold,
                     )
@@ -651,25 +677,54 @@ fun StockFolioApp(
                     AppTab.SETTINGS -> ActiveViewKey.SETTINGS
                   }
 
+              val emphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
+              val emphasizedAccelerate = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
+
               AnimatedContent(
                 targetState = activeView,
                 transitionSpec = {
-                  (fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                    scaleIn(
-                      initialScale = 0.975f,
-                      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    ) +
-                    slideInVertically(
-                      animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
-                    ) { it / 28 })
-                    .togetherWith(
-                      fadeOut(animationSpec = tween(150)) +
-                        scaleOut(targetScale = 0.985f, animationSpec = tween(150)) +
-                        slideOutVertically(animationSpec = tween(150)) { -it / 40 }
-                    )
+                  val fromIndex =
+                    when (initialState) {
+                      ActiveViewKey.OVERVIEW -> 0
+                      ActiveViewKey.LEDGER -> 1
+                      ActiveViewKey.ANALYTICS -> 2
+                      ActiveViewKey.SETTINGS -> 3
+                      ActiveViewKey.MARKETS_DB -> 10
+                    }
+                  val toIndex =
+                    when (targetState) {
+                      ActiveViewKey.OVERVIEW -> 0
+                      ActiveViewKey.LEDGER -> 1
+                      ActiveViewKey.ANALYTICS -> 2
+                      ActiveViewKey.SETTINGS -> 3
+                      ActiveViewKey.MARKETS_DB -> 10
+                    }
+
+                  if (toIndex >= 10 || fromIndex >= 10) {
+                    (scaleIn(initialScale = 0.92f, animationSpec = tween(300, easing = emphasizedDecelerate)) +
+                      fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)))
+                      .togetherWith(
+                        scaleOut(targetScale = 0.95f, animationSpec = tween(200, easing = emphasizedAccelerate)) +
+                          fadeOut(animationSpec = tween(160))
+                      )
+                  } else if (toIndex > fromIndex) {
+                    (slideInHorizontally(animationSpec = tween(320, easing = emphasizedDecelerate)) { it / 4 } +
+                      fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)))
+                      .togetherWith(
+                        slideOutHorizontally(animationSpec = tween(240, easing = emphasizedAccelerate)) { -it / 4 } +
+                          fadeOut(animationSpec = tween(170))
+                      )
+                  } else {
+                    (slideInHorizontally(animationSpec = tween(320, easing = emphasizedDecelerate)) { -it / 4 } +
+                      fadeIn(animationSpec = tween(240, easing = FastOutSlowInEasing)))
+                      .togetherWith(
+                        slideOutHorizontally(animationSpec = tween(240, easing = emphasizedAccelerate)) { it / 4 } +
+                          fadeOut(animationSpec = tween(170))
+                      )
+                  }
                 },
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
-                label = "mainScreenTransition",
+                label = "googleAppsMaterialMotionTransition",
               ) { targetView ->
                 when (targetView) {
                   ActiveViewKey.OVERVIEW ->
@@ -881,6 +936,56 @@ fun StockFolioApp(
                       onBeforeExternalPicker = { suppressNextBackgroundLock = true },
                       onOpenWelcomeGuide = { showWelcomeOverlay = true },
                       onOpenMarketTerms = { showMarketTermsScreen = true },
+                      marketBriefEnabled = marketBriefEnabled,
+                      marketBriefHour = marketBriefHour,
+                      marketBriefMinute = marketBriefMinute,
+                      onMarketBriefScheduleChange = { enabled, hour, minute ->
+                        marketBriefEnabled = enabled
+                        marketBriefHour = hour
+                        marketBriefMinute = minute
+                        MarketBriefNotificationManager.scheduleDailyMarketBrief(context, hour, minute, enabled)
+                        val msg =
+                          if (enabled) "Daily market check scheduled at ${String.format(java.util.Locale.US, "%02d:%02d", hour, minute)}"
+                          else "Daily market brief disabled"
+                        viewModel.showMessage(msg)
+                      },
+                      onPullMarketAndSendBriefNow = { onFinished ->
+                        coroutineScope.launch {
+                          val res = MarketBriefNotificationManager.checkMarketAndSendBrief(context, viewModel.repository)
+                          res.fold(
+                            onSuccess = { summary ->
+                              viewModel.showMessage("✓ Market DB synced & brief sent!")
+                              onFinished(true, summary)
+                            },
+                            onFailure = { err ->
+                              viewModel.showMessage("Failed to sync market: ${err.localizedMessage}")
+                              onFinished(false, err.localizedMessage ?: "Unknown error")
+                            },
+                          )
+                        }
+                      },
+                      showDevOptions = showDevOptions,
+                      selectedLauncherIcon = selectedLauncherIcon,
+                      onSelectLauncherIcon = { iconId ->
+                        selectedLauncherIcon = iconId
+                      },
+                      customAppName = customAppName,
+                      onCustomAppNameChange = { name ->
+                        customAppName = name
+                      },
+                      onApplyCustomIconAndName = { iconId, name ->
+                        selectedLauncherIcon = iconId
+                        customAppName = name.ifBlank { "Ledgex" }
+                        prefs.edit()
+                          .putString("custom_launcher_icon", iconId)
+                          .putString("custom_app_name", customAppName)
+                          .apply()
+                        viewModel.showMessage("✓ Launcher icon set to '$iconId' & app name set to '$customAppName'!")
+                      },
+                      onDevUnlocked = {
+                        showDevOptions = true
+                        viewModel.showMessage("🎉 Developer Options Unlocked! Vertical Navbar & Explosive Icons available.")
+                      },
                       isFloatingNavbar = isOverlayNavbar,
                     )
 
@@ -1156,8 +1261,21 @@ fun StockFolioApp(
       enter = fadeIn(tween(240)),
       exit = fadeOut(tween(180)),
     ) {
+      val currentExchanges = (uiState as? UiState.Success)?.data?.exchanges.orEmpty()
       WelcomeOnboardingOverlay(
-        onSelectCurrencyForCountry = { symbol -> viewModel.setCurrencySymbol(symbol) },
+        exchanges = currentExchanges,
+        syncingExchangeCode = syncingExchangeCode,
+        syncStatusMessage = bannerMessage,
+        autoApplyInitialCurrency = !appPrefs.getBoolean("welcome_completed", false),
+        onPullSuggestedExchange = { preset ->
+          viewModel.pullSuggestedExchange(preset, currentExchanges)
+        },
+        onPullAllSuggestedExchanges = { presets ->
+          viewModel.pullSuggestedExchanges(presets, currentExchanges)
+        },
+        onSelectCurrencyForCountry = { symbol, silent ->
+          viewModel.setCurrencySymbol(symbol, silent = silent)
+        },
         onOpenMarketTerms = { showMarketTermsScreen = true },
         onComplete = {
           appPrefs.edit().putBoolean("welcome_completed", true).apply()
@@ -1192,6 +1310,8 @@ fun StockFolioApp(
     AppOpeningSplashOverlay(
       visible = showOpeningSplash,
       onFinished = { showOpeningSplash = false },
+      iconPreset = selectedLauncherIcon,
+      appName = customAppName,
     )
   }
 }

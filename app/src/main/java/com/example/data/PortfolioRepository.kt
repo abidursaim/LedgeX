@@ -36,6 +36,7 @@ import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
 import com.example.model.LocalBackupFrequency
 import com.example.model.NavbarStyle
+import com.example.model.PortfolioAnalytics
 import com.example.model.RecordType
 import com.example.model.SecurityType
 import com.example.model.StockCatalogItem
@@ -92,6 +93,15 @@ class PortfolioRepository(
   suspend fun getSettingsSnapshot(): UserPortfolioSettings =
     withContext(Dispatchers.IO) {
       portfolioDao.getSettingsOnce()?.toDomain() ?: UserPortfolioSettings()
+    }
+
+  suspend fun computeCurrentAnalytics(): Pair<PortfolioAnalytics, UserPortfolioSettings> =
+    withContext(Dispatchers.IO) {
+      val records = portfolioDao.getRecordsOnce().map { it.toDomain() }
+      val quotes = portfolioDao.getQuotesOnce().map { it.toDomain() }
+      val settings = portfolioDao.getSettingsOnce()?.toDomain() ?: UserPortfolioSettings()
+      val analytics = PortfolioCalculator.compute(records, quotes)
+      analytics to settings
     }
 
   fun observeRecords(): Flow<List<LedgerRecord>> =

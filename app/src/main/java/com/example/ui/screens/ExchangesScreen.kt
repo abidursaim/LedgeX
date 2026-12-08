@@ -136,7 +136,7 @@ fun ExchangesScreen(
   var sortByPriceDesc by remember { mutableStateOf(false) }
   var pendingDeleteExchange by remember { mutableStateOf<ExchangeDatabase?>(null) }
   var suggestionCountryCode by remember {
-    mutableStateOf(CountrySuggestionsCatalog.detectCountryCode())
+    mutableStateOf(CountrySuggestionsCatalog.detectBestRegion(context).countryCode)
   }
   val regionProfile =
     remember(suggestionCountryCode) {

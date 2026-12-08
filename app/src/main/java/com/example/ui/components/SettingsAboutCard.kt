@@ -58,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -126,12 +127,14 @@ fun SettingsSectionHeader(
 fun AboutDeveloperCreditsCard(
   onOpenWelcomeGuide: () -> Unit = {},
   onOpenMarketTerms: () -> Unit = {},
+  onDevUnlocked: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   var isVisible by remember { mutableStateOf(false) }
   var showHighlights by remember { mutableStateOf(false) }
   var avatarBoosted by remember { mutableStateOf(false) }
+  var aboutCardTapCount by remember { mutableIntStateOf(0) }
 
   LaunchedEffect(Unit) { isVisible = true }
 
@@ -195,7 +198,18 @@ fun AboutDeveloperCreditsCard(
           1.dp,
           MaterialTheme.colorScheme.primary.copy(alpha = 0.16f + (0.12f * shimmerShift)),
         ),
-      modifier = modifier.fillMaxWidth().animateContentSize().testTag("settings_credits_card"),
+      modifier =
+        modifier
+          .fillMaxWidth()
+          .animateContentSize()
+          .clickable {
+            aboutCardTapCount++
+            if (aboutCardTapCount >= 7) {
+              aboutCardTapCount = 0
+              onDevUnlocked()
+            }
+          }
+          .testTag("settings_credits_card"),
     ) {
       Column(modifier = Modifier.fillMaxWidth()) {
         // Animated gradient accent strip

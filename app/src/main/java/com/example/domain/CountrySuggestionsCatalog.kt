@@ -1,7 +1,15 @@
 package com.example.domain
 
+import android.content.Context
+import android.telephony.TelephonyManager
 import com.example.model.ExchangeSourceType
 import java.util.Locale
+import java.util.TimeZone
+
+data class RegionDetectionResult(
+  val countryCode: String,
+  val sourceLabel: String,
+)
 
 data class SuggestedExchangePreset(
   val code: String,
@@ -293,11 +301,106 @@ object CountrySuggestionsCatalog {
       ),
     )
 
+  private val timeZoneCountryMap: Map<String, String> =
+    mapOf(
+      "Asia/Dhaka" to "BD",
+      "Asia/Dacca" to "BD",
+      "Asia/Kolkata" to "IN",
+      "Asia/Calcutta" to "IN",
+      "Asia/Dubai" to "AE",
+      "Asia/Muscat" to "AE",
+      "Europe/London" to "GB",
+      "Europe/Belfast" to "GB",
+      "America/New_York" to "US",
+      "America/Chicago" to "US",
+      "America/Denver" to "US",
+      "America/Los_Angeles" to "US",
+      "America/Phoenix" to "US",
+      "America/Anchorage" to "US",
+      "America/Detroit" to "US",
+      "Pacific/Honolulu" to "US",
+      "America/Toronto" to "CA",
+      "America/Vancouver" to "CA",
+      "America/Montreal" to "CA",
+      "America/Edmonton" to "CA",
+      "America/Winnipeg" to "CA",
+      "America/Halifax" to "CA",
+      "Australia/Sydney" to "AU",
+      "Australia/Melbourne" to "AU",
+      "Australia/Brisbane" to "AU",
+      "Australia/Perth" to "AU",
+      "Australia/Adelaide" to "AU",
+      "Australia/Hobart" to "AU",
+      "Asia/Singapore" to "SG",
+      "Asia/Tokyo" to "JP",
+      "Asia/Karachi" to "PK",
+      "Asia/Riyadh" to "SA",
+      "Europe/Berlin" to "DE",
+      "Europe/Paris" to "FR",
+    )
+
   fun supportedCountries(): List<CountryMarketProfile> = profiles
 
   fun detectCountryCode(locale: Locale = Locale.getDefault()): String {
     val raw = locale.country.trim().uppercase(Locale.US)
     return if (raw.length == 2) raw else "BD"
+  }
+
+  /**
+   * Zero-permission multi-signal region detection prioritized by physical accuracy:
+   * 1. Cellular network country ISO (TelephonyManager.networkCountryIso)
+   * 2. Active SIM card country ISO (TelephonyManager.simCountryIso)
+   * 3. IANA TimeZone mapping (solves English-US phone language while in BD/IN/GB/etc.)
+   * 4. Device configuration / default Locale country
+   * 5. Fallback to BD
+   */
+  fun detectBestRegion(context: Context): RegionDetectionResult {
+    val telephony =
+      runCatching { context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager }
+        .getOrNull()
+    val networkIso = runCatching { telephony?.networkCountryIso }.getOrNull()
+    val simIso = runCatching { telephony?.simCountryIso }.getOrNull()
+    val tzId = runCatching { TimeZone.getDefault().id }.getOrNull()
+    val configLocale =
+      runCatching {
+        val locales = context.resources.configuration.locales
+        if (!locales.isEmpty) locales[0] else Locale.getDefault()
+      }
+        .getOrElse { Locale.getDefault() }
+
+    return detectBestRegionFromSignals(
+      networkCountryIso = networkIso,
+      simCountryIso = simIso,
+      timeZoneId = tzId,
+      locale = configLocale,
+    )
+  }
+
+  fun detectBestRegionFromSignals(
+    networkCountryIso: String? = null,
+    simCountryIso: String? = null,
+    timeZoneId: String? = null,
+    locale: Locale = Locale.getDefault(),
+  ): RegionDetectionResult {
+    normalizeIso2(networkCountryIso)?.let {
+      return RegionDetectionResult(countryCode = it, sourceLabel = "Mobile Network")
+    }
+    normalizeIso2(simCountryIso)?.let {
+      return RegionDetectionResult(countryCode = it, sourceLabel = "SIM Card")
+    }
+    val cleanTz = timeZoneId?.trim().orEmpty()
+    timeZoneCountryMap[cleanTz]?.let { tzCountry ->
+      return RegionDetectionResult(countryCode = tzCountry, sourceLabel = "Time Zone")
+    }
+    normalizeIso2(locale.country)?.let {
+      return RegionDetectionResult(countryCode = it, sourceLabel = "Device Locale")
+    }
+    return RegionDetectionResult(countryCode = "BD", sourceLabel = "Default Region")
+  }
+
+  private fun normalizeIso2(raw: String?): String? {
+    val clean = raw?.trim()?.uppercase(Locale.US).orEmpty()
+    return clean.takeIf { it.length == 2 && it.all { ch -> ch in 'A'..'Z' } }
   }
 
   fun resolveProfile(

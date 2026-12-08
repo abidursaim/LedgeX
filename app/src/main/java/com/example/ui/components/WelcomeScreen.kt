@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,11 +40,16 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +70,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -71,21 +79,40 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.domain.CountryMarketProfile
 import com.example.domain.CountrySuggestionsCatalog
+import com.example.domain.SuggestedExchangePreset
+import com.example.model.ExchangeDatabase
 import com.example.ui.theme.StockFolioThemeTokens
 
 @Composable
 fun WelcomeOnboardingOverlay(
-  initialCountryCode: String = CountrySuggestionsCatalog.detectCountryCode(),
-  onSelectCurrencyForCountry: (currencySymbol: String) -> Unit = {},
+  exchanges: List<ExchangeDatabase> = emptyList(),
+  syncingExchangeCode: String? = null,
+  syncStatusMessage: String? = null,
+  autoApplyInitialCurrency: Boolean = true,
+  onPullSuggestedExchange: (SuggestedExchangePreset) -> Unit = {},
+  onPullAllSuggestedExchanges: (List<SuggestedExchangePreset>) -> Unit = {},
+  onSelectCurrencyForCountry: (currencySymbol: String, silent: Boolean) -> Unit = { _, _ -> },
   onOpenMarketTerms: () -> Unit = {},
   onComplete: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
+  var detectedRegion by remember {
+    mutableStateOf(CountrySuggestionsCatalog.detectBestRegion(context))
+  }
   var currentStep by remember { mutableIntStateOf(0) }
-  var selectedCountryCode by remember { mutableStateOf(initialCountryCode) }
+  var selectedCountryCode by remember { mutableStateOf(detectedRegion.countryCode) }
+  var regionSourceLabel by remember { mutableStateOf(detectedRegion.sourceLabel) }
   val countryProfile =
     remember(selectedCountryCode) { CountrySuggestionsCatalog.resolveProfile(selectedCountryCode) }
   val supportedCountries = remember { CountrySuggestionsCatalog.supportedCountries() }
+
+  LaunchedEffect(Unit) {
+    if (autoApplyInitialCurrency) {
+      val initialProfile = CountrySuggestionsCatalog.resolveProfile(detectedRegion.countryCode)
+      onSelectCurrencyForCountry(initialProfile.currencySymbol, true)
+    }
+  }
 
   Surface(
     color = MaterialTheme.colorScheme.background,
@@ -156,17 +183,36 @@ fun WelcomeOnboardingOverlay(
             label = "welcomeStepAnimation",
           ) { step ->
             when (step) {
-              0 -> WelcomeOverviewStep(profile = countryProfile)
+              0 ->
+                WelcomeOverviewStep(
+                  profile = countryProfile,
+                  regionSourceLabel = regionSourceLabel,
+                )
               1 ->
                 WelcomeRegionalSuggestionsStep(
                   selectedCountryCode = selectedCountryCode,
+                  regionSourceLabel = regionSourceLabel,
                   supportedCountries = supportedCountries,
                   profile = countryProfile,
+                  exchanges = exchanges,
+                  syncingExchangeCode = syncingExchangeCode,
+                  syncStatusMessage = syncStatusMessage,
                   onSelectCountry = { code ->
                     selectedCountryCode = code
+                    regionSourceLabel = "Selected Manually"
                     val chosen = CountrySuggestionsCatalog.resolveProfile(code)
-                    onSelectCurrencyForCountry(chosen.currencySymbol)
+                    onSelectCurrencyForCountry(chosen.currencySymbol, false)
                   },
+                  onRedetectRegion = {
+                    val fresh = CountrySuggestionsCatalog.detectBestRegion(context)
+                    detectedRegion = fresh
+                    selectedCountryCode = fresh.countryCode
+                    regionSourceLabel = fresh.sourceLabel
+                    val resolved = CountrySuggestionsCatalog.resolveProfile(fresh.countryCode)
+                    onSelectCurrencyForCountry(resolved.currencySymbol, false)
+                  },
+                  onPullSuggestedExchange = onPullSuggestedExchange,
+                  onPullAllSuggestedExchanges = onPullAllSuggestedExchanges,
                 )
               else ->
                 WelcomeSecurityAndTermsStep(
@@ -252,7 +298,10 @@ fun WelcomeOnboardingOverlay(
 }
 
 @Composable
-private fun WelcomeOverviewStep(profile: CountryMarketProfile) {
+private fun WelcomeOverviewStep(
+  profile: CountryMarketProfile,
+  regionSourceLabel: String,
+) {
   val financial = StockFolioThemeTokens.financial
   Column(
     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
@@ -307,9 +356,9 @@ private fun WelcomeOverviewStep(profile: CountryMarketProfile) {
     )
     WelcomeFeatureCard(
       icon = Icons.Rounded.Public,
-      title = "Detected Region: ${profile.countryName} (${profile.currencySymbol})",
+      title = "Region: ${profile.countryName} (${profile.currencySymbol}) • $regionSourceLabel",
       description =
-        "Ledgex automatically tailors your default currency, local stock exchanges, and popular brokerage suggestions.",
+        "Detected via cellular network, SIM card, time zone & device locale so your default currency, local exchanges, and brokers match right away.",
     )
   }
 }
@@ -318,26 +367,70 @@ private fun WelcomeOverviewStep(profile: CountryMarketProfile) {
 @Composable
 private fun WelcomeRegionalSuggestionsStep(
   selectedCountryCode: String,
+  regionSourceLabel: String,
   supportedCountries: List<CountryMarketProfile>,
   profile: CountryMarketProfile,
+  exchanges: List<ExchangeDatabase>,
+  syncingExchangeCode: String?,
+  syncStatusMessage: String?,
   onSelectCountry: (String) -> Unit,
+  onRedetectRegion: () -> Unit,
+  onPullSuggestedExchange: (SuggestedExchangePreset) -> Unit,
+  onPullAllSuggestedExchanges: (List<SuggestedExchangePreset>) -> Unit,
 ) {
+  val hasLiveSync = profile.suggestedExchanges.any { it.isLiveSyncReady }
   Column(
     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-      Text(
-        text = "Tailored to Your Country",
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
-      )
-      Text(
-        text =
-          "Choose your region to tailor exchange databases, currency (${profile.currencySymbol} ${profile.currencyCode}), and suggested brokerage firms.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Text(
+          text = "Your Region & Markets",
+          style = MaterialTheme.typography.headlineSmall,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.weight(1f),
+        )
+        TextButton(
+          onClick = onRedetectRegion,
+          modifier = Modifier.heightIn(min = 48.dp).testTag("welcome_redetect_region_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Refresh,
+            contentDescription = "Auto-detect region",
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.size(4.dp))
+          Text("Auto-detect")
+        }
+      }
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Surface(
+          color = MaterialTheme.colorScheme.secondaryContainer,
+          shape = RoundedCornerShape(100.dp),
+        ) {
+          Text(
+            text = "Source: $regionSourceLabel",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+          )
+        }
+        Text(
+          text = "Currency: ${profile.currencySymbol} ${profile.currencyCode}",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.primary,
+          fontWeight = FontWeight.SemiBold,
+        )
+      }
     }
 
     Row(
@@ -365,24 +458,78 @@ private fun WelcomeRegionalSuggestionsStep(
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          Icon(
-            imageVector = Icons.Rounded.Storage,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-          )
-          Text(
-            text = "Suggested Exchanges (${profile.countryName})",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Storage,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+              text = "Market Suggestions",
+              style = MaterialTheme.typography.titleMedium,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          if (hasLiveSync) {
+            FilledTonalButton(
+              onClick = { onPullAllSuggestedExchanges(profile.suggestedExchanges) },
+              enabled = syncingExchangeCode == null,
+              shape = RoundedCornerShape(100.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+              modifier = Modifier.heightIn(min = 48.dp).testTag("welcome_pull_all_exchanges_button"),
+            ) {
+              if (syncingExchangeCode != null) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(14.dp),
+                  strokeWidth = 2.dp,
+                )
+              } else {
+                Icon(
+                  imageVector = Icons.Rounded.CloudDownload,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+              Spacer(modifier = Modifier.size(6.dp))
+              Text(
+                text = if (syncingExchangeCode != null) "Pulling $syncingExchangeCode..." else "Pull All",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+            }
+          }
         }
+
+        if (!syncStatusMessage.isNullOrBlank()) {
+          Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().testTag("welcome_sync_status_banner"),
+          ) {
+            Text(
+              text = syncStatusMessage,
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+          }
+        }
+
         profile.suggestedExchanges.forEach { ex ->
+          val existing = exchanges.firstOrNull { it.code.equals(ex.code, ignoreCase = true) }
+          val isSyncingThis = syncingExchangeCode?.equals(ex.code, ignoreCase = true) == true
+          val isSynced = (existing?.stockCount ?: 0) > 0
           Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
@@ -402,7 +549,7 @@ private fun WelcomeRegionalSuggestionsStep(
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                 )
               }
-              Column(modifier = Modifier.weight(1f)) {
+              Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                   text = ex.displayName,
                   style = MaterialTheme.typography.labelLarge,
@@ -411,9 +558,58 @@ private fun WelcomeRegionalSuggestionsStep(
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  text = ex.description,
+                  text =
+                    when {
+                      isSyncingThis -> "Downloading live company & market prices..."
+                      isSynced -> "${existing!!.stockCount} securities cached offline"
+                      existing != null && !ex.isLiveSyncReady -> "Added — import CSV/JSON inside Markets DB"
+                      else -> ex.description
+                    },
                   style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  color =
+                    if (isSynced) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              FilledTonalButton(
+                onClick = { onPullSuggestedExchange(ex) },
+                enabled =
+                  !isSyncingThis &&
+                    (syncingExchangeCode == null) &&
+                    (ex.isLiveSyncReady || existing == null),
+                shape = RoundedCornerShape(100.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                modifier = Modifier.heightIn(min = 48.dp).testTag("welcome_pull_exchange_${ex.code}"),
+              ) {
+                if (isSyncingThis) {
+                  CircularProgressIndicator(
+                    modifier = Modifier.size(15.dp),
+                    strokeWidth = 2.dp,
+                  )
+                } else {
+                  Icon(
+                    imageVector =
+                      when {
+                        !ex.isLiveSyncReady && existing != null -> Icons.Rounded.CheckCircle
+                        isSynced -> Icons.Rounded.CloudDone
+                        else -> Icons.Rounded.CloudDownload
+                      },
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+                Spacer(modifier = Modifier.size(5.dp))
+                Text(
+                  text =
+                    when {
+                      isSyncingThis -> "Pulling"
+                      !ex.isLiveSyncReady && existing != null -> "Added"
+                      !ex.isLiveSyncReady -> "Add DB"
+                      isSynced -> "Refresh"
+                      else -> "Pull DB"
+                    },
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.SemiBold,
                 )
               }
             }

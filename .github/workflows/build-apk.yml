@@ -72,7 +72,8 @@ jobs:
             --tests com.example.PortfolioBackupCodecTest \
             --tests com.example.RemoteBackupSyncTest \
             --tests com.example.StockExchangeParserTest \
-            --tests com.example.CountrySuggestionsAndTermsTest
+            --tests com.example.CountrySuggestionsAndTermsTest \
+            --tests com.example.MarketBriefNotificationTest
 
       - name: Build versioned debug APK
         run: |

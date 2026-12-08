@@ -6,6 +6,7 @@ import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
 import com.example.model.MarketAllocation
 import com.example.model.PortfolioAnalytics
+import com.example.model.RecordPnL
 import com.example.model.RecordType
 import com.example.model.StockQuote
 import kotlin.math.max
@@ -68,6 +69,7 @@ object PortfolioCalculator {
 
     val holdingsMap = linkedMapOf<String, MutableHolding>()
     val curve = mutableListOf<EquityPoint>()
+    val sellPnLTemp = mutableMapOf<String, Pair<Double, Double>>()
 
     for (record in chronological) {
       when (record.recordType) {
@@ -133,6 +135,7 @@ object PortfolioCalculator {
           val soldQty = min(record.quantity, holding.sharesHeld)
           val costOfSold = soldQty * avgCost
           val tradeRealizedPnL = gross - record.fee - costOfSold
+          sellPnLTemp[record.id] = tradeRealizedPnL to costOfSold
           holding.realizedPnL += tradeRealizedPnL
           realizedPnLTotal += tradeRealizedPnL
           if (tradeRealizedPnL >= 0.0) {
@@ -276,6 +279,46 @@ object PortfolioCalculator {
       else 0.0
 
     val rankedByPnL = allPositions.sortedByDescending { it.totalCombinedPnL }
+    val positionsByKey = allPositions.associateBy { it.key }
+    val recordPnLById = buildMap {
+      for (record in chronological) {
+        when (record.recordType) {
+          RecordType.SELL -> {
+            val pair = sellPnLTemp[record.id]
+            if (pair != null) {
+              val (pnl, costOfSold) = pair
+              val pct = if (costOfSold > 0.000001) (pnl / costOfSold) * 100.0 else 0.0
+              put(record.id, RecordPnL(amount = pnl, pct = pct, isRealized = true))
+            }
+          }
+          RecordType.BUY -> {
+            val key = holdingKey(record.marketType, record.symbol)
+            val pos = positionsByKey[key]
+            if (
+              pos != null &&
+                pos.sharesHeld > 0.000001 &&
+                pos.effectivePrice > 0.0 &&
+                record.quantity > 0.0 &&
+                record.pricePerShare > 0.0
+            ) {
+              val cost = record.quantity * record.pricePerShare
+              val unrealized = (pos.effectivePrice - record.pricePerShare) * record.quantity
+              val pct = if (cost > 0.000001) (unrealized / cost) * 100.0 else 0.0
+              put(
+                record.id,
+                RecordPnL(
+                  amount = unrealized,
+                  pct = pct,
+                  isRealized = false,
+                  latestPrice = pos.effectivePrice,
+                ),
+              )
+            }
+          }
+          else -> Unit
+        }
+      }
+    }
 
     return PortfolioAnalytics(
       totalDeposits = totalDeposits,
@@ -305,6 +348,7 @@ object PortfolioCalculator {
       marketAllocations = marketAllocations,
       bestHolding = rankedByPnL.firstOrNull { it.totalCombinedPnL > 0.0 },
       worstHolding = rankedByPnL.lastOrNull { it.totalCombinedPnL < 0.0 },
+      recordPnLById = recordPnLById,
     )
   }
 }

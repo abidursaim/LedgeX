@@ -6,6 +6,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -17,6 +20,8 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,9 +31,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -62,6 +71,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -75,6 +85,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -88,6 +100,7 @@ import com.example.model.ColorThemePreset
 import com.example.model.FontPreset
 import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
+import com.example.model.NavbarStyle
 import com.example.model.RecordType
 import com.example.model.StockCatalogItem
 import com.example.model.ThemeMode
@@ -489,35 +502,121 @@ fun StockFolioApp(
           },
           bottomBar = {
             if (!useNavigationRail && !showMarketsDbScreen) {
-              NavigationBar(
-                windowInsets = WindowInsets.navigationBars,
-                containerColor = navBarContainer,
-              ) {
-                AppTab.entries.forEach { tab ->
-                  val selected = selectedTab == tab
-                  NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                      showMarketsDbScreen = false
-                      selectedTab = tab
-                    },
-                    icon = {
-                      Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.title,
-                      )
-                    },
-                    label = { Text(tab.title, maxLines = 1) },
-                    colors =
-                      NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+              val navbarStyle = currentSettings?.resolvedNavbarStyle ?: NavbarStyle.NORMAL
+              if (navbarStyle == NavbarStyle.FLOATING_PILL) {
+                Box(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .navigationBarsPadding()
+                      .padding(horizontal = 20.dp, vertical = 10.dp),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Surface(
+                    shape = RoundedCornerShape(100.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+                    tonalElevation = 6.dp,
+                    shadowElevation = 10.dp,
+                    border =
+                      BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                       ),
-                    modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
-                  )
+                    modifier = Modifier.testTag("floating_pill_navbar"),
+                  ) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                      AppTab.entries.forEach { tab ->
+                        val selected = selectedTab == tab
+                        val itemBg by
+                          animateColorAsState(
+                            targetValue =
+                              if (selected) MaterialTheme.colorScheme.primaryContainer
+                              else Color.Transparent,
+                            label = "floatingPillBg",
+                          )
+                        val itemFg by
+                          animateColorAsState(
+                            targetValue =
+                              if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                              else MaterialTheme.colorScheme.onSurfaceVariant,
+                            label = "floatingPillFg",
+                          )
+                        Surface(
+                          color = itemBg,
+                          shape = RoundedCornerShape(100.dp),
+                          modifier =
+                            Modifier.height(48.dp)
+                              .sizeIn(minWidth = 52.dp)
+                              .animateContentSize(
+                                animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
+                              )
+                              .clip(RoundedCornerShape(100.dp))
+                              .clickable {
+                                showMarketsDbScreen = false
+                                selectedTab = tab
+                              }
+                              .testTag("nav_${tab.name.lowercase()}"),
+                        ) {
+                          Row(
+                            modifier = Modifier.padding(horizontal = if (selected) 16.dp else 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                          ) {
+                            Icon(
+                              imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                              contentDescription = tab.title,
+                              tint = itemFg,
+                              modifier = Modifier.size(22.dp),
+                            )
+                            AnimatedVisibility(visible = selected) {
+                              Text(
+                                text = tab.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = itemFg,
+                                maxLines = 1,
+                              )
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              } else {
+                NavigationBar(
+                  windowInsets = WindowInsets.navigationBars,
+                  containerColor = navBarContainer,
+                ) {
+                  AppTab.entries.forEach { tab ->
+                    val selected = selectedTab == tab
+                    NavigationBarItem(
+                      selected = selected,
+                      onClick = {
+                        showMarketsDbScreen = false
+                        selectedTab = tab
+                      },
+                      icon = {
+                        Icon(
+                          imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                          contentDescription = tab.title,
+                        )
+                      },
+                      label = { Text(tab.title, maxLines = 1) },
+                      colors =
+                        NavigationBarItemDefaults.colors(
+                          selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                          selectedTextColor = MaterialTheme.colorScheme.primary,
+                          indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                          unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                          unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                      modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                    )
+                  }
                 }
               }
             }
@@ -691,6 +790,7 @@ fun StockFolioApp(
                       onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
                       onColorThemeChange = { preset -> viewModel.setColorTheme(preset) },
                       onFontPresetChange = { preset -> viewModel.setFontPreset(preset) },
+                      onNavbarStyleChange = { style -> viewModel.setNavbarStyle(style) },
                       onCurrencyChange = { symbol -> viewModel.setCurrencySymbol(symbol) },
                       onAddCategory = { cat -> viewModel.addCategory(cat, dashboard.settings) },
                       onRemoveCategory = { cat -> viewModel.removeCategory(cat, dashboard.settings) },

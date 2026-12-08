@@ -27,6 +27,7 @@ import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
 import com.example.model.LocalBackupFrequency
 import com.example.model.PortfolioAnalytics
+import com.example.model.NavbarStyle
 import com.example.model.RecordType
 import com.example.model.SecurityType
 import com.example.model.StockCatalogItem
@@ -823,6 +824,10 @@ class PortfolioViewModel(
 
   fun setFontPreset(preset: FontPreset) {
     viewModelScope.launch { repository.updateSettings(fontPreset = preset) }
+  }
+
+  fun setNavbarStyle(style: NavbarStyle) {
+    viewModelScope.launch { repository.updateSettings(navbarStyle = style) }
   }
 
   fun setCurrencySymbol(symbol: String) {

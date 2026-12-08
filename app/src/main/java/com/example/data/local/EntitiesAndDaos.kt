@@ -39,6 +39,7 @@ data class PortfolioSettingsEntity(
   val appLockEnabled: Boolean = false,
   val lockOnBackground: Boolean = true,
   val marketProxyUrl: String = "",
+  val navbarStyle: String = "NORMAL",
   val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 

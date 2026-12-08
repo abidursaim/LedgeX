@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     LatestQuoteEntity::class,
     HistoricalPriceEntity::class,
   ],
-  version = 10,
+  version = 11,
   exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -376,6 +376,15 @@ abstract class AppDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_10_11 =
+      object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "ALTER TABLE portfolio_settings ADD COLUMN navbarStyle TEXT NOT NULL DEFAULT 'NORMAL'"
+          )
+        }
+      }
+
     fun getInstance(context: Context): AppDatabase {
       return instance
         ?: synchronized(this) {
@@ -395,6 +404,7 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_7_8,
                 MIGRATION_8_9,
                 MIGRATION_9_10,
+                MIGRATION_10_11,
               )
               .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
               .build()

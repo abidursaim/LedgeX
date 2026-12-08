@@ -35,6 +35,7 @@ import com.example.model.HistoricalPriceBar
 import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
 import com.example.model.LocalBackupFrequency
+import com.example.model.NavbarStyle
 import com.example.model.RecordType
 import com.example.model.SecurityType
 import com.example.model.StockCatalogItem
@@ -232,6 +233,7 @@ class PortfolioRepository(
     appLockEnabled: Boolean? = null,
     lockOnBackground: Boolean? = null,
     marketProxyUrl: String? = null,
+    navbarStyle: NavbarStyle? = null,
   ): Result<Unit> =
     withContext(Dispatchers.IO) {
       try {
@@ -300,6 +302,7 @@ class PortfolioRepository(
             appLockEnabled = appLockEnabled ?: current.appLockEnabled,
             lockOnBackground = lockOnBackground ?: current.lockOnBackground,
             marketProxyUrl = marketProxyUrl?.trim() ?: current.marketProxyUrl,
+            navbarStyle = navbarStyle?.name ?: current.navbarStyle,
             updatedAtMillis = System.currentTimeMillis(),
           )
         portfolioDao.upsertSettings(updated)
@@ -1097,6 +1100,7 @@ class PortfolioRepository(
       appLockEnabled = appLockEnabled,
       lockOnBackground = lockOnBackground,
       marketProxyUrl = marketProxyUrl,
+      navbarStyle = navbarStyle,
     )
   }
 

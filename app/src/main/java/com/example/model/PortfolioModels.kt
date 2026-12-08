@@ -198,6 +198,7 @@ data class UserPortfolioSettings(
   val appLockEnabled: Boolean = false,
   val lockOnBackground: Boolean = true,
   val marketProxyUrl: String = "",
+  val navbarStyle: String = "NORMAL",
 ) {
   val resolvedThemeMode: ThemeMode
     get() = ThemeMode.fromRaw(themeMode)
@@ -217,11 +218,25 @@ data class UserPortfolioSettings(
   val resolvedLocalBackupFrequency: LocalBackupFrequency
     get() = LocalBackupFrequency.fromRaw(localAutoBackupFrequency)
 
+  val resolvedNavbarStyle: NavbarStyle
+    get() = NavbarStyle.fromRaw(navbarStyle)
+
   val isGoogleConnected: Boolean
     get() = !googleEmail.isNullOrBlank()
 
   val isRemoteConfigured: Boolean
     get() = remoteServerUrl.isNotBlank()
+}
+
+enum class NavbarStyle(val label: String) {
+  NORMAL("Normal"),
+  FLOATING_PILL("Modern Floating Pill (Google Photos Style)");
+
+  companion object {
+    fun fromRaw(raw: String?): NavbarStyle {
+      return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NORMAL
+    }
+  }
 }
 
 data class LedgerRecord(
@@ -388,6 +403,13 @@ data class MarketAllocation(
   val holdingsCount: Int,
 )
 
+data class RecordPnL(
+  val amount: Double,
+  val pct: Double,
+  val isRealized: Boolean,
+  val latestPrice: Double? = null,
+)
+
 data class PortfolioAnalytics(
   val totalDeposits: Double = 0.0,
   val totalWithdrawals: Double = 0.0,
@@ -416,6 +438,7 @@ data class PortfolioAnalytics(
   val marketAllocations: List<MarketAllocation> = emptyList(),
   val bestHolding: HoldingPosition? = null,
   val worstHolding: HoldingPosition? = null,
+  val recordPnLById: Map<String, RecordPnL> = emptyMap(),
 )
 
 sealed interface UiState<out T> {

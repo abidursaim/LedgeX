@@ -140,12 +140,12 @@ fun WelcomeOnboardingOverlay(
           ) {
             Image(
               painter = painterResource(id = R.drawable.ic_ledgex_monogram),
-              contentDescription = "Ledgex logo",
+              contentDescription = "LedgeX logo",
               modifier = Modifier.size(34.dp).clip(CircleShape),
             )
             Column {
               Text(
-                text = "Ledgex",
+                text = "LedgeX",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
               )

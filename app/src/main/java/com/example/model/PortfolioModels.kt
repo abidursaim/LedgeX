@@ -193,7 +193,7 @@ data class UserPortfolioSettings(
   val activeBackupProvider: String = BackupProviderType.GOOGLE_DRIVE.name,
   val remoteServerUrl: String = "",
   val remoteUsername: String = "",
-  val remoteFolder: String = "StockFolio",
+  val remoteFolder: String = "LedgeX",
   val lastRemoteSyncMillis: Long = 0L,
   val autoRemoteSync: Boolean = false,
   val appLockEnabled: Boolean = false,

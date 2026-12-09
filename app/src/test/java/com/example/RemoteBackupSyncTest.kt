@@ -13,8 +13,8 @@ class RemoteBackupSyncTest {
 
   @Test
   fun `sanitizeFolderSegments strips dot-dot path traversal segments`() {
-    val sanitized = RemoteBackupSyncManager.sanitizeFolderSegments("../../etc/StockFolio/../Backups")
-    assertEquals(listOf("etc", "StockFolio", "Backups"), sanitized)
+    val sanitized = RemoteBackupSyncManager.sanitizeFolderSegments("../../etc/LedgeX/../Backups")
+    assertEquals(listOf("etc", "LedgeX", "Backups"), sanitized)
     assertFalse(sanitized.contains(".."))
     assertFalse(sanitized.contains("."))
   }
@@ -26,14 +26,14 @@ class RemoteBackupSyncTest {
         provider = BackupProviderType.NEXTCLOUD,
         serverUrl = "https://cloud.example.com/",
         username = "abidur",
-        folder = "Aurex Backups",
+        folder = "LedgeX Backups",
       )
     assertEquals(
-      "https://cloud.example.com/remote.php/dav/files/abidur/Aurex%20Backups/",
+      "https://cloud.example.com/remote.php/dav/files/abidur/LedgeX%20Backups/",
       target.folderUrl,
     )
     assertEquals(
-      "https://cloud.example.com/remote.php/dav/files/abidur/Aurex%20Backups/stockfolio_backup.json",
+      "https://cloud.example.com/remote.php/dav/files/abidur/LedgeX%20Backups/ledgex_backup.json",
       target.fileUrl,
     )
   }
@@ -56,7 +56,7 @@ class RemoteBackupSyncTest {
         username = "",
         folder = "",
       )
-    assertEquals("https://backup.example.com/api/store/stockfolio_backup.json", customUrl.fileUrl)
+    assertEquals("https://backup.example.com/api/store/ledgex_backup.json", customUrl.fileUrl)
   }
 
   @Test(expected = IllegalArgumentException::class)

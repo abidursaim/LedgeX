@@ -320,8 +320,8 @@ class PortfolioRepository(
             remoteUsername =
               if (clearRemoteConfig) "" else (remoteUsername?.trim() ?: current.remoteUsername),
             remoteFolder =
-              if (clearRemoteConfig) "StockFolio"
-              else (remoteFolder?.trim()?.ifBlank { "StockFolio" } ?: current.remoteFolder),
+              if (clearRemoteConfig) "LedgeX"
+              else (remoteFolder?.trim()?.ifBlank { "LedgeX" } ?: current.remoteFolder),
             lastRemoteSyncMillis =
               if (clearRemoteConfig) 0L else (lastRemoteSyncMillis ?: current.lastRemoteSyncMillis),
             autoRemoteSync =

@@ -46,7 +46,7 @@ object BiometricLockManager {
 
   fun authenticate(
     activity: FragmentActivity,
-    title: String = "Unlock Ledgex",
+    title: String = "Unlock LedgeX",
     subtitle: String = "Use Face Unlock, Fingerprint, or Device PIN",
     description: String = "Verify your identity to access your private portfolio.",
     onSuccess: () -> Unit,

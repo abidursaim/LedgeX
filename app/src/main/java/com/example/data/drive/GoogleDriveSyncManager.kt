@@ -231,10 +231,15 @@ class GoogleDriveSyncManager {
     }
 
   private fun findBackupFileId(accessToken: String): String? {
+    return queryBackupFileId(accessToken, BACKUP_FILENAME)
+      ?: queryBackupFileId(accessToken, LEGACY_BACKUP_FILENAME)
+  }
+
+  private fun queryBackupFileId(accessToken: String, filename: String): String? {
     val req =
       Request.Builder()
         .url(
-          "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D%27$BACKUP_FILENAME%27&fields=files(id,name,modifiedTime)"
+          "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D%27$filename%27&fields=files(id,name,modifiedTime)"
         )
         .header("Authorization", "Bearer $accessToken")
         .build()
@@ -251,6 +256,7 @@ class GoogleDriveSyncManager {
   companion object {
     private const val TAG = "DriveSync"
     const val SCOPE_DRIVE_APPDATA = "https://www.googleapis.com/auth/drive.appdata"
-    private const val BACKUP_FILENAME = "stockfolio_backup.json"
+    private const val BACKUP_FILENAME = "ledgex_backup.json"
+    private const val LEGACY_BACKUP_FILENAME = "stockfolio_backup.json"
   }
 }

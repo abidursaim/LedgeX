@@ -296,7 +296,7 @@ fun AboutDeveloperCreditsCard(
                 fontWeight = FontWeight.SemiBold,
               )
               Text(
-                text = "Ledgex v${BuildConfig.VERSION_NAME} • Offline-First Portfolio Tracker",
+                text = "LedgeX v${BuildConfig.VERSION_NAME} • Offline-First Portfolio Tracker",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -364,7 +364,7 @@ fun AboutDeveloperCreditsCard(
                 .clickable {
                   val intent =
                     Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:abidursaim@gmail.com")).apply {
-                      putExtra(Intent.EXTRA_SUBJECT, "Ledgex App Feedback")
+                      putExtra(Intent.EXTRA_SUBJECT, "LedgeX App Feedback")
                     }
                   runCatching { context.startActivity(intent) }
                 }

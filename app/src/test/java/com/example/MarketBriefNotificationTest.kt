@@ -75,6 +75,19 @@ class MarketBriefNotificationTest {
   }
 
   @Test
+  fun manualBriefSlots_parseSerializeDeduplicateAndSortCorrectly() {
+    val parsed = MarketBriefNotificationManager.parseBriefTimes("14:00, 10:00, 14:00, invalid, 25:99")
+    assertEquals(2, parsed.size)
+    assertEquals("10:00", parsed[0].format24h())
+    assertEquals("10:00 AM", parsed[0].format12h())
+    assertEquals("14:00", parsed[1].format24h())
+    assertEquals("2:00 PM", parsed[1].format12h())
+    assertEquals("10:00,14:00", MarketBriefNotificationManager.serializeBriefTimes(parsed))
+    assertEquals("1st", MarketBriefNotificationManager.ordinalSlotLabel(0))
+    assertEquals("2nd", MarketBriefNotificationManager.ordinalSlotLabel(1))
+  }
+
+  @Test
   fun formatProfitLossBrief_multipleHoldings_includesAllFiveMetrics() {
     val best = HoldingPosition(
       key = "DSE__BEXIMCO",
@@ -129,11 +142,11 @@ class MarketBriefNotificationTest {
     val (title, body) = MarketBriefNotificationManager.formatProfitLossBrief(
       analytics = analytics,
       currencySymbol = "৳",
-      appName = "Ledgex Pro",
+      appName = "LedgeX Pro",
     )
 
     assertTrue(title.contains("📈"))
-    assertTrue(title.contains("Ledgex Pro"))
+    assertTrue(title.contains("LedgeX Pro"))
     assertTrue(body.contains("Total Equity: ৳150,000.00"))
     assertTrue(body.contains("Buying Power: ৳25,000.00"))
     assertTrue(body.contains("Unrealized P/L: +৳11,500.00"))
@@ -202,7 +215,7 @@ class MarketBriefNotificationTest {
     val (title, body) = MarketBriefNotificationManager.formatProfitLossBrief(
       analytics = analytics,
       currencySymbol = "৳",
-      appName = "Ledgex",
+      appName = "LedgeX",
     )
 
     assertTrue(title.contains("Brief: Equity ৳50,000.00"))

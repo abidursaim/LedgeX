@@ -329,7 +329,7 @@ fun SettingsHiddenOptionsCard(
       ) {
         OutlinedButton(
           onClick = {
-            editingInAppName = "Ledgex"
+            editingInAppName = "LedgeX"
             onRestoreOriginal()
             feedback = "Restored original LedgeX launcher icon & title."
           },

@@ -230,26 +230,23 @@ fun StockFolioApp(
     )
   }
   var customAppName by remember {
-    mutableStateOf(prefs.getString("custom_app_name", "Ledgex") ?: "Ledgex")
+    mutableStateOf(
+      prefs.getString("custom_app_name", "LedgeX").let {
+        if (it.isNullOrBlank() || it == "Ledgex") "LedgeX" else it
+      }
+    )
   }
   var marketBriefEnabled by remember {
     mutableStateOf(prefs.getBoolean(MarketBriefNotificationManager.PREF_MARKET_BRIEF_ENABLED, false))
   }
-  var marketBriefHour by remember {
-    mutableIntStateOf(prefs.getInt(MarketBriefNotificationManager.PREF_MARKET_BRIEF_HOUR, 14))
+  var marketBriefTimes by remember {
+    mutableStateOf(MarketBriefNotificationManager.readSavedBriefTimes(context))
   }
-  var marketBriefMinute by remember {
-    mutableIntStateOf(prefs.getInt(MarketBriefNotificationManager.PREF_MARKET_BRIEF_MINUTE, 30))
+  var marketBriefUseCustomTimes by remember {
+    mutableStateOf(MarketBriefNotificationManager.readUseCustomTimes(context))
   }
   var marketSyncIntervalHours by remember {
-    mutableIntStateOf(
-      MarketBriefNotificationManager.normalizeIntervalHours(
-        prefs.getInt(
-          MarketBriefNotificationManager.PREF_SYNC_INTERVAL_HOURS,
-          MarketBriefNotificationManager.DEFAULT_INTERVAL_HOURS,
-        )
-      )
-    )
+    mutableIntStateOf(MarketBriefNotificationManager.readSavedIntervalHours(context))
   }
   var globalWidgetPrivacy by remember {
     mutableStateOf(WidgetPrivacyManager.isGlobalPrivacyEnabled(context))
@@ -575,7 +572,7 @@ fun StockFolioApp(
                           iconPreset = selectedLauncherIcon,
                         )
                         Text(
-                          text = customAppName.ifBlank { "Ledgex" },
+                          text = customAppName.ifBlank { "LedgeX" },
                           style = MaterialTheme.typography.headlineSmall,
                           fontWeight = FontWeight.Bold,
                         )
@@ -602,7 +599,7 @@ fun StockFolioApp(
                         ) {
                           Icon(
                             imageVector = Icons.Rounded.Lock,
-                            contentDescription = "Lock Ledgex",
+                            contentDescription = "Lock LedgeX",
                           )
                         }
                       }
@@ -916,6 +913,10 @@ fun StockFolioApp(
                       onRegionChange = { regionCode ->
                         selectedRegionCode = regionCode
                         prefs.edit().putString("selected_region_code", regionCode).apply()
+                        viewModel.applyRegionProfile(
+                          countryCode = regionCode,
+                          activeExchangeCodes = dashboard.exchanges.map { it.code },
+                        )
                       },
                       onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
                       onColorThemeChange = { preset -> viewModel.setColorTheme(preset) },
@@ -938,7 +939,6 @@ fun StockFolioApp(
                           "Applied '${applied.title}' launcher icon. Phone launcher may take a few seconds to refresh."
                         )
                       },
-                      onCurrencyChange = { symbol -> viewModel.setCurrencySymbol(symbol) },
                       onAddCategory = { cat -> viewModel.addCategory(cat, dashboard.settings) },
                       onRemoveCategory = { cat -> viewModel.removeCategory(cat, dashboard.settings) },
                       onRestoreRegionalCategories = {
@@ -1019,7 +1019,7 @@ fun StockFolioApp(
                             subtitle = "Confirm with Face Unlock, Fingerprint, or PIN",
                             description =
                               if (wantEnable)
-                                "Verify your biometric credential to protect Ledgex."
+                                "Verify your biometric credential to protect LedgeX."
                               else "Verify your identity before turning off App Lock.",
                             onSuccess = {
                               isBiometricPromptActive = false
@@ -1046,30 +1046,33 @@ fun StockFolioApp(
                       onOpenWelcomeGuide = { showWelcomeOverlay = true },
                       onOpenMarketTerms = { showMarketTermsScreen = true },
                       marketBriefEnabled = marketBriefEnabled,
-                      marketBriefHour = marketBriefHour,
-                      marketBriefMinute = marketBriefMinute,
+                      marketBriefTimes = marketBriefTimes,
+                      marketBriefUseCustomTimes = marketBriefUseCustomTimes,
                       marketSyncIntervalHours = marketSyncIntervalHours,
-                      onMarketBriefScheduleChange = { enabled, hour, minute, intervalHours ->
+                      onMarketBriefScheduleChange = { enabled, times, useCustom, intervalHours ->
                         val normalizedInterval =
                           MarketBriefNotificationManager.normalizeIntervalHours(intervalHours)
+                        val normalizedTimes =
+                          MarketBriefNotificationManager.normalizeBriefTimes(times)
+                            .ifEmpty { MarketBriefNotificationManager.DEFAULT_MANUAL_BRIEF_TIMES }
                         marketBriefEnabled = enabled
-                        marketBriefHour = hour
-                        marketBriefMinute = minute
+                        marketBriefTimes = normalizedTimes
+                        marketBriefUseCustomTimes = useCustom
                         marketSyncIntervalHours = normalizedInterval
-                        MarketBriefNotificationManager.scheduleDailyMarketBrief(
+                        MarketBriefNotificationManager.scheduleMarketBriefSchedule(
                           context = context,
-                          hour = hour,
-                          minute = minute,
                           enabled = enabled,
+                          times = normalizedTimes,
+                          useCustomTimes = useCustom,
                           intervalHours = normalizedInterval,
                         )
                         val msg =
-                          if (enabled) {
-                            "Market sync scheduled every ${normalizedInterval}h from ${
-                              String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
-                            } (${MarketBriefNotificationManager.localTimezoneSummary()})"
-                          } else {
+                          if (!enabled) {
                             "Scheduled regional market sync disabled"
+                          } else if (useCustom) {
+                            "Market brief scheduled for ${normalizedTimes.joinToString(", ") { it.format12h() }} (${MarketBriefNotificationManager.localTimezoneSummary()})"
+                          } else {
+                            "Market sync scheduled every ${normalizedInterval}h from ${normalizedTimes.first().format12h()} (${MarketBriefNotificationManager.localTimezoneSummary()})"
                           }
                         viewModel.showMessage(msg)
                       },
@@ -1122,10 +1125,10 @@ fun StockFolioApp(
                         val applied =
                           LauncherIconManager.applyIdentity(context, LauncherIconManager.DEFAULT_ID)
                         selectedLauncherIcon = applied.id
-                        customAppName = "Ledgex"
+                        customAppName = "LedgeX"
                         prefs.edit()
                           .putString("custom_launcher_icon", applied.id)
-                          .putString("custom_app_name", "Ledgex")
+                          .putString("custom_app_name", "LedgeX")
                           .apply()
                         viewModel.showMessage("Restored original LedgeX launcher icon & title")
                       },

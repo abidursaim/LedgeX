@@ -105,6 +105,9 @@ class CountrySuggestionsAndTermsTest {
     assertEquals(listOf("Common", "ETF", "ADR", "REIT", "Preferred"), usCats)
     assertTrue(!usCats.contains("Z"))
 
+    val usSwitchOverDse = CountrySuggestionsCatalog.supportedShareCategories("US", listOf("DSE"))
+    assertEquals(listOf("Common", "ETF", "ADR", "REIT", "Preferred"), usSwitchOverDse)
+
     val quickCurrencies = com.example.domain.CurrencyCatalog.quickPresetCurrencies(Locale.US, "BD")
     assertTrue(quickCurrencies.size in 1..4)
     assertEquals("BDT", quickCurrencies.first().code)

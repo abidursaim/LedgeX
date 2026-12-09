@@ -1,5 +1,5 @@
 {
-  "name": "Ledgex",
+  "name": "LedgeX",
   "description": "A Material 3 Expressive stock record and portfolio ledger app for tracking deposits, withdrawals, share trades, categories, equity, and profit/loss analytics.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

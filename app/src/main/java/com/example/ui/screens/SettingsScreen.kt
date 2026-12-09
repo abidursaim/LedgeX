@@ -50,7 +50,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Percent
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
@@ -98,7 +97,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.CountrySuggestionsCatalog
-import com.example.domain.CurrencyCatalog
 import com.example.launcher.LauncherIconManager
 import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
@@ -110,6 +108,7 @@ import com.example.model.LocalBackupFrequency
 import com.example.model.NavbarStyle
 import com.example.model.ThemeMode
 import com.example.model.TradeFeeMode
+import com.example.notification.BriefScheduleTime
 import com.example.notification.MarketBriefNotificationManager
 import com.example.security.BiometricLockManager
 import com.example.ui.PortfolioDashboardState
@@ -119,7 +118,6 @@ import com.example.ui.components.SettingsBackupCard
 import com.example.ui.components.SettingsHiddenOptionsCard
 import com.example.ui.components.SettingsMarketBriefCard
 import com.example.ui.components.SettingsWidgetPrivacyCard
-import com.example.ui.components.WorldCurrencyPickerDialog
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 
@@ -149,7 +147,6 @@ fun SettingsScreen(
   hideBarsOnScroll: Boolean = false,
   onHideBarsOnScrollChange: (Boolean) -> Unit = {},
   onApplyLauncherIcon: (String) -> Unit = {},
-  onCurrencyChange: (String) -> Unit,
   onAddCategory: (String) -> Unit,
   onRemoveCategory: (String) -> Unit,
   onRestoreRegionalCategories: () -> Unit = {},
@@ -184,17 +181,17 @@ fun SettingsScreen(
   onOpenWelcomeGuide: () -> Unit = {},
   onOpenMarketTerms: () -> Unit = {},
   marketBriefEnabled: Boolean = false,
-  marketBriefHour: Int = 14,
-  marketBriefMinute: Int = 30,
+  marketBriefTimes: List<BriefScheduleTime> = MarketBriefNotificationManager.DEFAULT_MANUAL_BRIEF_TIMES,
+  marketBriefUseCustomTimes: Boolean = true,
   marketSyncIntervalHours: Int = MarketBriefNotificationManager.DEFAULT_INTERVAL_HOURS,
-  onMarketBriefScheduleChange: (Boolean, Int, Int, Int) -> Unit = { _, _, _, _ -> },
+  onMarketBriefScheduleChange: (Boolean, List<BriefScheduleTime>, Boolean, Int) -> Unit = { _, _, _, _ -> },
   onPullMarketAndSendBriefNow: (onFinished: (Boolean, String) -> Unit) -> Unit = {},
   globalWidgetPrivacy: Boolean = false,
   onGlobalWidgetPrivacyChange: (Boolean) -> Unit = {},
   onResetWidgetsHidden: () -> Unit = {},
   showDevOptions: Boolean = false,
   selectedLauncherIcon: String = LauncherIconManager.DEFAULT_ID,
-  customAppName: String = "Ledgex",
+  customAppName: String = "LedgeX",
   onApplyDisguiseIdentity: (String, String) -> Unit = { _, _ -> },
   onRestoreOriginalIdentity: () -> Unit = {},
   onLockHiddenSettings: () -> Unit = {},
@@ -206,15 +203,17 @@ fun SettingsScreen(
   val context = LocalContext.current
   val settings = state.settings
   val listState = rememberLazyListState()
-  var expandedSections by remember {
-    mutableStateOf(setOf(SettingsAccordionSection.MARKETS_SYNC))
+  var expandedSection by remember {
+    mutableStateOf<SettingsAccordionSection?>(SettingsAccordionSection.MARKETS_SYNC)
   }
+  var previousShowDevOptions by remember { mutableStateOf(showDevOptions) }
   LaunchedEffect(showDevOptions) {
-    if (showDevOptions) {
-      expandedSections = expandedSections + SettingsAccordionSection.HIDDEN
-    } else {
-      expandedSections = expandedSections - SettingsAccordionSection.HIDDEN
+    if (showDevOptions && !previousShowDevOptions) {
+      expandedSection = SettingsAccordionSection.HIDDEN
+    } else if (!showDevOptions && expandedSection == SettingsAccordionSection.HIDDEN) {
+      expandedSection = SettingsAccordionSection.ABOUT
     }
+    previousShowDevOptions = showDevOptions
   }
 
   LaunchedEffect(listState) {
@@ -255,7 +254,6 @@ fun SettingsScreen(
 
   var newCategory by remember { mutableStateOf("") }
   var newBoardType by remember { mutableStateOf("") }
-  var showWorldCurrencyPicker by remember { mutableStateOf(false) }
   var editingAccountDialog by remember { mutableStateOf<BrokerageAccount?>(null) }
   var showAddAccountDialog by remember { mutableStateOf(false) }
   var defaultFeeModeState by remember(settings.tradeFeeMode) {
@@ -271,10 +269,6 @@ fun SettingsScreen(
   val supportedCountries = remember { CountrySuggestionsCatalog.supportedCountries() }
   val activeProfile =
     remember(selectedRegionCode) { CountrySuggestionsCatalog.resolveProfile(selectedRegionCode) }
-  val quickCurrencies =
-    remember(selectedRegionCode) {
-      CurrencyCatalog.quickPresetCurrencies(countryCode = selectedRegionCode)
-    }
   val activeExchangeCodes = remember(state.exchanges) { state.exchanges.map { it.code } }
   val regionalSupportedCategories =
     remember(selectedRegionCode, activeExchangeCodes) {
@@ -295,8 +289,7 @@ fun SettingsScreen(
     }
 
   val toggleSection: (SettingsAccordionSection) -> Unit = { section ->
-    expandedSections =
-      if (section in expandedSections) expandedSections - section else expandedSections + section
+    expandedSection = if (expandedSection == section) null else section
   }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -317,19 +310,23 @@ fun SettingsScreen(
       // =========================================================================
       item(key = "accordion_markets_sync") {
         val syncSummary =
-          if (marketBriefEnabled) "Sync ${marketSyncIntervalHours}h"
-          else "Manual sync"
+          if (!marketBriefEnabled) "Brief off"
+          else if (marketBriefUseCustomTimes) {
+            "${marketBriefTimes.size} brief(s)/day"
+          } else {
+            "Sync ${marketSyncIntervalHours}h"
+          }
         SettingsAccordionCard(
           title = "Markets, Region & Sync",
           subtitle =
             "${activeProfile.countryCode} • ${settings.currencySymbol} • ${state.exchanges.size} exchange(s) • $syncSummary",
           icon = Icons.Rounded.Storefront,
-          expanded = SettingsAccordionSection.MARKETS_SYNC in expandedSections,
+          expanded = expandedSection == SettingsAccordionSection.MARKETS_SYNC,
           onToggle = { toggleSection(SettingsAccordionSection.MARKETS_SYNC) },
           testTag = "accordion_markets_sync",
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            // Region & Display Currency Card
+            // Region & Localization Card (automatically configures currency & categories)
             Surface(
               color = MaterialTheme.colorScheme.surfaceContainer,
               shape = RoundedCornerShape(20.dp),
@@ -340,13 +337,13 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
               ) {
                 Text(
-                  text = "Region & Display Currency",
+                  text = "Region & Localization",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
                 )
                 Text(
                   text =
-                    "Region tailors exchange suggestions and share categories (${activeProfile.countryName}).",
+                    "Selecting a region automatically sets your display currency, share categories, and suggested markets.",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -361,7 +358,7 @@ fun SettingsScreen(
                       onClick = { onRegionChange(country.countryCode) },
                       label = {
                         Text(
-                          "${country.countryCode} • ${country.currencySymbol}",
+                          "${country.countryName} (${country.currencySymbol})",
                           fontWeight = FontWeight.Medium,
                         )
                       },
@@ -371,64 +368,30 @@ fun SettingsScreen(
                   }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-
-                Text(
-                  text = "Currency (${settings.currencySymbol})",
-                  style = MaterialTheme.typography.labelLarge,
-                  fontWeight = FontWeight.SemiBold,
-                )
-
-                FlowRow(
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                Surface(
+                  color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                  shape = RoundedCornerShape(14.dp),
+                  modifier = Modifier.fillMaxWidth(),
                 ) {
-                  quickCurrencies.forEach { item ->
-                    val isSelected =
-                      settings.currencySymbol == item.symbol ||
-                        settings.currencySymbol.equals(item.code, ignoreCase = true)
-                    FilterChip(
-                      selected = isSelected,
-                      onClick = { onCurrencyChange(item.symbol) },
-                      label = {
-                        Text(
-                          text =
-                            if (item.isLocalOrDefault) "${item.symbol} ${item.code} (Local)"
-                            else "${item.symbol} ${item.code}",
-                          fontWeight = FontWeight.SemiBold,
-                        )
-                      },
-                      shape = RoundedCornerShape(100.dp),
-                      modifier = Modifier.testTag("quick_currency_${item.code.lowercase()}"),
-                    )
-                  }
-                  if (
-                    quickCurrencies.none {
-                      settings.currencySymbol == it.symbol ||
-                        settings.currencySymbol.equals(it.code, ignoreCase = true)
-                    }
+                  Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                   ) {
-                    FilterChip(
-                      selected = true,
-                      onClick = { showWorldCurrencyPicker = true },
-                      label = { Text(settings.currencySymbol, fontWeight = FontWeight.Bold) },
-                      shape = RoundedCornerShape(100.dp),
+                    Text(
+                      text = "Active Region: ${activeProfile.countryName} • ${activeProfile.currencySymbol} (${activeProfile.currencyCode})",
+                      style = MaterialTheme.typography.labelLarge,
+                      fontWeight = FontWeight.Bold,
+                      color = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                      text =
+                        "Categories: ${regionalSupportedCategories.joinToString(", ")} • Exchanges: ${
+                          activeProfile.suggestedExchanges.joinToString(", ") { it.code }
+                        }",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
-                }
-
-                FilledTonalButton(
-                  onClick = { showWorldCurrencyPicker = true },
-                  shape = RoundedCornerShape(100.dp),
-                  modifier = Modifier.fillMaxWidth().testTag("open_world_currency_picker_button"),
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.Public,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                  )
-                  Spacer(modifier = Modifier.size(8.dp))
-                  Text("Search All World Currencies")
                 }
               }
             }
@@ -490,8 +453,8 @@ fun SettingsScreen(
               currencySymbol = settings.currencySymbol,
               customAppName = customAppName,
               marketBriefEnabled = marketBriefEnabled,
-              marketBriefHour = marketBriefHour,
-              marketBriefMinute = marketBriefMinute,
+              marketBriefTimes = marketBriefTimes,
+              useCustomTimes = marketBriefUseCustomTimes,
               marketSyncIntervalHours = marketSyncIntervalHours,
               onScheduleChange = onMarketBriefScheduleChange,
               onPullMarketAndSendBriefNow = onPullMarketAndSendBriefNow,
@@ -677,7 +640,7 @@ fun SettingsScreen(
           title = "Brokerage Accounts & Trade Fees",
           subtitle = "${state.accounts.size} account(s) • $feeSummary",
           icon = Icons.Rounded.AccountBalance,
-          expanded = SettingsAccordionSection.ACCOUNTS_FEES in expandedSections,
+          expanded = expandedSection == SettingsAccordionSection.ACCOUNTS_FEES,
           onToggle = { toggleSection(SettingsAccordionSection.ACCOUNTS_FEES) },
           testTag = "accordion_accounts_fees",
         ) {
@@ -924,7 +887,7 @@ fun SettingsScreen(
             "${settings.resolvedThemeMode.label} • ${settings.resolvedNavbarStyle.label}" +
               if (hideBarsOnScroll) " • Scroll Hide" else "",
           icon = Icons.Rounded.Palette,
-          expanded = SettingsAccordionSection.APPEARANCE_LAUNCHER in expandedSections,
+          expanded = expandedSection == SettingsAccordionSection.APPEARANCE_LAUNCHER,
           onToggle = { toggleSection(SettingsAccordionSection.APPEARANCE_LAUNCHER) },
           testTag = "accordion_appearance_launcher",
         ) {
@@ -953,7 +916,7 @@ fun SettingsScreen(
             if (globalWidgetPrivacy) "Global Privacy Lock Active"
             else "Masked by default • Tap eye icon on widgets",
           icon = Icons.Rounded.Widgets,
-          expanded = SettingsAccordionSection.WIDGETS_PRIVACY in expandedSections,
+          expanded = expandedSection == SettingsAccordionSection.WIDGETS_PRIVACY,
           onToggle = { toggleSection(SettingsAccordionSection.WIDGETS_PRIVACY) },
           testTag = "accordion_widgets_privacy",
         ) {
@@ -974,7 +937,7 @@ fun SettingsScreen(
           title = "Security & App Lock",
           subtitle = if (settings.appLockEnabled) "Biometric lock active" else "Unlocked",
           icon = Icons.Rounded.Shield,
-          expanded = SettingsAccordionSection.SECURITY in expandedSections,
+          expanded = expandedSection == SettingsAccordionSection.SECURITY,
           onToggle = { toggleSection(SettingsAccordionSection.SECURITY) },
           testTag = "accordion_security",
         ) {
@@ -1106,7 +1069,7 @@ fun SettingsScreen(
           title = "Backup & Cloud Sync",
           subtitle = "Google Drive, WebDAV, Nextcloud & Local JSON/CSV",
           icon = Icons.Rounded.CloudDone,
-          expanded = SettingsAccordionSection.BACKUP in expandedSections,
+          expanded = expandedSection == SettingsAccordionSection.BACKUP,
           onToggle = { toggleSection(SettingsAccordionSection.BACKUP) },
           testTag = "accordion_backup",
         ) {
@@ -1144,7 +1107,7 @@ fun SettingsScreen(
           title = "About & Developer",
           subtitle = if (showDevOptions) "Hidden preferences unlocked" else "Version info, guides & market terms",
           icon = Icons.Rounded.Info,
-          expanded = SettingsAccordionSection.ABOUT in expandedSections,
+          expanded = expandedSection == SettingsAccordionSection.ABOUT,
           onToggle = { toggleSection(SettingsAccordionSection.ABOUT) },
           testTag = "accordion_about",
         ) {
@@ -1167,7 +1130,7 @@ fun SettingsScreen(
             title = "Hidden Settings & App Disguise",
             subtitle = "Active identity: ${activeIdentity.launcherLabel}",
             icon = Icons.Rounded.VisibilityOff,
-            expanded = SettingsAccordionSection.HIDDEN in expandedSections,
+            expanded = expandedSection == SettingsAccordionSection.HIDDEN,
             onToggle = { toggleSection(SettingsAccordionSection.HIDDEN) },
             testTag = "accordion_hidden_settings",
           ) {
@@ -1182,14 +1145,6 @@ fun SettingsScreen(
         }
       }
     }
-  }
-
-  if (showWorldCurrencyPicker) {
-    WorldCurrencyPickerDialog(
-      currentSymbol = settings.currencySymbol,
-      onSelectCurrency = { chosen -> onCurrencyChange(chosen.symbol) },
-      onDismiss = { showWorldCurrencyPicker = false },
-    )
   }
 
   if (showAddAccountDialog || editingAccountDialog != null) {

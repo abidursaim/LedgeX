@@ -727,6 +727,35 @@ class PortfolioViewModel(
     }
   }
 
+  fun applyRegionProfile(
+    countryCode: String,
+    activeExchangeCodes: List<String> = emptyList(),
+  ) {
+    val profile = com.example.domain.CountrySuggestionsCatalog.resolveProfile(countryCode)
+    val supportedCategories =
+      com.example.domain.CountrySuggestionsCatalog.supportedShareCategories(
+        countryCode = profile.countryCode,
+        activeExchangeCodes = activeExchangeCodes,
+      )
+    val regionalMarkets =
+      (activeExchangeCodes + profile.suggestedExchanges.map { it.code })
+        .map { it.trim().uppercase() }
+        .filter { it.isNotEmpty() }
+        .distinct()
+    viewModelScope.launch {
+      repository
+        .updateSettings(
+          currencySymbol = profile.currencySymbol,
+          categories = supportedCategories,
+          markets = regionalMarkets.ifEmpty { null },
+        )
+        .onSuccess {
+          _bannerMessage.value =
+            "Region set to ${profile.countryName} (${profile.currencySymbol} • ${supportedCategories.joinToString(", ")})"
+        }
+    }
+  }
+
   fun addMarket(market: String, currentSettings: UserPortfolioSettings) {
     val clean = market.trim().uppercase().take(40)
     if (clean.isEmpty()) return

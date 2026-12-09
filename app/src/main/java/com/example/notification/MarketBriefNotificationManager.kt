@@ -29,20 +29,46 @@ import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
+data class BriefScheduleTime(
+  val hour: Int,
+  val minute: Int,
+) {
+  val normalizedHour: Int
+    get() = hour.coerceIn(0, 23)
+
+  val normalizedMinute: Int
+    get() = minute.coerceIn(0, 59)
+
+  fun format24h(): String =
+    String.format(Locale.US, "%02d:%02d", normalizedHour, normalizedMinute)
+
+  fun format12h(): String {
+    val amPm = if (normalizedHour >= 12) "PM" else "AM"
+    val h12 = if (normalizedHour % 12 == 0) 12 else normalizedHour % 12
+    return String.format(Locale.US, "%d:%02d %s", h12, normalizedMinute, amPm)
+  }
+}
+
 object MarketBriefNotificationManager {
 
   const val CHANNEL_ID = "market_brief_channel"
   const val NOTIFICATION_ID = 2026
   const val WORK_NAME = "daily_market_brief_worker"
+  private const val SLOT_WORK_PREFIX = "daily_market_brief_slot_"
 
   const val PREF_MARKET_BRIEF_ENABLED = "market_brief_enabled"
   const val PREF_MARKET_BRIEF_HOUR = "market_brief_hour"
   const val PREF_MARKET_BRIEF_MINUTE = "market_brief_minute"
+  const val PREF_MARKET_BRIEF_TIMES = "market_brief_times"
+  const val PREF_MARKET_BRIEF_USE_CUSTOM_TIMES = "market_brief_use_custom_times"
   const val PREF_SYNC_INTERVAL_HOURS = "market_sync_interval_hours"
   const val PREF_LAST_BRIEF_TIME = "market_brief_last_run_millis"
 
+  const val MAX_BRIEF_SLOTS = 4
   val SUPPORTED_INTERVAL_HOURS = listOf(6, 8, 12, 24)
   const val DEFAULT_INTERVAL_HOURS = 24
+  val DEFAULT_MANUAL_BRIEF_TIMES =
+    listOf(BriefScheduleTime(10, 0), BriefScheduleTime(14, 0))
 
   private val moneyFormat = DecimalFormat("#,##0.00")
   private val pctFormat = DecimalFormat("0.00")
@@ -50,6 +76,42 @@ object MarketBriefNotificationManager {
   fun normalizeIntervalHours(hours: Int): Int {
     return if (hours in SUPPORTED_INTERVAL_HOURS) hours else DEFAULT_INTERVAL_HOURS
   }
+
+  fun parseBriefTimes(raw: String?): List<BriefScheduleTime> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return raw.split(",")
+      .mapNotNull { token ->
+        val parts = token.trim().split(":")
+        if (parts.size != 2) return@mapNotNull null
+        val h = parts[0].toIntOrNull() ?: return@mapNotNull null
+        val m = parts[1].toIntOrNull() ?: return@mapNotNull null
+        if (h !in 0..23 || m !in 0..59) return@mapNotNull null
+        BriefScheduleTime(h, m)
+      }
+      .distinctBy { it.normalizedHour to it.normalizedMinute }
+      .sortedWith(compareBy({ it.normalizedHour }, { it.normalizedMinute }))
+      .take(MAX_BRIEF_SLOTS)
+  }
+
+  fun serializeBriefTimes(times: List<BriefScheduleTime>): String {
+    return normalizeBriefTimes(times).joinToString(",") { it.format24h() }
+  }
+
+  fun normalizeBriefTimes(times: List<BriefScheduleTime>): List<BriefScheduleTime> {
+    return times
+      .map { BriefScheduleTime(it.normalizedHour, it.normalizedMinute) }
+      .distinctBy { it.normalizedHour to it.normalizedMinute }
+      .sortedWith(compareBy({ it.normalizedHour }, { it.normalizedMinute }))
+      .take(MAX_BRIEF_SLOTS)
+  }
+
+  fun ordinalSlotLabel(index: Int): String =
+    when (index) {
+      0 -> "1st"
+      1 -> "2nd"
+      2 -> "3rd"
+      else -> "${index + 1}th"
+    }
 
   fun localTimezoneSummary(timeZone: TimeZone = TimeZone.getDefault()): String {
     val offsetMillis = timeZone.getOffset(System.currentTimeMillis())
@@ -134,7 +196,7 @@ object MarketBriefNotificationManager {
   fun formatProfitLossBrief(
     analytics: PortfolioAnalytics,
     currencySymbol: String,
-    appName: String = "Ledgex",
+    appName: String = "LedgeX",
   ): Pair<String, String> {
     val sym = currencySymbol.ifBlank { "৳" }
     val totalEquityStr = "$sym${moneyFormat.format(analytics.totalEquity)}"
@@ -229,7 +291,7 @@ object MarketBriefNotificationManager {
     context: Context,
     analytics: PortfolioAnalytics,
     currencySymbol: String,
-    appName: String = "Ledgex",
+    appName: String = "LedgeX",
   ): Notification {
     createNotificationChannel(context)
 
@@ -274,7 +336,7 @@ object MarketBriefNotificationManager {
 
       val (freshAnalytics, freshSettings) = repository.computeCurrentAnalytics()
       val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
-      val customAppName = prefs.getString("custom_app_name", "Ledgex")?.ifBlank { "Ledgex" } ?: "Ledgex"
+      val customAppName = prefs.getString("custom_app_name", "LedgeX")?.ifBlank { "LedgeX" } ?: "LedgeX"
 
       val notification =
         buildBriefNotification(
@@ -301,6 +363,90 @@ object MarketBriefNotificationManager {
     }
   }
 
+  fun scheduleMarketBriefSchedule(
+    context: Context,
+    enabled: Boolean,
+    times: List<BriefScheduleTime>,
+    useCustomTimes: Boolean = true,
+    intervalHours: Int = readSavedIntervalHours(context),
+  ) {
+    val normalizedInterval = normalizeIntervalHours(intervalHours)
+    val cleanedTimes = normalizeBriefTimes(times).ifEmpty { DEFAULT_MANUAL_BRIEF_TIMES }
+    val primary = cleanedTimes.first()
+    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    prefs
+      .edit()
+      .putBoolean(PREF_MARKET_BRIEF_ENABLED, enabled)
+      .putString(PREF_MARKET_BRIEF_TIMES, serializeBriefTimes(cleanedTimes))
+      .putBoolean(PREF_MARKET_BRIEF_USE_CUSTOM_TIMES, useCustomTimes)
+      .putInt(PREF_MARKET_BRIEF_HOUR, primary.normalizedHour)
+      .putInt(PREF_MARKET_BRIEF_MINUTE, primary.normalizedMinute)
+      .putInt(PREF_SYNC_INTERVAL_HOURS, normalizedInterval)
+      .apply()
+
+    val workManager = WorkManager.getInstance(context.applicationContext)
+    if (!enabled) {
+      workManager.cancelUniqueWork(WORK_NAME)
+      for (slotIndex in 0 until MAX_BRIEF_SLOTS) {
+        workManager.cancelUniqueWork("$SLOT_WORK_PREFIX$slotIndex")
+      }
+      return
+    }
+
+    val constraints =
+      Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
+
+    if (useCustomTimes) {
+      workManager.cancelUniqueWork(WORK_NAME)
+      cleanedTimes.forEachIndexed { index, slot ->
+        val initialDelayMillis =
+          calculateDelayUntilNextTime(
+            targetHour = slot.normalizedHour,
+            targetMinute = slot.normalizedMinute,
+            intervalHours = 24,
+          )
+        val request =
+          PeriodicWorkRequestBuilder<MarketBriefWorker>(24L, TimeUnit.HOURS)
+            .setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
+            .setConstraints(constraints)
+            .addTag("market_brief")
+            .build()
+        workManager.enqueueUniquePeriodicWork(
+          "$SLOT_WORK_PREFIX$index",
+          ExistingPeriodicWorkPolicy.UPDATE,
+          request,
+        )
+      }
+      for (unusedIndex in cleanedTimes.size until MAX_BRIEF_SLOTS) {
+        workManager.cancelUniqueWork("$SLOT_WORK_PREFIX$unusedIndex")
+      }
+    } else {
+      for (slotIndex in 0 until MAX_BRIEF_SLOTS) {
+        workManager.cancelUniqueWork("$SLOT_WORK_PREFIX$slotIndex")
+      }
+      val initialDelayMillis =
+        calculateDelayUntilNextTime(
+          targetHour = primary.normalizedHour,
+          targetMinute = primary.normalizedMinute,
+          intervalHours = normalizedInterval,
+        )
+      val request =
+        PeriodicWorkRequestBuilder<MarketBriefWorker>(normalizedInterval.toLong(), TimeUnit.HOURS)
+          .setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
+          .setConstraints(constraints)
+          .addTag("market_brief")
+          .build()
+
+      workManager.enqueueUniquePeriodicWork(
+        WORK_NAME,
+        ExistingPeriodicWorkPolicy.UPDATE,
+        request,
+      )
+    }
+  }
+
   fun scheduleDailyMarketBrief(
     context: Context,
     hour: Int,
@@ -308,45 +454,12 @@ object MarketBriefNotificationManager {
     enabled: Boolean,
     intervalHours: Int = readSavedIntervalHours(context),
   ) {
-    val normalizedInterval = normalizeIntervalHours(intervalHours)
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
-    prefs
-      .edit()
-      .putBoolean(PREF_MARKET_BRIEF_ENABLED, enabled)
-      .putInt(PREF_MARKET_BRIEF_HOUR, hour.coerceIn(0, 23))
-      .putInt(PREF_MARKET_BRIEF_MINUTE, minute.coerceIn(0, 59))
-      .putInt(PREF_SYNC_INTERVAL_HOURS, normalizedInterval)
-      .apply()
-
-    val workManager = WorkManager.getInstance(context.applicationContext)
-    if (!enabled) {
-      workManager.cancelUniqueWork(WORK_NAME)
-      return
-    }
-
-    val initialDelayMillis =
-      calculateDelayUntilNextTime(
-        targetHour = hour,
-        targetMinute = minute,
-        intervalHours = normalizedInterval,
-      )
-
-    val constraints =
-      Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED)
-        .build()
-
-    val request =
-      PeriodicWorkRequestBuilder<MarketBriefWorker>(normalizedInterval.toLong(), TimeUnit.HOURS)
-        .setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
-        .setConstraints(constraints)
-        .addTag("market_brief")
-        .build()
-
-    workManager.enqueueUniquePeriodicWork(
-      WORK_NAME,
-      ExistingPeriodicWorkPolicy.UPDATE,
-      request,
+    scheduleMarketBriefSchedule(
+      context = context,
+      enabled = enabled,
+      times = listOf(BriefScheduleTime(hour, minute)),
+      useCustomTimes = false,
+      intervalHours = intervalHours,
     )
   }
 
@@ -354,10 +467,33 @@ object MarketBriefNotificationManager {
     val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
     val enabled = prefs.getBoolean(PREF_MARKET_BRIEF_ENABLED, false)
     if (!enabled) return
-    val hour = prefs.getInt(PREF_MARKET_BRIEF_HOUR, 14)
-    val minute = prefs.getInt(PREF_MARKET_BRIEF_MINUTE, 30)
+    val times = readSavedBriefTimes(context)
+    val useCustomTimes = readUseCustomTimes(context)
     val interval = readSavedIntervalHours(context)
-    scheduleDailyMarketBrief(context, hour, minute, true, interval)
+    scheduleMarketBriefSchedule(
+      context = context,
+      enabled = true,
+      times = times,
+      useCustomTimes = useCustomTimes,
+      intervalHours = interval,
+    )
+  }
+
+  fun readSavedBriefTimes(context: Context): List<BriefScheduleTime> {
+    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val parsed = parseBriefTimes(prefs.getString(PREF_MARKET_BRIEF_TIMES, null))
+    if (parsed.isNotEmpty()) return parsed
+    if (prefs.contains(PREF_MARKET_BRIEF_HOUR)) {
+      val hour = prefs.getInt(PREF_MARKET_BRIEF_HOUR, 14).coerceIn(0, 23)
+      val minute = prefs.getInt(PREF_MARKET_BRIEF_MINUTE, 30).coerceIn(0, 59)
+      return listOf(BriefScheduleTime(hour, minute))
+    }
+    return DEFAULT_MANUAL_BRIEF_TIMES
+  }
+
+  fun readUseCustomTimes(context: Context): Boolean {
+    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    return prefs.getBoolean(PREF_MARKET_BRIEF_USE_CUSTOM_TIMES, true)
   }
 
   fun readSavedIntervalHours(context: Context): Int {

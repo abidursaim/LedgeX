@@ -200,7 +200,7 @@ class RemoteBackupSyncManager {
   }
 
   companion object {
-    const val BACKUP_FILENAME = "stockfolio_backup.json"
+    const val BACKUP_FILENAME = "ledgex_backup.json"
 
     fun sanitizeFolderSegments(rawFolder: String): List<String> {
       return rawFolder
@@ -225,7 +225,7 @@ class RemoteBackupSyncManager {
         "Only http:// or https:// URLs are supported."
       }
 
-      val cleanFolders = sanitizeFolderSegments(folder.ifBlank { "StockFolio" })
+      val cleanFolders = sanitizeFolderSegments(folder.ifBlank { "LedgeX" })
       val encodedFolderPath =
         cleanFolders.joinToString("/") { seg ->
           URLEncoder.encode(seg, "UTF-8").replace("+", "%20")

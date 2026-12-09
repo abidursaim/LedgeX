@@ -460,6 +460,22 @@ object CountrySuggestionsCatalog {
     val cleanCountry = countryCode?.trim()?.uppercase(Locale.US).orEmpty()
     val cleanExchanges = activeExchangeCodes.map { it.trim().uppercase(Locale.US) }.toSet()
 
+    val regionalForCountry =
+      when (cleanCountry) {
+        "BD" -> listOf("A", "B", "C", "N", "Z")
+        "US" -> listOf("Common", "ETF", "ADR", "REIT", "Preferred")
+        "IN" -> listOf("EQ", "BE", "SME", "ETF", "Debt")
+        "GB" -> listOf("Main", "AIM", "ETF", "Gilt")
+        "CA" -> listOf("Common", "ETF", "REIT", "Preferred")
+        "AU" -> listOf("Ordinary", "ETF", "REIT")
+        "AE" -> listOf("Equity", "Sukuk", "ETF")
+        else -> null
+      }
+
+    if (regionalForCountry != null) {
+      return regionalForCountry
+    }
+
     val exchangeCategories = buildList {
       if (cleanExchanges.contains("DSE") || cleanExchanges.contains("CSE")) {
         addAll(listOf("A", "B", "C", "N", "Z"))
@@ -488,15 +504,6 @@ object CountrySuggestionsCatalog {
       return exchangeCategories
     }
 
-    return when (cleanCountry) {
-      "BD" -> listOf("A", "B", "C", "N", "Z")
-      "US" -> listOf("Common", "ETF", "ADR", "REIT", "Preferred")
-      "IN" -> listOf("EQ", "BE", "SME", "ETF", "Debt")
-      "GB" -> listOf("Main", "AIM", "ETF", "Gilt")
-      "CA" -> listOf("Common", "ETF", "REIT", "Preferred")
-      "AU" -> listOf("Ordinary", "ETF", "REIT")
-      "AE" -> listOf("Equity", "Sukuk", "ETF")
-      else -> listOf("Common", "ETF", "Preferred")
-    }
+    return listOf("Common", "ETF", "Preferred")
   }
 }

@@ -380,7 +380,7 @@ fun SettingsBackupCard(
             when (activeProvider) {
               BackupProviderType.NEXTCLOUD -> "https://cloud.example.com"
               BackupProviderType.WEBDAV -> "https://nas.example.com/dav"
-              else -> "https://api.example.com/stockfolio_backup.json"
+              else -> "https://api.example.com/ledgex_backup.json"
             }
 
           OutlinedTextField(
@@ -411,7 +411,7 @@ fun SettingsBackupCard(
                 value = remoteFolder,
                 onValueChange = { remoteFolder = it },
                 label = { Text("Remote Folder") },
-                placeholder = { Text("StockFolio") },
+                placeholder = { Text("LedgeX") },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.weight(1f).testTag("remote_folder_input"),
@@ -546,7 +546,7 @@ fun SettingsBackupCard(
                 onClick = {
                   remoteUrl = ""
                   remoteUser = ""
-                  remoteFolder = "StockFolio"
+                  remoteFolder = "LedgeX"
                   remoteSecret = ""
                   onClearRemoteConfig()
                 },

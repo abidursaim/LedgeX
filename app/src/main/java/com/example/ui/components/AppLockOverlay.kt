@@ -145,7 +145,7 @@ fun AppLockOverlay(
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           Text(
-            text = "Ledgex Locked",
+            text = "LedgeX Locked",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             color = Color.White,

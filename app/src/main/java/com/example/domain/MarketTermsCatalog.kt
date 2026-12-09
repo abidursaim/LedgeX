@@ -164,7 +164,7 @@ object MarketTermsCatalog {
         category = MarketTermCategory.EXCHANGES,
         summary =
           "Many Bangladeshi companies trade on both Dhaka Stock Exchange (DSE) and Chittagong Stock Exchange (CSE) with separate order books and slightly different daily prices.",
-        example = "Ledgex stores DSE+GP and CSE+GP separately so prices never collide.",
+        example = "LedgeX stores DSE+GP and CSE+GP separately so prices never collide.",
       ),
       MarketTermEntry(
         id = "cse_indices",
@@ -182,7 +182,7 @@ object MarketTermsCatalog {
         category = MarketTermCategory.EXCHANGES,
         summary =
           "Beneficiary Owner (BO) account under CDBL holds electronic shares in Bangladesh. Trades usually settle T+2 (public A/B/N) or T+3 (Z category).",
-        example = "Track multiple BO accounts separately inside Ledgex.",
+        example = "Track multiple BO accounts separately inside LedgeX.",
       ),
     )
 

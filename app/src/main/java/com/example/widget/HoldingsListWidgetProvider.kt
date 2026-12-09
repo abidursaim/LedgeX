@@ -55,7 +55,7 @@ class HoldingsListWidgetProvider : BaseLedgexWidgetProvider() {
       views.setViewVisibility(R.id.widget_empty_view, View.VISIBLE)
       views.setTextViewText(
         R.id.widget_empty_view,
-        "No active stock holdings\nTap to add a trade in Ledgex",
+        "No active stock holdings\nTap to add a trade in LedgeX",
       )
       return
     }

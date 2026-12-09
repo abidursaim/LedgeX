@@ -43,7 +43,7 @@ object PortfolioBackupCodec {
   ): String {
     val root = JSONObject()
     root.put("version", 2)
-    root.put("app", "Ledgex")
+    root.put("app", "LedgeX")
     root.put("exportedAtMillis", nowMillis)
 
     root.put(
@@ -290,7 +290,7 @@ object PortfolioBackupCodec {
           writeEntry("accounts.csv", encodeAccountsCsv(accounts))
           val manifest =
             """
-            app=Ledgex
+            app=LedgeX
             format=ZIP_BUNDLE_V1
             exportedAtIso=${formatIsoDateTime(nowMillis)}
             exportedAtMillis=$nowMillis

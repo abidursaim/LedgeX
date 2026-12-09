@@ -97,7 +97,7 @@ fun RoundStockFolioLogo(
         ) {
           Icon(
             painter = painterResource(id = option.foregroundRes),
-            contentDescription = "Ledgex logo",
+            contentDescription = "LedgeX logo",
             tint = colorScheme.onPrimaryContainer,
             modifier = Modifier.size(size * 0.68f),
           )
@@ -112,7 +112,7 @@ fun AppOpeningSplashOverlay(
   visible: Boolean,
   onFinished: () -> Unit,
   iconPreset: String = "default",
-  appName: String = "Ledgex",
+  appName: String = "LedgeX",
   modifier: Modifier = Modifier,
 ) {
   val logoScale = remember { Animatable(0.72f) }

@@ -118,6 +118,7 @@ import com.example.ui.components.SettingsBackupCard
 import com.example.ui.components.SettingsHiddenOptionsCard
 import com.example.ui.components.SettingsMarketBriefCard
 import com.example.ui.components.SettingsWidgetPrivacyCard
+import com.example.update.AppUpdateCheckResult
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
 
@@ -196,6 +197,14 @@ fun SettingsScreen(
   onRestoreOriginalIdentity: () -> Unit = {},
   onLockHiddenSettings: () -> Unit = {},
   onDevUnlocked: () -> Unit = {},
+  autoUpdateEnabled: Boolean = true,
+  includePrereleases: Boolean = false,
+  isCheckingUpdate: Boolean = false,
+  updateResult: AppUpdateCheckResult? = null,
+  onAutoUpdateToggle: (Boolean) -> Unit = {},
+  onIncludePrereleasesToggle: (Boolean) -> Unit = {},
+  onCheckForUpdatesNow: () -> Unit = {},
+  focusAboutToken: Int = 0,
   isFloatingNavbar: Boolean = false,
   onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -204,7 +213,15 @@ fun SettingsScreen(
   val settings = state.settings
   val listState = rememberLazyListState()
   var expandedSection by remember {
-    mutableStateOf<SettingsAccordionSection?>(SettingsAccordionSection.MARKETS_SYNC)
+    mutableStateOf<SettingsAccordionSection?>(
+      if (focusAboutToken > 0) SettingsAccordionSection.ABOUT else SettingsAccordionSection.MARKETS_SYNC
+    )
+  }
+  LaunchedEffect(focusAboutToken) {
+    if (focusAboutToken > 0) {
+      expandedSection = SettingsAccordionSection.ABOUT
+      runCatching { listState.animateScrollToItem(6) }
+    }
   }
   var previousShowDevOptions by remember { mutableStateOf(showDevOptions) }
   LaunchedEffect(showDevOptions) {
@@ -882,7 +899,7 @@ fun SettingsScreen(
       // =========================================================================
       item(key = "accordion_appearance_launcher") {
         SettingsAccordionCard(
-          title = "Appearance, Navigation & Icons",
+          title = if (showDevOptions) "Appearance, Navigation & Icons" else "Appearance & Navigation",
           subtitle =
             "${settings.resolvedThemeMode.label} • ${settings.resolvedNavbarStyle.label}" +
               if (hideBarsOnScroll) " • Scroll Hide" else "",
@@ -895,6 +912,7 @@ fun SettingsScreen(
             settings = settings,
             selectedLauncherIcon = selectedLauncherIcon,
             customAppName = customAppName,
+            isDevUnlocked = showDevOptions,
             onApplyLauncherIcon = onApplyLauncherIcon,
             hideBarsOnScroll = hideBarsOnScroll,
             onHideBarsOnScrollChange = onHideBarsOnScrollChange,
@@ -1103,9 +1121,16 @@ fun SettingsScreen(
       // ACCORDION 7: ABOUT & DEVELOPER
       // =========================================================================
       item(key = "accordion_about") {
+        val aboutSubtitle =
+          when {
+            updateResult?.isUpdateAvailable == true && updateResult.release != null ->
+              "Update available: v${updateResult.release.versionName}"
+            showDevOptions -> "Hidden preferences unlocked"
+            else -> "Version info, GitHub updates & guides"
+          }
         SettingsAccordionCard(
           title = "About & Developer",
-          subtitle = if (showDevOptions) "Hidden preferences unlocked" else "Version info, guides & market terms",
+          subtitle = aboutSubtitle,
           icon = Icons.Rounded.Info,
           expanded = expandedSection == SettingsAccordionSection.ABOUT,
           onToggle = { toggleSection(SettingsAccordionSection.ABOUT) },
@@ -1116,6 +1141,13 @@ fun SettingsScreen(
             onOpenMarketTerms = onOpenMarketTerms,
             onDevUnlocked = onDevUnlocked,
             isDevUnlocked = showDevOptions,
+            autoUpdateEnabled = autoUpdateEnabled,
+            includePrereleases = includePrereleases,
+            isCheckingUpdate = isCheckingUpdate,
+            updateResult = updateResult,
+            onAutoUpdateToggle = onAutoUpdateToggle,
+            onIncludePrereleasesToggle = onIncludePrereleasesToggle,
+            onCheckForUpdatesNow = onCheckForUpdatesNow,
           )
         }
       }

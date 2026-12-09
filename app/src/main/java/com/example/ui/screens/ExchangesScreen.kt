@@ -58,6 +58,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableIntStateOf
+import com.example.easteregg.EasterEggManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -146,6 +148,7 @@ fun ExchangesScreen(
   var pendingImportTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
   var inspectedStock by remember { mutableStateOf<StockCatalogItem?>(null) }
   var sortByPriceDesc by remember { mutableStateOf(false) }
+  var bellTapCount by remember { mutableIntStateOf(0) }
   var pendingDeleteExchange by remember { mutableStateOf<ExchangeDatabase?>(null) }
   var suggestionCountryCode by remember {
     mutableStateOf(CountrySuggestionsCatalog.detectBestRegion(context).countryCode)
@@ -210,7 +213,14 @@ fun ExchangesScreen(
                   modifier =
                     Modifier.size(44.dp)
                       .clip(CircleShape)
-                      .background(MaterialTheme.colorScheme.primaryContainer),
+                      .background(MaterialTheme.colorScheme.primaryContainer)
+                      .clickable {
+                        bellTapCount++
+                        if (bellTapCount >= 5) {
+                          bellTapCount = 0
+                          EasterEggManager.triggerTradingBell("DSE & CSE")
+                        }
+                      },
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(

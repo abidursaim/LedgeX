@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sell
+import com.example.easteregg.EasterEggManager
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
@@ -501,7 +502,10 @@ fun LedgerScreen(
                 isScrolled = isScrolled,
                 forceSearchExpanded = forceSearchExpanded,
                 searchFocusRequester = searchFocusRequester,
-                onQueryChange = { searchQuery = it },
+                onQueryChange = {
+                  searchQuery = it
+                  EasterEggManager.checkSearchQuery(it)
+                },
                 onCollapse = { forceSearchExpanded = false },
                 modifier = Modifier.fillMaxWidth().height(40.dp),
               )
@@ -525,7 +529,10 @@ fun LedgerScreen(
                 isScrolled = isScrolled,
                 forceSearchExpanded = forceSearchExpanded,
                 searchFocusRequester = searchFocusRequester,
-                onQueryChange = { searchQuery = it },
+                onQueryChange = {
+                  searchQuery = it
+                  EasterEggManager.checkSearchQuery(it)
+                },
                 onCollapse = { forceSearchExpanded = false },
                 modifier = Modifier.weight(1f).height(42.dp),
               )
@@ -823,17 +830,19 @@ fun LedgerScreen(
         tonalElevation = 4.dp,
         shadowElevation = 6.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-        modifier = Modifier.height(46.dp).testTag("ledger_floating_search_pill"),
+        modifier = Modifier.width(46.dp).testTag("ledger_floating_search_pill"),
       ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.padding(horizontal = 6.dp),
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.Center,
+          modifier = Modifier.padding(vertical = 4.dp),
         ) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          // Top Icon: Search
+          Box(
+            contentAlignment = Alignment.Center,
             modifier =
-              Modifier.clip(RoundedCornerShape(100.dp))
+              Modifier.size(40.dp)
+                .clip(CircleShape)
                 .clickable {
                   forceSearchExpanded = true
                   scope.launch {
@@ -845,56 +854,47 @@ fun LedgerScreen(
                     }
                   }
                 }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .testTag("ledger_floating_search_icon_button"),
           ) {
             Icon(
               imageVector = Icons.Rounded.Search,
               contentDescription = "Expand search",
-              modifier = Modifier.size(18.dp),
-            )
-            Text(
-              text = "Search",
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.SemiBold,
+              modifier = Modifier.size(20.dp),
             )
           }
 
-          VerticalDivider(
-            modifier = Modifier.height(20.dp),
+          HorizontalDivider(
+            modifier = Modifier.width(22.dp).padding(vertical = 2.dp),
             color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.25f),
           )
 
+          // Bottom Icon: Filter and Sort
           Box(
             contentAlignment = Alignment.Center,
             modifier =
-              Modifier.clip(CircleShape)
+              Modifier.size(40.dp)
+                .clip(CircleShape)
                 .clickable { showFilterDialog = true }
-                .padding(horizontal = 10.dp, vertical = 8.dp)
                 .testTag("ledger_floating_filter_button"),
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Tune,
-                contentDescription = "Open filter and sort",
-                modifier = Modifier.size(18.dp),
-              )
-              if (activeFilterCount > 0) {
-                Surface(
-                  color = MaterialTheme.colorScheme.primary,
-                  shape = CircleShape,
-                  modifier = Modifier.size(18.dp),
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Text(
-                      text = activeFilterCount.toString(),
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onPrimary,
-                      fontWeight = FontWeight.Bold,
-                    )
-                  }
+            Icon(
+              imageVector = Icons.Rounded.Tune,
+              contentDescription = "Open filter and sort",
+              modifier = Modifier.size(20.dp),
+            )
+            if (activeFilterCount > 0) {
+              Surface(
+                color = MaterialTheme.colorScheme.primary,
+                shape = CircleShape,
+                modifier = Modifier.size(15.dp).align(Alignment.TopEnd),
+              ) {
+                Box(contentAlignment = Alignment.Center) {
+                  Text(
+                    text = activeFilterCount.toString(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = androidx.compose.ui.unit.TextUnit(9f, androidx.compose.ui.unit.TextUnitType.Sp)),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    fontWeight = FontWeight.Bold,
+                  )
                 }
               }
             }

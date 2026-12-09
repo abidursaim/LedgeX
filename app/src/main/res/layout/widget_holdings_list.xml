@@ -20,9 +20,10 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="HOLDINGS"
-            android:textColor="@color/widget_text_secondary"
+            android:textColor="@color/widget_accent"
             android:textSize="11sp"
             android:textStyle="bold"
+            android:fontFamily="sans-serif-medium"
             android:letterSpacing="0.06"
             android:maxLines="1" />
 
@@ -39,6 +40,7 @@
             android:textColor="@color/widget_text_secondary"
             android:textSize="10sp"
             android:textStyle="bold"
+            android:fontFamily="sans-serif-medium"
             android:maxLines="1" />
     </LinearLayout>
 
@@ -63,6 +65,7 @@
         android:text="••••••"
         android:textColor="@color/widget_text_secondary"
         android:textSize="12sp"
+        android:fontFamily="sans-serif"
         android:visibility="gone" />
 
     <ImageButton

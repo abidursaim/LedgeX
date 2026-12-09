@@ -62,13 +62,12 @@ class UnrealizedPnLWidgetProvider : BaseLedgexWidgetProvider() {
       } else {
         0.0
       }
-    val colorRes =
+    val valueColor =
       when {
-        pnl > 0.005 -> R.color.widget_gain
-        pnl < -0.005 -> R.color.widget_loss
-        else -> R.color.widget_text_primary
+        pnl > 0.005 -> WidgetThemeHelper.resolveGainColor(context)
+        pnl < -0.005 -> WidgetThemeHelper.resolveLossColor(context)
+        else -> WidgetThemeHelper.resolveTextPrimaryColor(context)
       }
-    val valueColor = ContextCompat.getColor(context, colorRes)
 
     views.setTextViewText(
       R.id.widget_primary_value,

@@ -137,6 +137,10 @@ import com.example.ui.screens.MarketTermsScreen
 import com.example.ui.screens.OverviewScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.theme.StockFolioThemeTokens
+import com.example.update.AppUpdateCheckResult
+import com.example.update.GitHubUpdateManager
+import com.example.easteregg.EasterEggDialog
+import com.example.easteregg.EasterEggManager
 
 enum class AppTab(
   val title: String,
@@ -251,6 +255,40 @@ fun StockFolioApp(
   var globalWidgetPrivacy by remember {
     mutableStateOf(WidgetPrivacyManager.isGlobalPrivacyEnabled(context))
   }
+  var autoUpdateEnabled by remember {
+    mutableStateOf(GitHubUpdateManager.isAutoUpdateEnabled(context))
+  }
+  var includePrereleases by remember {
+    mutableStateOf(GitHubUpdateManager.readIncludePrereleases(context))
+  }
+  var isCheckingUpdate by remember { mutableStateOf(false) }
+  var updateResult by remember {
+    mutableStateOf<AppUpdateCheckResult?>(GitHubUpdateManager.loadCachedState(context))
+  }
+  var focusAboutToken by remember { mutableIntStateOf(0) }
+
+  val runGitHubUpdateCheck: (Boolean, Boolean) -> Unit = { manual, includePre ->
+    if (!isCheckingUpdate) {
+      isCheckingUpdate = true
+      coroutineScope.launch {
+        val result = GitHubUpdateManager.checkForUpdates(context, includePrereleases = includePre)
+        updateResult = result
+        isCheckingUpdate = false
+        if (result.isUpdateAvailable && result.release != null) {
+          GitHubUpdateManager.notifyIfNewRelease(context, result)
+          if (manual) {
+            viewModel.showMessage("Update available: v${result.release.versionName} on GitHub")
+          }
+        } else if (manual) {
+          if (result.errorMessage != null) {
+            viewModel.showMessage(result.errorMessage)
+          } else {
+            viewModel.showMessage("LedgeX v${result.currentVersion} is up to date")
+          }
+        }
+      }
+    }
+  }
 
   LaunchedEffect(widgetDestination) {
     when (widgetDestination) {
@@ -268,6 +306,12 @@ fun StockFolioApp(
         showMarketsDbScreen = false
         ledgerInitialSubTab = 1
         selectedTab = AppTab.LEDGER
+        onWidgetDestinationConsumed()
+      }
+      GitHubUpdateManager.NAV_DEST_SETTINGS_ABOUT -> {
+        showMarketsDbScreen = false
+        selectedTab = AppTab.SETTINGS
+        focusAboutToken++
         onWidgetDestinationConsumed()
       }
     }
@@ -343,6 +387,23 @@ fun StockFolioApp(
 
   LaunchedEffect(Unit) {
     viewModel.checkOverdueLocalAutoBackup(context)
+    GitHubUpdateManager.ensureScheduledIfEnabled(context)
+    if (GitHubUpdateManager.isAutoCheckDue(context) && !isCheckingUpdate) {
+      isCheckingUpdate = true
+      val res =
+        GitHubUpdateManager.checkForUpdates(
+          context = context,
+          includePrereleases = includePrereleases,
+        )
+      updateResult = res
+      isCheckingUpdate = false
+      if (res.isUpdateAvailable && res.release != null) {
+        GitHubUpdateManager.notifyIfNewRelease(context, res)
+        viewModel.showMessage(
+          "LedgeX v${res.release.versionName} is available on GitHub (Settings > About)"
+        )
+      }
+    }
   }
 
   LaunchedEffect(bannerMessage) {
@@ -817,7 +878,10 @@ fun StockFolioApp(
                       isLoadingSecurityDetail = isLoadingSecurityDetail,
                       securityDetailNote = securityDetailNote,
                       onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
-                      onHomeLookupQueryChange = { q -> viewModel.updateHomeLookupQuery(q) },
+                      onHomeLookupQueryChange = { q ->
+                        viewModel.updateHomeLookupQuery(q)
+                        EasterEggManager.checkSearchQuery(q)
+                      },
                       onHomeLookupExchangeChange = { ex -> viewModel.setHomeLookupExchange(ex) },
                       onInspectSecurity = { exCode, sym, fetchRemote ->
                         viewModel.inspectSecurity(exCode, sym, fetchRemote)
@@ -1142,6 +1206,25 @@ fun StockFolioApp(
                         prefs.edit().putBoolean("dev_options_unlocked", true).apply()
                         viewModel.showMessage("Hidden settings & App Disguise unlocked!")
                       },
+                      autoUpdateEnabled = autoUpdateEnabled,
+                      includePrereleases = includePrereleases,
+                      isCheckingUpdate = isCheckingUpdate,
+                      updateResult = updateResult,
+                      onAutoUpdateToggle = { enabled ->
+                        autoUpdateEnabled = enabled
+                        GitHubUpdateManager.setAutoUpdateEnabled(context, enabled)
+                        viewModel.showMessage(
+                          if (enabled) "Auto-check for GitHub updates enabled"
+                          else "Auto-check for GitHub updates disabled"
+                        )
+                      },
+                      onIncludePrereleasesToggle = { includePre ->
+                        includePrereleases = includePre
+                        GitHubUpdateManager.setIncludePrereleases(context, includePre)
+                        runGitHubUpdateCheck(true, includePre)
+                      },
+                      onCheckForUpdatesNow = { runGitHubUpdateCheck(true, includePrereleases) },
+                      focusAboutToken = focusAboutToken,
                       isFloatingNavbar = isOverlayNavbar,
                       onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
@@ -1481,6 +1564,11 @@ fun StockFolioApp(
       onFinished = { showOpeningSplash = false },
       iconPreset = selectedLauncherIcon,
       appName = customAppName,
+    )
+
+    EasterEggDialog(
+      egg = EasterEggManager.activeEgg,
+      onDismiss = { EasterEggManager.dismiss() },
     )
   }
 }

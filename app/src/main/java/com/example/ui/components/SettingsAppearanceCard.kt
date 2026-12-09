@@ -71,6 +71,7 @@ fun SettingsAppearanceCard(
   settings: UserPortfolioSettings,
   selectedLauncherIcon: String = LauncherIconManager.DEFAULT_ID,
   customAppName: String = "LedgeX",
+  isDevUnlocked: Boolean = false,
   onApplyLauncherIcon: (String) -> Unit = {},
   hideBarsOnScroll: Boolean = false,
   onHideBarsOnScrollChange: (Boolean) -> Unit = {},
@@ -290,8 +291,16 @@ fun SettingsAppearanceCard(
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
       )
+      val availableNavbarStyles =
+        remember(isDevUnlocked) {
+          if (isDevUnlocked) NavbarStyle.entries
+          else listOf(NavbarStyle.NORMAL, NavbarStyle.FLOATING_PILL)
+        }
+
       Text(
-        text = "Pick a docked bar, centered floating pill, or compact bottom-right horizontal pill.",
+        text =
+          if (isDevUnlocked) "Pick a docked bar, centered floating pill, or compact bottom-right horizontal pill."
+          else "Pick a docked bar or centered floating pill.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -300,7 +309,7 @@ fun SettingsAppearanceCard(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        NavbarStyle.entries.forEach { style ->
+        availableNavbarStyles.forEach { style ->
           val selected = settings.resolvedNavbarStyle == style
           val cardBg by
             animateColorAsState(
@@ -494,19 +503,40 @@ fun SettingsAppearanceCard(
         )
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      if (isDevUnlocked) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-      // Stock-Market Launcher Icon Switcher (Real Android Activity Aliases)
-      Text(
-        text = "Launcher Icon Theme",
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-      )
-      Text(
-        text = "Switch your Android home-screen app icon between custom stock-market emblems.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+        // Stock-Market Launcher Icon Switcher (Real Android Activity Aliases)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Launcher Icon Theme",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              text = "Switch your Android home-screen app icon between custom stock-market emblems.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(100.dp),
+          ) {
+            Text(
+              text = "HIDDEN",
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+          }
+        }
 
       val previewOption: LauncherIdentityOption =
         remember(pendingStockIcon) { LauncherIconManager.findOption(pendingStockIcon) }
@@ -615,20 +645,21 @@ fun SettingsAppearanceCard(
         Text("Apply Launcher Icon", fontWeight = FontWeight.Bold)
       }
 
-      AnimatedVisibility(visible = iconAppliedFeedback != null) {
-        iconAppliedFeedback?.let { feedback ->
-          Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text(
-              text = feedback,
-              style = MaterialTheme.typography.bodySmall,
-              fontWeight = FontWeight.Medium,
-              color = MaterialTheme.colorScheme.onPrimaryContainer,
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            )
+        AnimatedVisibility(visible = iconAppliedFeedback != null) {
+          iconAppliedFeedback?.let { feedback ->
+            Surface(
+              color = MaterialTheme.colorScheme.primaryContainer,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text(
+                text = feedback,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+              )
+            }
           }
         }
       }

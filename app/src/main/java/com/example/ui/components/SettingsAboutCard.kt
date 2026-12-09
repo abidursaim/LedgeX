@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.BuildConfig
 import com.example.R
+import com.example.update.AppUpdateCheckResult
 
 @Composable
 fun SettingsSectionHeader(
@@ -129,6 +130,13 @@ fun AboutDeveloperCreditsCard(
   onOpenMarketTerms: () -> Unit = {},
   onDevUnlocked: () -> Unit = {},
   isDevUnlocked: Boolean = false,
+  autoUpdateEnabled: Boolean = true,
+  includePrereleases: Boolean = false,
+  isCheckingUpdate: Boolean = false,
+  updateResult: AppUpdateCheckResult? = null,
+  onAutoUpdateToggle: (Boolean) -> Unit = {},
+  onIncludePrereleasesToggle: (Boolean) -> Unit = {},
+  onCheckForUpdatesNow: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -300,9 +308,9 @@ fun AboutDeveloperCreditsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              Row(
+              FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier.padding(top = 4.dp),
               ) {
                 Surface(
@@ -321,10 +329,12 @@ fun AboutDeveloperCreditsCard(
                       .testTag("settings_about_version_badge"),
                 ) {
                   Text(
-                    text = "Version v${BuildConfig.VERSION_NAME} • Check Releases",
+                    text = "v${BuildConfig.VERSION_NAME} • Releases",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                   )
                 }
@@ -338,6 +348,8 @@ fun AboutDeveloperCreditsCard(
                       style = MaterialTheme.typography.labelSmall,
                       fontWeight = FontWeight.Bold,
                       color = MaterialTheme.colorScheme.onPrimaryContainer,
+                      maxLines = 1,
+                      softWrap = false,
                       modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                   }
@@ -403,6 +415,16 @@ fun AboutDeveloperCreditsCard(
               )
             }
           }
+
+          SettingsGitHubUpdateCard(
+            autoUpdateEnabled = autoUpdateEnabled,
+            includePrereleases = includePrereleases,
+            isCheckingUpdate = isCheckingUpdate,
+            updateResult = updateResult,
+            onAutoUpdateToggle = onAutoUpdateToggle,
+            onIncludePrereleasesToggle = onIncludePrereleasesToggle,
+            onCheckForUpdatesNow = onCheckForUpdatesNow,
+          )
 
           // Interactive expandable Tech Stack & Highlights
           Surface(

@@ -86,11 +86,13 @@ private class HoldingsRemoteViewsFactory(
 
     val pnlColor =
       when {
-        item.unrealizedPnL > 0.005 -> R.color.widget_gain
-        item.unrealizedPnL < -0.005 -> R.color.widget_loss
-        else -> R.color.widget_text_primary
+        item.unrealizedPnL > 0.005 -> WidgetThemeHelper.resolveGainColor(context)
+        item.unrealizedPnL < -0.005 -> WidgetThemeHelper.resolveLossColor(context)
+        else -> WidgetThemeHelper.resolveTextPrimaryColor(context)
       }
-    views.setTextColor(R.id.row_stock_pnl, ContextCompat.getColor(context, pnlColor))
+    views.setTextColor(R.id.row_stock_pnl, pnlColor)
+    views.setTextColor(R.id.row_stock_symbol, WidgetThemeHelper.resolveTextPrimaryColor(context))
+    views.setTextColor(R.id.row_stock_qty_price, WidgetThemeHelper.resolveTextSecondaryColor(context))
 
     val fillInIntent =
       Intent().apply {

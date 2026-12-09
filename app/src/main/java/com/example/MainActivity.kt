@@ -25,6 +25,7 @@ import com.example.ui.PortfolioViewModel
 import com.example.ui.StockFolioApp
 import com.example.ui.theme.StockFolioTheme
 import com.example.widget.BaseLedgexWidgetProvider
+import com.example.widget.LedgexWidgetsUpdater
 
 class MainActivity : FragmentActivity() {
   private var widgetDestinationState by mutableStateOf<String?>(null)
@@ -104,6 +105,7 @@ class MainActivity : FragmentActivity() {
               .putString("color_theme", colorPreset.name)
               .putString("font_preset", fontPreset.name)
               .apply()
+            LedgexWidgetsUpdater.refreshAllWidgets(applicationContext)
           },
           onNavbarStyleResolved = { style ->
             prefs.edit().putString("navbar_style", style.name).apply()

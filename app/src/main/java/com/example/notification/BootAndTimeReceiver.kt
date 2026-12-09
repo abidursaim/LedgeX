@@ -3,6 +3,7 @@ package com.example.notification
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.example.update.GitHubUpdateManager
 import com.example.widget.LedgexWidgetsUpdater
 import com.example.widget.WidgetPrivacyManager
 
@@ -15,6 +16,7 @@ class BootAndTimeReceiver : BroadcastReceiver() {
         WidgetPrivacyManager.clearAllRevealedWidgets(context)
         LedgexWidgetsUpdater.refreshAllWidgets(context)
         MarketBriefNotificationManager.rescheduleIfEnabled(context)
+        GitHubUpdateManager.ensureScheduledIfEnabled(context)
       }
       Intent.ACTION_TIMEZONE_CHANGED,
       Intent.ACTION_TIME_CHANGED -> {

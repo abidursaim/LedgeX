@@ -155,6 +155,10 @@ abstract class BaseLedgexWidgetProvider : AppWidgetProvider() {
       R.id.widget_privacy_toggle,
       if (revealed) R.drawable.ic_widget_eye_open else R.drawable.ic_widget_eye_closed,
     )
+    val accentColor = WidgetThemeHelper.resolveAccentColor(context)
+    runCatching {
+      views.setTextColor(R.id.widget_title, accentColor)
+    }
     return views
   }
 

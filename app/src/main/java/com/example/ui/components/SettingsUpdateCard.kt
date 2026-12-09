@@ -1,0 +1,464 @@
+package com.example.ui.components
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.update.AppUpdateCheckResult
+import com.example.update.GitHubUpdateManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SettingsGitHubUpdateCard(
+  autoUpdateEnabled: Boolean,
+  includePrereleases: Boolean,
+  isCheckingUpdate: Boolean,
+  updateResult: AppUpdateCheckResult?,
+  onAutoUpdateToggle: (Boolean) -> Unit,
+  onIncludePrereleasesToggle: (Boolean) -> Unit,
+  onCheckForUpdatesNow: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  var expandNotes by remember { mutableStateOf(false) }
+
+  val release = updateResult?.release
+  val hasUpdate = updateResult?.isUpdateAvailable == true && release != null
+  val errorMessage = updateResult?.errorMessage
+  val lastCheckedMillis = updateResult?.checkedAtMillis ?: 0L
+
+  val lastCheckedLabel =
+    remember(lastCheckedMillis) {
+      if (lastCheckedMillis <= 0L) {
+        "Not checked yet"
+      } else {
+        SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(Date(lastCheckedMillis))
+      }
+    }
+
+  val statusBadgeText =
+    when {
+      isCheckingUpdate -> "Checking…"
+      hasUpdate && release != null -> "v${release.versionName} Available"
+      errorMessage != null -> "Check Failed"
+      lastCheckedMillis > 0L -> "Up to Date"
+      else -> "GitHub Sync"
+    }
+
+  val statusContainerColor =
+    when {
+      hasUpdate -> MaterialTheme.colorScheme.primaryContainer
+      errorMessage != null -> MaterialTheme.colorScheme.errorContainer
+      lastCheckedMillis > 0L -> MaterialTheme.colorScheme.secondaryContainer
+      else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+
+  val statusContentColor =
+    when {
+      hasUpdate -> MaterialTheme.colorScheme.onPrimaryContainer
+      errorMessage != null -> MaterialTheme.colorScheme.onErrorContainer
+      lastCheckedMillis > 0L -> MaterialTheme.colorScheme.onSecondaryContainer
+      else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+  val openSafeUrl: (String) -> Unit = { url ->
+    val targetUrl =
+      if (GitHubUpdateManager.isSafeGitHubUrl(url)) url else GitHubUpdateManager.RELEASES_PAGE_URL
+    runCatching {
+      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+    }
+  }
+
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainer,
+    shape = RoundedCornerShape(18.dp),
+    border =
+      BorderStroke(
+        width = 1.dp,
+        color =
+          if (hasUpdate) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+          } else {
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+          },
+      ),
+    modifier = modifier.fillMaxWidth().testTag("settings_github_update_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Surface(
+          color = statusContainerColor,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.size(36.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector =
+                when {
+                  hasUpdate -> Icons.Rounded.NewReleases
+                  errorMessage != null -> Icons.Rounded.ErrorOutline
+                  lastCheckedMillis > 0L -> Icons.Rounded.CheckCircle
+                  else -> Icons.Rounded.SystemUpdate
+                },
+              contentDescription = "GitHub update status",
+              tint = statusContentColor,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "GitHub Auto-Update",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = "${GitHubUpdateManager.GITHUB_OWNER}/${GitHubUpdateManager.GITHUB_REPO}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Surface(
+          color = statusContainerColor,
+          shape = RoundedCornerShape(100.dp),
+        ) {
+          Text(
+            text = statusBadgeText,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = statusContentColor,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+          )
+        }
+      }
+
+      Text(
+        text = "Installed: v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) • Last check: $lastCheckedLabel",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+          Text(
+            text = "Auto-check GitHub releases",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+          )
+          Text(
+            text = "Checks daily in background & on launch when connected",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Switch(
+          checked = autoUpdateEnabled,
+          onCheckedChange = onAutoUpdateToggle,
+          modifier = Modifier.testTag("settings_auto_update_switch"),
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        FilterChip(
+          selected = includePrereleases,
+          onClick = { onIncludePrereleasesToggle(!includePrereleases) },
+          label = {
+            Text(
+              text = "Pre-releases",
+              style = MaterialTheme.typography.labelMedium,
+            )
+          },
+          modifier = Modifier.testTag("settings_prerelease_chip"),
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        FilledTonalButton(
+          onClick = onCheckForUpdatesNow,
+          enabled = !isCheckingUpdate,
+          shape = RoundedCornerShape(100.dp),
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          modifier = Modifier.heightIn(min = 48.dp).testTag("settings_check_update_button"),
+        ) {
+          if (isCheckingUpdate) {
+            CircularProgressIndicator(
+              strokeWidth = 2.dp,
+              modifier = Modifier.size(16.dp),
+            )
+          } else {
+            Icon(
+              imageVector = Icons.Rounded.Refresh,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+          }
+          Spacer(modifier = Modifier.size(6.dp))
+          Text(
+            text = if (isCheckingUpdate) "Checking…" else "Check Now",
+            style = MaterialTheme.typography.labelMedium,
+          )
+        }
+      }
+
+      AnimatedVisibility(
+        visible = hasUpdate && release != null,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+      ) {
+        if (release != null) {
+          val sizeLabel = GitHubUpdateManager.formatByteSize(release.apkSizeBytes)
+          val metaParts = buildList {
+            add(release.tagName)
+            if (release.publishedAt.isNotBlank()) add(release.publishedAt)
+            if (sizeLabel.isNotBlank()) add(sizeLabel)
+            if (release.isPrerelease) add("Pre-release")
+          }
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth().testTag("settings_update_available_banner"),
+          ) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = "New Version Ready: ${release.releaseTitle}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+              Text(
+                text = metaParts.joinToString(" • "),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+              )
+              if (release.releaseNotes.isNotBlank()) {
+                Row(
+                  modifier =
+                    Modifier.fillMaxWidth()
+                      .clip(RoundedCornerShape(8.dp))
+                      .clickable { expandNotes = !expandNotes }
+                      .padding(vertical = 4.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = "Release Notes",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  )
+                  Icon(
+                    imageVector =
+                      if (expandNotes) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = if (expandNotes) "Collapse notes" else "Expand notes",
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+                if (expandNotes) {
+                  Text(
+                    text = release.releaseNotes,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  )
+                } else {
+                  Text(
+                    text = release.releaseNotes.lineSequence().firstOrNull().orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f),
+                  )
+                }
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Button(
+                  onClick = { openSafeUrl(release.apkDownloadUrl ?: release.htmlUrl) },
+                  shape = RoundedCornerShape(100.dp),
+                  modifier =
+                    Modifier.weight(1f)
+                      .heightIn(min = 48.dp)
+                      .testTag("settings_download_update_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.CloudDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.size(6.dp))
+                  Text(
+                    text = if (release.apkDownloadUrl != null) "Download APK" else "Get Update",
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                  )
+                }
+                OutlinedButton(
+                  onClick = { openSafeUrl(release.htmlUrl) },
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.OpenInNew,
+                    contentDescription = "Open GitHub release page",
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.size(4.dp))
+                  Text("Notes", style = MaterialTheme.typography.labelMedium)
+                }
+              }
+            }
+          }
+        }
+      }
+
+      AnimatedVisibility(
+        visible = errorMessage != null,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+      ) {
+        if (errorMessage != null) {
+          Surface(
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.padding(10.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+              )
+              OutlinedButton(
+                onClick = { openSafeUrl(GitHubUpdateManager.RELEASES_PAGE_URL) },
+                shape = RoundedCornerShape(100.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.OpenInNew,
+                  contentDescription = null,
+                  modifier = Modifier.size(15.dp),
+                )
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Open GitHub Releases", style = MaterialTheme.typography.labelMedium)
+              }
+            }
+          }
+        }
+      }
+
+      AnimatedVisibility(
+        visible = !hasUpdate && errorMessage == null && lastCheckedMillis > 0L,
+        enter = expandVertically() + fadeIn(),
+        exit = shrinkVertically() + fadeOut(),
+      ) {
+        Surface(
+          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.CheckCircle,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text =
+                if (release != null) {
+                  "You are on the latest release (GitHub: ${release.tagName})."
+                } else {
+                  "Connected to GitHub • No newer release published yet."
+                },
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+      }
+    }
+  }
+}

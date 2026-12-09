@@ -1,8 +1,11 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import com.example.easteregg.EasterEggManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -207,11 +210,16 @@ fun OverviewScreen(
 
       // Hero Equity Card (Wealthfolio-inspired)
       item {
+        @OptIn(ExperimentalFoundationApi::class)
         Box(
           modifier =
             Modifier.fillMaxWidth()
               .clip(RoundedCornerShape(28.dp))
               .background(Brush.linearGradient(listOf(financial.heroStart, financial.heroEnd)))
+              .combinedClickable(
+                onClick = { onOpenAnalytics() },
+                onLongClick = { EasterEggManager.triggerBullRun() },
+              )
               .padding(22.dp)
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

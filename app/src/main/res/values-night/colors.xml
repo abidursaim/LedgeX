@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LedgeX Widget Dark Theme Tokens -->
+    <color name="widget_bg">#FF111A15</color>
+    <color name="widget_surface">#FF1A2820</color>
+    <color name="widget_border">#FF2B3D32</color>
+    <color name="widget_text_primary">#FFE6F0EA</color>
+    <color name="widget_text_secondary">#FF9BB0A3</color>
+    <color name="widget_accent">#FF58D69B</color>
+    <color name="widget_gain">#FF58D69B</color>
+    <color name="widget_loss">#FFFFB4AB</color>
+    <color name="widget_pill_bg">#FF1D3A2B</color>
+</resources>

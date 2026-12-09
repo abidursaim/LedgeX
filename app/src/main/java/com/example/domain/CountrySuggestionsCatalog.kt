@@ -435,4 +435,68 @@ object CountrySuggestionsCatalog {
   }
 
   fun allGlobalSyncPresets(): List<SuggestedExchangePreset> = globalFallbackExchanges
+
+  fun allSuggestedPresets(): List<SuggestedExchangePreset> =
+    (profiles.flatMap { it.suggestedExchanges } + globalFallbackExchanges)
+      .distinctBy { it.code.uppercase(Locale.US) }
+
+  fun isSuggestedExchange(
+    code: String,
+    sourceType: ExchangeSourceType,
+    sourceUrl: String,
+  ): Boolean {
+    val cleanCode = code.trim().uppercase(Locale.US)
+    val preset = allSuggestedPresets().firstOrNull { it.code.equals(cleanCode, ignoreCase = true) }
+      ?: return false
+    if (preset.sourceType != sourceType) return false
+    return if (preset.sourceUrl.isBlank()) sourceUrl.isBlank()
+    else preset.sourceUrl.equals(sourceUrl.trim(), ignoreCase = true)
+  }
+
+  fun supportedShareCategories(
+    countryCode: String? = null,
+    activeExchangeCodes: List<String> = emptyList(),
+  ): List<String> {
+    val cleanCountry = countryCode?.trim()?.uppercase(Locale.US).orEmpty()
+    val cleanExchanges = activeExchangeCodes.map { it.trim().uppercase(Locale.US) }.toSet()
+
+    val exchangeCategories = buildList {
+      if (cleanExchanges.contains("DSE") || cleanExchanges.contains("CSE")) {
+        addAll(listOf("A", "B", "C", "N", "Z"))
+      }
+      if (cleanExchanges.contains("NASDAQ") || cleanExchanges.contains("NYSE_US") || cleanExchanges.contains("NYSE")) {
+        addAll(listOf("Common", "ETF", "ADR", "REIT", "Preferred"))
+      }
+      if (cleanExchanges.contains("NSE") || cleanExchanges.contains("BSE")) {
+        addAll(listOf("EQ", "BE", "SME", "ETF", "Debt"))
+      }
+      if (cleanExchanges.contains("LSE")) {
+        addAll(listOf("Main", "AIM", "ETF", "Gilt"))
+      }
+      if (cleanExchanges.contains("TSX")) {
+        addAll(listOf("Common", "ETF", "REIT", "Preferred"))
+      }
+      if (cleanExchanges.contains("ASX")) {
+        addAll(listOf("Ordinary", "ETF", "REIT"))
+      }
+      if (cleanExchanges.contains("DFM") || cleanExchanges.contains("ADX")) {
+        addAll(listOf("Equity", "Sukuk", "ETF"))
+      }
+    }.distinct()
+
+    if (exchangeCategories.isNotEmpty()) {
+      return exchangeCategories
+    }
+
+    return when (cleanCountry) {
+      "BD" -> listOf("A", "B", "C", "N", "Z")
+      "US" -> listOf("Common", "ETF", "ADR", "REIT", "Preferred")
+      "IN" -> listOf("EQ", "BE", "SME", "ETF", "Debt")
+      "GB" -> listOf("Main", "AIM", "ETF", "Gilt")
+      "CA" -> listOf("Common", "ETF", "REIT", "Preferred")
+      "AU" -> listOf("Ordinary", "ETF", "REIT")
+      "AE" -> listOf("Equity", "Sukuk", "ETF")
+      else -> listOf("Common", "ETF", "Preferred")
+    }
+  }
 }

@@ -1,0 +1,32 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Left Bullish Candle -->
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M34,42 L37,42 L37,72 L34,72 Z" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M30,48 L41,48 L41,65 L30,65 Z" />
+    <!-- Middle Consolidation Candle -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M52.5,35 L55.5,35 L55.5,64 L52.5,64 Z" />
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M48.5,42 L59.5,42 L59.5,57 L48.5,57 Z" />
+    <!-- Right Breakout Bullish Candle -->
+    <path
+        android:fillColor="#6EE7B7"
+        android:pathData="M71,26 L74,26 L74,60 L71,60 Z" />
+    <path
+        android:fillColor="#34D399"
+        android:pathData="M67,33 L78,33 L78,52 L67,52 Z" />
+    <!-- Subtle Baseline -->
+    <path
+        android:fillColor="#6EE7B7"
+        android:fillAlpha="0.45"
+        android:pathData="M27,76 L81,76 L81,79 L27,79 Z" />
+</vector>

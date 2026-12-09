@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_bg_rocket_growth" />
+    <item android:drawable="@drawable/ic_fg_rocket_growth" />
+</layer-list>

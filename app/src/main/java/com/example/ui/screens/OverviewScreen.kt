@@ -73,7 +73,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.example.model.HistoricalPriceBar
 import com.example.model.HoldingPnLFilter
 import com.example.model.HoldingPosition
@@ -114,6 +116,7 @@ fun OverviewScreen(
   onEditRecord: (LedgerRecord) -> Unit,
   isFloatingNavbar: Boolean = false,
   onScrolledChanged: (Boolean) -> Unit = {},
+  onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val analytics = state.analytics
@@ -131,6 +134,42 @@ fun OverviewScreen(
     }
   }
   LaunchedEffect(isScrolled) { onScrolledChanged(isScrolled) }
+
+  LaunchedEffect(listState) {
+    var prevIndex = listState.firstVisibleItemIndex
+    var prevOffset = listState.firstVisibleItemScrollOffset
+    var accumulatedDelta = 0
+    snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+      .distinctUntilChanged()
+      .collect { (index, offset) ->
+        if (index == 0 && offset < 24) {
+          accumulatedDelta = 0
+          onBarVisibilityChange(true)
+        } else {
+          val rawDelta =
+            when {
+              index > prevIndex -> 36
+              index < prevIndex -> -36
+              else -> offset - prevOffset
+            }
+          accumulatedDelta =
+            if ((accumulatedDelta > 0 && rawDelta < 0) || (accumulatedDelta < 0 && rawDelta > 0)) {
+              rawDelta
+            } else {
+              accumulatedDelta + rawDelta
+            }
+          if (accumulatedDelta > 28) {
+            onBarVisibilityChange(false)
+            accumulatedDelta = 0
+          } else if (accumulatedDelta < -28) {
+            onBarVisibilityChange(true)
+            accumulatedDelta = 0
+          }
+        }
+        prevIndex = index
+        prevOffset = offset
+      }
+  }
 
   val profitHoldingsCount = remember(analytics.holdings) { analytics.holdings.count { it.isInProfit } }
   val lossHoldingsCount = remember(analytics.holdings) { analytics.holdings.count { it.isInLoss } }

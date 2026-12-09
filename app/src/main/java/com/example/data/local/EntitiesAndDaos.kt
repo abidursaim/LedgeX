@@ -374,6 +374,9 @@ interface ExchangeCatalogDao {
   @Query("SELECT * FROM latest_quotes WHERE COALESCE(ltp, closePrice, ycp, 0) > 0")
   fun observeAllLatestQuotes(): Flow<List<LatestQuoteEntity>>
 
+  @Query("SELECT * FROM latest_quotes WHERE COALESCE(ltp, closePrice, ycp, 0) > 0")
+  suspend fun getAllLatestQuotesOnce(): List<LatestQuoteEntity>
+
   @Query("DELETE FROM latest_quotes WHERE exchangeCode = :exchangeCode")
   suspend fun deleteLatestQuotesForExchange(exchangeCode: String)
 
@@ -632,6 +635,34 @@ interface ExchangeCatalogDao {
     quotes.chunked(400).forEach { upsertLatestQuotes(it) }
     historicalSnapshots.chunked(400).forEach { upsertHistoricalPrices(it) }
     legacyCatalog.chunked(500).forEach { upsertStocks(it) }
+  }
+
+  @Query("UPDATE companies SET exchangeCode = :newCode WHERE exchangeCode = :oldCode")
+  suspend fun updateCompanyExchangeCode(oldCode: String, newCode: String)
+
+  @Query("UPDATE securities SET exchangeCode = :newCode WHERE exchangeCode = :oldCode")
+  suspend fun updateSecurityExchangeCode(oldCode: String, newCode: String)
+
+  @Query("UPDATE latest_quotes SET exchangeCode = :newCode WHERE exchangeCode = :oldCode")
+  suspend fun updateLatestQuotesExchangeCode(oldCode: String, newCode: String)
+
+  @Query("UPDATE historical_prices SET exchangeCode = :newCode WHERE exchangeCode = :oldCode")
+  suspend fun updateHistoricalPricesExchangeCode(oldCode: String, newCode: String)
+
+  @Query("UPDATE stock_catalog SET exchangeCode = :newCode WHERE exchangeCode = :oldCode")
+  suspend fun updateLegacyCatalogExchangeCode(oldCode: String, newCode: String)
+
+  @Transaction
+  suspend fun renameExchangeAndStocks(oldCode: String, updatedExchange: ExchangeDatabaseEntity) {
+    if (!oldCode.equals(updatedExchange.code, ignoreCase = false)) {
+      deleteExchange(oldCode)
+      updateCompanyExchangeCode(oldCode, updatedExchange.code)
+      updateSecurityExchangeCode(oldCode, updatedExchange.code)
+      updateLatestQuotesExchangeCode(oldCode, updatedExchange.code)
+      updateHistoricalPricesExchangeCode(oldCode, updatedExchange.code)
+      updateLegacyCatalogExchangeCode(oldCode, updatedExchange.code)
+    }
+    upsertExchange(updatedExchange)
   }
 
   @Transaction

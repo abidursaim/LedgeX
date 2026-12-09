@@ -532,6 +532,29 @@ class PortfolioViewModel(
     }
   }
 
+  fun updateExchangeSource(
+    oldCode: String,
+    newCode: String,
+    displayName: String,
+    sourceType: ExchangeSourceType,
+    sourceUrl: String,
+    pullAfterSave: Boolean = false,
+  ) {
+    viewModelScope.launch {
+      repository
+        .updateExchangeSource(oldCode, newCode, displayName, sourceType, sourceUrl)
+        .onSuccess { updated ->
+          _bannerMessage.value = "Updated ${updated.code} exchange source"
+          if (pullAfterSave && updated.sourceType != ExchangeSourceType.LOCAL_FILE) {
+            pullExchangeDatabase(updated)
+          }
+        }
+        .onFailure { e ->
+          _bannerMessage.value = e.localizedMessage ?: "Failed to update exchange source"
+        }
+    }
+  }
+
   fun pullSuggestedExchange(
     preset: com.example.domain.SuggestedExchangePreset,
     existingExchanges: List<ExchangeDatabase>,
@@ -685,6 +708,22 @@ class PortfolioViewModel(
       repository
         .updateSettings(categories = merged)
         .onSuccess { _bannerMessage.value = "Default categories restored" }
+    }
+  }
+
+  fun restoreRegionalCategories(
+    countryCode: String,
+    activeExchangeCodes: List<String>,
+  ) {
+    val supported =
+      com.example.domain.CountrySuggestionsCatalog.supportedShareCategories(
+        countryCode = countryCode,
+        activeExchangeCodes = activeExchangeCodes,
+      )
+    viewModelScope.launch {
+      repository
+        .updateSettings(categories = supported)
+        .onSuccess { _bannerMessage.value = "Updated categories for selected region & exchanges" }
     }
   }
 

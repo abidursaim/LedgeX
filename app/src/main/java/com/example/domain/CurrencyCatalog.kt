@@ -140,13 +140,23 @@ object CurrencyCatalog {
     )
   }
 
-  fun quickPresetCurrencies(locale: Locale = Locale.getDefault()): List<CurrencyInfo> {
-    val local = resolveLocaleCurrency(locale)
-    val allByCode = allCurrencies(locale).associateBy { it.code }
+  fun quickPresetCurrencies(
+    locale: Locale = Locale.getDefault(),
+    countryCode: String? = null,
+  ): List<CurrencyInfo> {
+    val cleanCountry = countryCode?.trim()?.uppercase(Locale.US)?.takeIf { it.length == 2 }
+    val resolvedLocale =
+      if (cleanCountry != null) Locale.Builder().setLanguage(locale.language.ifBlank { "en" }).setRegion(cleanCountry).build()
+      else locale
+    val local = resolveLocaleCurrency(resolvedLocale)
+    val allByCode = allCurrencies(resolvedLocale).associateBy { it.code }
     val codes =
-      listOf(local.code, "BDT", "USD", "EUR", "GBP", "INR", "JPY", "AED", "SAR", "AUD", "CAD")
+      listOf(local.code, "BDT", "USD", "EUR", "GBP")
         .distinct()
-    return codes.mapNotNull { allByCode[it] }
+        .take(4)
+    return codes.mapNotNull { code ->
+      if (code == local.code) local else allByCode[code]
+    }
   }
 
   private fun resolveCompactSymbol(currency: Currency, locale: Locale): String {

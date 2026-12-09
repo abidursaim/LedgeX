@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +26,8 @@ import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -64,7 +64,8 @@ fun SettingsMarketBriefCard(
   marketBriefEnabled: Boolean,
   marketBriefHour: Int,
   marketBriefMinute: Int,
-  onScheduleChange: (Boolean, Int, Int) -> Unit,
+  marketSyncIntervalHours: Int = MarketBriefNotificationManager.DEFAULT_INTERVAL_HOURS,
+  onScheduleChange: (Boolean, Int, Int, Int) -> Unit,
   onPullMarketAndSendBriefNow: (onFinished: (Boolean, String) -> Unit) -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -74,17 +75,22 @@ fun SettingsMarketBriefCard(
 
   var currentHour by remember(marketBriefHour) { mutableIntStateOf(marketBriefHour.coerceIn(0, 23)) }
   var currentMinute by remember(marketBriefMinute) { mutableIntStateOf(marketBriefMinute.coerceIn(0, 59)) }
+  var currentInterval by
+    remember(marketSyncIntervalHours) {
+      mutableIntStateOf(MarketBriefNotificationManager.normalizeIntervalHours(marketSyncIntervalHours))
+    }
+  val timezoneSummary = remember { MarketBriefNotificationManager.localTimezoneSummary() }
 
   val notificationPermissionLauncher =
     rememberLauncherForActivityResult(
       contract = ActivityResultContracts.RequestPermission(),
     ) { isGranted ->
       if (isGranted) {
-        onScheduleChange(true, currentHour, currentMinute)
-        statusMessage = "Notification permission granted. Daily brief active!"
+        onScheduleChange(true, currentHour, currentMinute, currentInterval)
+        statusMessage = "Notification permission granted. Regional market sync active."
       } else {
-        onScheduleChange(false, currentHour, currentMinute)
-        statusMessage = "Notification permission denied. Enable in Settings."
+        onScheduleChange(false, currentHour, currentMinute, currentInterval)
+        statusMessage = "Notification permission denied. Enable notifications in Android Settings."
       }
     }
 
@@ -123,12 +129,12 @@ fun SettingsMarketBriefCard(
           }
           Column {
             Text(
-              text = "Market Sync & P/L Brief",
+              text = "Regional Market Sync & Brief",
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
             )
             Text(
-              text = "Pulls web market DB & notifies your holdings P/L",
+              text = "Syncs held exchange quotes in your local time zone & prepares your 5-metric brief.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -149,24 +155,118 @@ fun SettingsMarketBriefCard(
                 return@Switch
               }
             }
-            onScheduleChange(enabled, currentHour, currentMinute)
+            onScheduleChange(enabled, currentHour, currentMinute, currentInterval)
             statusMessage =
-              if (enabled) "Scheduled to pull market DB daily at ${String.format(Locale.US, "%02d:%02d", currentHour, currentMinute)}."
-              else "Daily market brief disabled."
+              if (enabled) {
+                "Scheduled every ${currentInterval}h starting ${String.format(Locale.US, "%02d:%02d", currentHour, currentMinute)} ($timezoneSummary)."
+              } else {
+                "Background market sync & brief paused."
+              }
           },
           modifier = Modifier.testTag("market_brief_toggle"),
         )
       }
 
-      Text(
-        text = "Set a custom time. At that exact time each day, Ledgex connects to market web servers, pulls the latest exchange database and quotes, calculates your net profit/loss, and delivers a holdings brief notification.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-      )
+      // Active Local Timezone Badge
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Public,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Device Regional Time Zone",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = timezoneSummary,
+              style = MaterialTheme.typography.bodySmall,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+        }
+      }
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-      // Custom Time Selector
+      // Sync Frequency Selector
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Repeat,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = "Sync Frequency",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+          )
+        }
+
+        val intervalOptions =
+          listOf(
+            6 to "Every 6h (4x/day)",
+            8 to "Every 8h (3x/day)",
+            12 to "Every 12h (2x/day)",
+            24 to "Every 24h (1x/day)",
+          )
+
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          intervalOptions.forEach { (hours, label) ->
+            FilterChip(
+              selected = currentInterval == hours,
+              onClick = {
+                currentInterval = hours
+                if (marketBriefEnabled) {
+                  onScheduleChange(true, currentHour, currentMinute, hours)
+                }
+                statusMessage = "Sync interval set to $label."
+              },
+              label = { Text(label) },
+              shape = RoundedCornerShape(100.dp),
+              modifier = Modifier.testTag("sync_interval_${hours}h"),
+            )
+          }
+        }
+
+        val intervalDescription =
+          when (currentInterval) {
+            6 -> "Checks configured exchanges roughly every 6 hours when network is available."
+            8 -> "Checks configured exchanges roughly every 8 hours (3 times daily)."
+            12 -> "Runs twice daily (every 12 hours) anchored to your preferred start time."
+            else -> "Runs once every 24 hours near your preferred local start time."
+          }
+
+        Text(
+          text = "$intervalDescription Android WorkManager schedules a single background job and may defer delivery slightly to respect Doze & battery optimization.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+      // Preferred Start Time Selector
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -184,13 +284,12 @@ fun SettingsMarketBriefCard(
               modifier = Modifier.size(18.dp),
             )
             Text(
-              text = "Scheduled Sync Time",
+              text = "Preferred Start Time (Local)",
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.SemiBold,
             )
           }
 
-          // Formatted Time Display Box
           Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
             shape = RoundedCornerShape(12.dp),
@@ -209,13 +308,11 @@ fun SettingsMarketBriefCard(
           }
         }
 
-        // Stepper for Hour & Minute
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          // Hour Stepper
           Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(16.dp),
@@ -229,9 +326,11 @@ fun SettingsMarketBriefCard(
               IconButton(
                 onClick = {
                   currentHour = if (currentHour <= 0) 23 else currentHour - 1
-                  if (marketBriefEnabled) onScheduleChange(true, currentHour, currentMinute)
+                  if (marketBriefEnabled) {
+                    onScheduleChange(true, currentHour, currentMinute, currentInterval)
+                  }
                 },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
               ) {
                 Text("-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
               }
@@ -243,16 +342,17 @@ fun SettingsMarketBriefCard(
               IconButton(
                 onClick = {
                   currentHour = if (currentHour >= 23) 0 else currentHour + 1
-                  if (marketBriefEnabled) onScheduleChange(true, currentHour, currentMinute)
+                  if (marketBriefEnabled) {
+                    onScheduleChange(true, currentHour, currentMinute, currentInterval)
+                  }
                 },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
               ) {
                 Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
               }
             }
           }
 
-          // Minute Stepper
           Surface(
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             shape = RoundedCornerShape(16.dp),
@@ -265,10 +365,12 @@ fun SettingsMarketBriefCard(
             ) {
               IconButton(
                 onClick = {
-                  currentMinute = if (currentMinute <= 0) 55 else (currentMinute - 5) / 5 * 5
-                  if (marketBriefEnabled) onScheduleChange(true, currentHour, currentMinute)
+                  currentMinute = if (currentMinute <= 0) 55 else ((currentMinute - 5).coerceAtLeast(0) / 5) * 5
+                  if (marketBriefEnabled) {
+                    onScheduleChange(true, currentHour, currentMinute, currentInterval)
+                  }
                 },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
               ) {
                 Text("-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
               }
@@ -280,9 +382,11 @@ fun SettingsMarketBriefCard(
               IconButton(
                 onClick = {
                   currentMinute = if (currentMinute >= 55) 0 else (currentMinute / 5 + 1) * 5
-                  if (marketBriefEnabled) onScheduleChange(true, currentHour, currentMinute)
+                  if (marketBriefEnabled) {
+                    onScheduleChange(true, currentHour, currentMinute, currentInterval)
+                  }
                 },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
               ) {
                 Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
               }
@@ -290,19 +394,12 @@ fun SettingsMarketBriefCard(
           }
         }
 
-        // Quick Preset Chips
-        Text(
-          text = "Quick Presets",
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
         val presets =
           listOf(
-            Triple("Market Close", 14, 30),
-            Triple("Evening Wrap", 17, 0),
-            Triple("Morning Bell", 10, 0),
-            Triple("Post-Market", 19, 30),
+            Triple("Morning Open", 9, 30),
+            Triple("Midday Check", 12, 30),
+            Triple("Market Close", 15, 0),
+            Triple("Evening Wrap", 18, 30),
           )
 
         Row(
@@ -316,8 +413,10 @@ fun SettingsMarketBriefCard(
               onClick = {
                 currentHour = h
                 currentMinute = m
-                if (marketBriefEnabled) onScheduleChange(true, h, m)
-                statusMessage = "Time set to $label (${String.format(Locale.US, "%02d:%02d", h, m)})"
+                if (marketBriefEnabled) {
+                  onScheduleChange(true, h, m, currentInterval)
+                }
+                statusMessage = "Start time set to $label (${String.format(Locale.US, "%02d:%02d", h, m)})."
               },
               label = { Text("$label (${String.format(Locale.US, "%02d:%02d", h, m)})") },
               shape = RoundedCornerShape(100.dp),
@@ -326,7 +425,7 @@ fun SettingsMarketBriefCard(
         }
       }
 
-      // Live Brief Mockup Preview
+      // Live 5-Metric Brief Notification Preview
       OutlinedCard(
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -342,13 +441,15 @@ fun SettingsMarketBriefCard(
           ) {
             val isProfit = analytics.totalNetPnL >= 0.0
             Icon(
-              imageVector = if (isProfit) Icons.AutoMirrored.Rounded.TrendingUp else Icons.AutoMirrored.Rounded.TrendingDown,
+              imageVector =
+                if (isProfit) Icons.AutoMirrored.Rounded.TrendingUp
+                else Icons.AutoMirrored.Rounded.TrendingDown,
               contentDescription = null,
               tint = if (isProfit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
               modifier = Modifier.size(18.dp),
             )
             Text(
-              text = "Live Brief Notification Preview",
+              text = "Live 5-Metric Brief Preview",
               style = MaterialTheme.typography.labelMedium,
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.primary,
@@ -376,15 +477,14 @@ fun SettingsMarketBriefCard(
         }
       }
 
-      // Pull & Send Now Button
       FilledTonalButton(
         onClick = {
           isPullingNow = true
-          statusMessage = "Connecting to market web servers & pulling database..."
+          statusMessage = "Syncing active holdings from exchange sources..."
           onPullMarketAndSendBriefNow { success, message ->
             isPullingNow = false
             statusMessage =
-              if (success) "✓ Market database pulled from web servers! Brief notification sent."
+              if (success) "✓ Market prices synced & 5-metric brief notification sent."
               else "Failed to sync: $message"
           }
         },
@@ -399,7 +499,7 @@ fun SettingsMarketBriefCard(
             color = MaterialTheme.colorScheme.primary,
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Pulling Market DB from Web...")
+          Text("Syncing Market Quotes...")
         } else {
           Icon(
             imageVector = Icons.Rounded.CloudDownload,
@@ -407,7 +507,7 @@ fun SettingsMarketBriefCard(
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Pull Market DB & Send Brief Now", fontWeight = FontWeight.Bold)
+          Text("Sync Market & Send Brief Now", fontWeight = FontWeight.Bold)
         }
       }
 

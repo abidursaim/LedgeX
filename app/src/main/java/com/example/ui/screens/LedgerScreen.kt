@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +45,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.TrendingDown
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -78,6 +82,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,6 +104,7 @@ import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.BrokerageAccountFilterStrip
 import com.example.ui.theme.StockFolioThemeTokens
 import com.example.ui.theme.tabularMono
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private enum class LedgerSubTab(val label: String) {
@@ -140,6 +146,7 @@ private enum class HoldingsSortOption(val label: String) {
 fun LedgerScreen(
   state: PortfolioDashboardState,
   isRefreshingQuotes: Boolean = false,
+  initialSubTabIndex: Int = 0,
   onSelectAccount: (String) -> Unit = {},
   onEditRecord: (LedgerRecord) -> Unit,
   onDeleteRecord: (LedgerRecord) -> Unit,
@@ -148,10 +155,23 @@ fun LedgerScreen(
   onRefreshHeldQuotes: () -> Unit = {},
   isFloatingNavbar: Boolean = false,
   navbarStyle: NavbarStyle = NavbarStyle.NORMAL,
+  onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  var selectedSubTab by remember { mutableStateOf(LedgerSubTab.ACTIVITY) }
+  val pagerState =
+    rememberPagerState(
+      initialPage = initialSubTabIndex.coerceIn(0, LedgerSubTab.entries.lastIndex),
+      pageCount = { LedgerSubTab.entries.size },
+    )
+  val selectedSubTab = LedgerSubTab.entries[pagerState.currentPage]
   var searchQuery by remember { mutableStateOf("") }
+
+  LaunchedEffect(initialSubTabIndex) {
+    val target = initialSubTabIndex.coerceIn(0, LedgerSubTab.entries.lastIndex)
+    if (pagerState.currentPage != target) {
+      pagerState.scrollToPage(target)
+    }
+  }
 
   // Activity filter & sort state
   var selectedTypeFilter by remember { mutableStateOf<RecordType?>(null) }
@@ -182,6 +202,27 @@ fun LedgerScreen(
         if (selectedSubTab == LedgerSubTab.ACTIVITY) activityListState else holdingsListState
       listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 36
     }
+  }
+
+  LaunchedEffect(pagerState.currentPage) {
+    onBarVisibilityChange(true)
+    val activeListState =
+      if (pagerState.currentPage == 0) activityListState else holdingsListState
+    var prevIndex = activeListState.firstVisibleItemIndex
+    var prevOffset = activeListState.firstVisibleItemScrollOffset
+    snapshotFlow { activeListState.firstVisibleItemIndex to activeListState.firstVisibleItemScrollOffset }
+      .distinctUntilChanged()
+      .collect { (idx, off) ->
+        if (idx == 0 && off < 24) {
+          onBarVisibilityChange(true)
+        } else if (idx > prevIndex || (idx == prevIndex && off - prevOffset > 28)) {
+          onBarVisibilityChange(false)
+        } else if (idx < prevIndex || (idx == prevIndex && prevOffset - off > 28)) {
+          onBarVisibilityChange(true)
+        }
+        prevIndex = idx
+        prevOffset = off
+      }
   }
 
   LaunchedEffect(isScrolled) {
@@ -394,7 +435,7 @@ fun LedgerScreen(
             modifier = Modifier.fillMaxSize().padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            LedgerSubTab.entries.forEach { tab ->
+            LedgerSubTab.entries.forEachIndexed { tabIndex, tab ->
               val selected = selectedSubTab == tab
               val count =
                 if (tab == LedgerSubTab.ACTIVITY) state.records.size else analytics.holdings.size
@@ -419,7 +460,7 @@ fun LedgerScreen(
                   Modifier.weight(1f)
                     .fillMaxSize()
                     .clip(RoundedCornerShape(100.dp))
-                    .clickable { selectedSubTab = tab }
+                    .clickable { scope.launch { pagerState.animateScrollToPage(tabIndex) } }
                     .testTag("ledger_tab_${tab.name.lowercase()}"),
               ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -436,7 +477,7 @@ fun LedgerScreen(
           }
         }
 
-        // Compact Search + Filter row (auto-collapses on scroll)
+        // Compact Search + Filter header (vertical stacked pills on Holdings; horizontal on Activity)
         AnimatedVisibility(
           visible = showTopSearchBar,
           enter =
@@ -448,371 +489,308 @@ fun LedgerScreen(
               animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
             ) + fadeOut(),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            // Compact search pill
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-              shape = RoundedCornerShape(100.dp),
-              modifier = Modifier.weight(1f).height(42.dp),
+          val filterActive = activeFilterCount > 0
+          if (selectedSubTab == LedgerSubTab.HOLDINGS) {
+            Column(
+              modifier = Modifier.fillMaxWidth().testTag("holdings_vertical_controls"),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Search,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(18.dp),
-                )
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                  if (searchQuery.isEmpty()) {
-                    Text(
-                      text =
-                        if (selectedSubTab == LedgerSubTab.ACTIVITY) "Search symbol, note..."
-                        else "Search holdings...",
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                  }
-                  BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle =
-                      MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface
-                      ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier =
-                      Modifier.fillMaxWidth()
-                        .focusRequester(searchFocusRequester)
-                        .testTag("ledger_search_input"),
-                  )
-                }
-                if (searchQuery.isNotEmpty()) {
-                  IconButton(
-                    onClick = { searchQuery = "" },
-                    modifier = Modifier.size(28.dp),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.Close,
-                      contentDescription = "Clear search",
-                      modifier = Modifier.size(16.dp),
-                    )
-                  }
-                } else if (isScrolled && forceSearchExpanded) {
-                  IconButton(
-                    onClick = { forceSearchExpanded = false },
-                    modifier = Modifier.size(28.dp),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.KeyboardArrowUp,
-                      contentDescription = "Collapse search",
-                      modifier = Modifier.size(18.dp),
-                    )
-                  }
-                }
-              }
+              LedgerSearchPillSurface(
+                searchQuery = searchQuery,
+                placeholder = "Search holdings...",
+                isScrolled = isScrolled,
+                forceSearchExpanded = forceSearchExpanded,
+                searchFocusRequester = searchFocusRequester,
+                onQueryChange = { searchQuery = it },
+                onCollapse = { forceSearchExpanded = false },
+                modifier = Modifier.fillMaxWidth().height(40.dp),
+              )
+              LedgerSortFilterPillSurface(
+                filterActive = filterActive,
+                activeFilterCount = activeFilterCount,
+                subtitle = holdingsSortOption.label,
+                onClick = { showFilterDialog = true },
+                modifier = Modifier.fillMaxWidth().height(38.dp),
+              )
             }
-
-            // Compact Filter & Sort button
-            val filterActive = activeFilterCount > 0
-            Surface(
-              color =
-                if (filterActive) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerLow,
-              contentColor =
-                if (filterActive) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface,
-              border =
-                BorderStroke(
-                  1.dp,
-                  if (filterActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                  else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
-                ),
-              shape = RoundedCornerShape(100.dp),
-              modifier =
-                Modifier.height(42.dp)
-                  .clip(RoundedCornerShape(100.dp))
-                  .clickable { showFilterDialog = true }
-                  .testTag("ledger_filter_sort_button"),
+          } else {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Tune,
-                  contentDescription = "Filter and sort",
-                  modifier = Modifier.size(18.dp),
-                )
-                Text(
-                  text = if (filterActive) "Sort ($activeFilterCount)" else "Sort",
-                  style = MaterialTheme.typography.labelMedium,
-                  fontWeight = FontWeight.SemiBold,
-                  maxLines = 1,
-                )
-              }
+              LedgerSearchPillSurface(
+                searchQuery = searchQuery,
+                placeholder = "Search symbol, note...",
+                isScrolled = isScrolled,
+                forceSearchExpanded = forceSearchExpanded,
+                searchFocusRequester = searchFocusRequester,
+                onQueryChange = { searchQuery = it },
+                onCollapse = { forceSearchExpanded = false },
+                modifier = Modifier.weight(1f).height(42.dp),
+              )
+              LedgerSortFilterPillSurface(
+                filterActive = filterActive,
+                activeFilterCount = activeFilterCount,
+                subtitle = null,
+                onClick = { showFilterDialog = true },
+                modifier = Modifier.height(42.dp),
+              )
             }
           }
         }
       }
 
-      if (selectedSubTab == LedgerSubTab.ACTIVITY) {
-        if (filteredRecords.isEmpty()) {
-          Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Column(
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
+      HorizontalPager(
+        state = pagerState,
+        modifier = Modifier.weight(1f).fillMaxWidth().testTag("ledger_horizontal_pager"),
+      ) { pageIndex ->
+        if (LedgerSubTab.entries[pageIndex] == LedgerSubTab.ACTIVITY) {
+          if (filteredRecords.isEmpty()) {
+            Box(
+              modifier = Modifier.fillMaxSize().padding(24.dp),
+              contentAlignment = Alignment.Center,
             ) {
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(48.dp),
-              )
-              Text(
-                text = if (state.records.isEmpty()) "No ledger records yet" else "No matching records",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-              )
-              Text(
-                text =
-                  if (state.records.isEmpty())
-                    "Tap + to record a deposit, withdrawal, share buy, or share sell."
-                  else "Try adjusting your search or sort & filter options.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
-                TextButton(
-                  onClick = {
-                    searchQuery = ""
-                    selectedTypeFilter = null
-                    selectedActivityStatusFilter = ActivityStatusFilter.ALL
-                    selectedMarketFilter = null
-                    selectedCategoryFilter = null
-                    activitySortOption = ActivitySortOption.NEWEST_FIRST
-                  }
-                ) {
-                  Text("Clear Filters")
-                }
-              }
-            }
-          }
-        } else {
-          LazyColumn(
-            state = activityListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding =
-              PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 4.dp,
-                bottom = if (isFloatingNavbar) 172.dp else 148.dp,
-              ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            items(filteredRecords, key = { it.id }) { record ->
-              val recKey = com.example.domain.PortfolioCalculator.holdingKey(record.marketType, record.symbol)
-              LedgerDetailCard(
-                record = record,
-                recordPnL = analytics.recordPnLById[record.id],
-                isBuyPositionClosed =
-                  record.recordType == RecordType.BUY && closedKeys.contains(recKey),
-                accountLabel =
-                  if (state.accounts.size > 1) accountNamesById[record.accountId] ?: "" else "",
-                currencySymbol = currency,
-                onEdit = { onEditRecord(record) },
-                onDelete = { pendingDelete = record },
-                modifier = Modifier.animateItem(),
-              )
-            }
-          }
-        }
-      } else {
-        if (filteredHoldings.isEmpty()) {
-          Box(
-            modifier = Modifier.fillMaxSize().padding(24.dp),
-            contentAlignment = Alignment.Center,
-          ) {
-            Column(
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.AccountBalanceWallet,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(48.dp),
-              )
-              Text(
-                text =
-                  if (analytics.holdings.isEmpty()) "No active share holdings"
-                  else "No matching holdings",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-              )
-              Text(
-                text =
-                  if (analytics.holdings.isEmpty())
-                    "Buy a stock to track its latest market price and profit/loss here."
-                  else "Try adjusting your search or filter options.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-              if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
-                TextButton(
-                  onClick = {
-                    searchQuery = ""
-                    selectedHoldingPnLFilter = HoldingPnLFilter.ALL
-                    selectedMarketFilter = null
-                    selectedCategoryFilter = null
-                    holdingsSortOption = HoldingsSortOption.HIGHEST_VALUE
-                  }
-                ) {
-                  Text("Clear Filters")
-                }
-              }
-            }
-          }
-        } else {
-          val totalCost = analytics.investedCostBasis
-          val totalVal = analytics.currentHoldingsValue
-          val totalUnrealized = analytics.unrealizedPnL
-          val totalUnrealizedPct =
-            if (totalCost > 0.000001) (totalUnrealized / totalCost) * 100.0 else 0.0
-          val summaryPnLColor =
-            when {
-              totalUnrealized > 0.005 -> financial.gain
-              totalUnrealized < -0.005 -> financial.loss
-              else -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
-
-          LazyColumn(
-            state = holdingsListState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding =
-              PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 4.dp,
-                bottom = if (isFloatingNavbar) 172.dp else 148.dp,
-              ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            item(key = "ledger_holdings_summary") {
-              Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth().testTag("ledger_holdings_summary_card"),
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Column(
-                  modifier = Modifier.padding(14.dp),
-                  verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                  ) {
-                    Column {
-                      Text(
-                        text = "Holdings Valuation (Latest Price)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                      Text(
-                        text = FormatUtils.formatCurrency(totalVal, currency),
-                        style = MaterialTheme.typography.titleLarge.tabularMono(),
-                        fontWeight = FontWeight.Bold,
-                      )
+                Icon(
+                  imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(48.dp),
+                )
+                Text(
+                  text = if (state.records.isEmpty()) "No ledger records yet" else "No matching records",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                  text =
+                    if (state.records.isEmpty())
+                      "Tap + to record a deposit, withdrawal, share buy, or share sell."
+                    else "Try adjusting your search or sort & filter options.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
+                  TextButton(
+                    onClick = {
+                      searchQuery = ""
+                      selectedTypeFilter = null
+                      selectedActivityStatusFilter = ActivityStatusFilter.ALL
+                      selectedMarketFilter = null
+                      selectedCategoryFilter = null
+                      activitySortOption = ActivitySortOption.NEWEST_FIRST
                     }
-                    OutlinedButton(
-                      onClick = onRefreshHeldQuotes,
-                      enabled = !isRefreshingQuotes,
-                      shape = RoundedCornerShape(100.dp),
-                      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                      modifier = Modifier.testTag("ledger_refresh_quotes_button"),
+                  ) {
+                    Text("Clear Filters")
+                  }
+                }
+              }
+            }
+          } else {
+            LazyColumn(
+              state = activityListState,
+              modifier = Modifier.fillMaxSize(),
+              contentPadding =
+                PaddingValues(
+                  start = 16.dp,
+                  end = 16.dp,
+                  top = 4.dp,
+                  bottom = if (isFloatingNavbar) 172.dp else 148.dp,
+                ),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              items(filteredRecords, key = { it.id }) { record ->
+                val recKey = com.example.domain.PortfolioCalculator.holdingKey(record.marketType, record.symbol)
+                LedgerDetailCard(
+                  record = record,
+                  recordPnL = analytics.recordPnLById[record.id],
+                  isBuyPositionClosed =
+                    record.recordType == RecordType.BUY && closedKeys.contains(recKey),
+                  accountLabel =
+                    if (state.accounts.size > 1) accountNamesById[record.accountId] ?: "" else "",
+                  currencySymbol = currency,
+                  onEdit = { onEditRecord(record) },
+                  onDelete = { pendingDelete = record },
+                  modifier = Modifier.animateItem(),
+                )
+              }
+            }
+          }
+        } else {
+          if (filteredHoldings.isEmpty()) {
+            Box(
+              modifier = Modifier.fillMaxSize().padding(24.dp),
+              contentAlignment = Alignment.Center,
+            ) {
+              Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.AccountBalanceWallet,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(48.dp),
+                )
+                Text(
+                  text =
+                    if (analytics.holdings.isEmpty()) "No active share holdings"
+                    else "No matching holdings",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                  text =
+                    if (analytics.holdings.isEmpty())
+                      "Buy a stock to track its latest market price and profit/loss here."
+                    else "Try adjusting your search or filter options.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (activeFilterCount > 0 || searchQuery.isNotBlank()) {
+                  TextButton(
+                    onClick = {
+                      searchQuery = ""
+                      selectedHoldingPnLFilter = HoldingPnLFilter.ALL
+                      selectedMarketFilter = null
+                      selectedCategoryFilter = null
+                      holdingsSortOption = HoldingsSortOption.HIGHEST_VALUE
+                    }
+                  ) {
+                    Text("Clear Filters")
+                  }
+                }
+              }
+            }
+          } else {
+            val totalCost = analytics.investedCostBasis
+            val totalVal = analytics.currentHoldingsValue
+            val totalUnrealized = analytics.unrealizedPnL
+            val totalUnrealizedPct =
+              if (totalCost > 0.000001) (totalUnrealized / totalCost) * 100.0 else 0.0
+            val summaryPnLColor =
+              when {
+                totalUnrealized > 0.005 -> financial.gain
+                totalUnrealized < -0.005 -> financial.loss
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+              }
+
+            LazyColumn(
+              state = holdingsListState,
+              modifier = Modifier.fillMaxSize(),
+              contentPadding =
+                PaddingValues(
+                  start = 16.dp,
+                  end = 16.dp,
+                  top = 4.dp,
+                  bottom = if (isFloatingNavbar) 172.dp else 148.dp,
+                ),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              item(key = "ledger_holdings_summary") {
+                Surface(
+                  color = MaterialTheme.colorScheme.surfaceContainer,
+                  shape = RoundedCornerShape(20.dp),
+                  modifier = Modifier.fillMaxWidth().testTag("ledger_holdings_summary_card"),
+                ) {
+                  Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                  ) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
                     ) {
-                      if (isRefreshingQuotes) {
-                        CircularProgressIndicator(
-                          modifier = Modifier.size(14.dp),
-                          strokeWidth = 2.dp,
+                      Column {
+                        Text(
+                          text = "Holdings Valuation (Latest Price)",
+                          style = MaterialTheme.typography.labelMedium,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                      } else {
-                        Icon(
-                          imageVector = Icons.Rounded.Refresh,
-                          contentDescription = null,
-                          modifier = Modifier.size(16.dp),
+                        Text(
+                          text = FormatUtils.formatCurrency(totalVal, currency),
+                          style = MaterialTheme.typography.titleLarge.tabularMono(),
+                          fontWeight = FontWeight.Bold,
                         )
                       }
-                      Spacer(modifier = Modifier.size(6.dp))
-                      Text(
-                        text = if (isRefreshingQuotes) "Syncing DB..." else "Refresh DB",
-                        style = MaterialTheme.typography.labelMedium,
-                      )
+                      OutlinedButton(
+                        onClick = onRefreshHeldQuotes,
+                        enabled = !isRefreshingQuotes,
+                        shape = RoundedCornerShape(100.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("ledger_refresh_quotes_button"),
+                      ) {
+                        if (isRefreshingQuotes) {
+                          CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                          )
+                        } else {
+                          Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        }
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                          text = if (isRefreshingQuotes) "Syncing DB..." else "Refresh DB",
+                          style = MaterialTheme.typography.labelMedium,
+                        )
+                      }
                     }
-                  }
 
-                  Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                  ) {
-                    Column {
-                      Text(
-                        text = "Total Cost",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                      Text(
-                        text = FormatUtils.formatCurrency(totalCost, currency),
-                        style = MaterialTheme.typography.bodyMedium.tabularMono(),
-                        fontWeight = FontWeight.SemiBold,
-                      )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                      Text(
-                        text = "Total Unrealized P/L",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                      Text(
-                        text =
-                          "${
-                            FormatUtils.formatCurrency(totalUnrealized, currency, showSign = true)
-                          } (${FormatUtils.formatPercent(totalUnrealizedPct)})",
-                        style = MaterialTheme.typography.bodyMedium.tabularMono(),
-                        fontWeight = FontWeight.Bold,
-                        color = summaryPnLColor,
-                      )
+                    Row(
+                      modifier = Modifier.fillMaxWidth(),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                      Column {
+                        Text(
+                          text = "Total Cost",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                          text = FormatUtils.formatCurrency(totalCost, currency),
+                          style = MaterialTheme.typography.bodyMedium.tabularMono(),
+                          fontWeight = FontWeight.SemiBold,
+                        )
+                      }
+                      Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                          text = "Total Unrealized P/L",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                          text =
+                            "${
+                              FormatUtils.formatCurrency(totalUnrealized, currency, showSign = true)
+                            } (${FormatUtils.formatPercent(totalUnrealizedPct)})",
+                          style = MaterialTheme.typography.bodyMedium.tabularMono(),
+                          fontWeight = FontWeight.Bold,
+                          color = summaryPnLColor,
+                        )
+                      }
                     }
                   }
                 }
               }
-            }
 
-            items(filteredHoldings, key = { it.key }) { holding ->
-              LedgerHoldingPnLCard(
-                holding = holding,
-                currencySymbol = currency,
-                onUpdatePrice = { onUpdateHoldingPrice(holding) },
-                onSell = { onSellHolding(holding) },
-                modifier = Modifier.animateItem(),
-              )
+              items(filteredHoldings, key = { it.key }) { holding ->
+                LedgerHoldingPnLCard(
+                  holding = holding,
+                  currencySymbol = currency,
+                  onUpdatePrice = { onUpdateHoldingPrice(holding) },
+                  onSell = { onSellHolding(holding) },
+                  modifier = Modifier.animateItem(),
+                )
+              }
             }
           }
         }
@@ -829,14 +807,10 @@ fun LedgerScreen(
       exit = scaleOut(targetScale = 0.85f) + slideOutVertically { it / 2 } + fadeOut(),
       modifier =
         when (navbarStyle) {
-          NavbarStyle.FLOATING_PILL ->
+          NavbarStyle.FLOATING_PILL, NavbarStyle.VERTICAL_PILL ->
             Modifier.align(Alignment.BottomEnd)
               .navigationBarsPadding()
               .padding(end = 16.dp, bottom = 144.dp)
-          NavbarStyle.VERTICAL_PILL ->
-            Modifier.align(Alignment.BottomEnd)
-              .navigationBarsPadding()
-              .padding(end = 90.dp, bottom = 84.dp)
           NavbarStyle.NORMAL ->
             Modifier.align(Alignment.BottomEnd)
               .padding(end = 16.dp, bottom = if (isFloatingNavbar) 144.dp else 84.dp)
@@ -1661,13 +1635,9 @@ private fun LedgerHoldingPnLCard(
                 fontWeight = FontWeight.Bold,
               )
               Text(
-                text =
-                  "${
-                    FormatUtils.formatCurrency(holding.unrealizedPnL, currencySymbol, showSign = true)
-                  } (${FormatUtils.formatPercent(holding.unrealizedPnLPct)})",
-                style = MaterialTheme.typography.labelMedium.tabularMono(),
-                fontWeight = FontWeight.Bold,
-                color = pnlColor,
+                text = "Market Value",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
           }
@@ -1731,7 +1701,7 @@ private fun LedgerHoldingPnLCard(
           ) {
             Column(modifier = Modifier.weight(1f)) {
               Text(
-                text = "Qty & Cost",
+                text = "Qty & Total Cost",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
@@ -1742,6 +1712,8 @@ private fun LedgerHoldingPnLCard(
                   }",
                 style = MaterialTheme.typography.bodyMedium.tabularMono(),
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
             Column(
@@ -1757,6 +1729,8 @@ private fun LedgerHoldingPnLCard(
                 text = FormatUtils.formatCurrency(holding.avgBuyPrice, currencySymbol),
                 style = MaterialTheme.typography.bodyMedium.tabularMono(),
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
@@ -1765,10 +1739,10 @@ private fun LedgerHoldingPnLCard(
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Start,
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
           ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
               Text(
                 text = "Market Price",
                 style = MaterialTheme.typography.labelSmall,
@@ -1779,7 +1753,44 @@ private fun LedgerHoldingPnLCard(
                 style = MaterialTheme.typography.bodyMedium.tabularMono(),
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
+            }
+
+            Column(
+              modifier = Modifier.weight(1.35f),
+              horizontalAlignment = Alignment.End,
+            ) {
+              Text(
+                text = "Unrealized P/L",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+              ) {
+                Icon(
+                  imageVector =
+                    if (holding.unrealizedPnL >= 0.0) Icons.AutoMirrored.Rounded.TrendingUp
+                    else Icons.AutoMirrored.Rounded.TrendingDown,
+                  contentDescription = null,
+                  tint = pnlColor,
+                  modifier = Modifier.size(15.dp),
+                )
+                Text(
+                  text =
+                    "${
+                      FormatUtils.formatCurrency(holding.unrealizedPnL, currencySymbol, showSign = true)
+                    } (${FormatUtils.formatPercent(holding.unrealizedPnLPct)})",
+                  style = MaterialTheme.typography.bodyMedium.tabularMono(),
+                  fontWeight = FontWeight.Bold,
+                  color = pnlColor,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
             }
           }
         }
@@ -1816,3 +1827,161 @@ private fun LedgerHoldingPnLCard(
     }
   }
 }
+
+@Composable
+private fun LedgerSearchPillSurface(
+  searchQuery: String,
+  placeholder: String,
+  isScrolled: Boolean,
+  forceSearchExpanded: Boolean,
+  searchFocusRequester: FocusRequester,
+  onQueryChange: (String) -> Unit,
+  onCollapse: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    shape = RoundedCornerShape(100.dp),
+    border =
+      BorderStroke(
+        1.dp,
+        if (searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+      ),
+    modifier = modifier,
+  ) {
+    Row(
+      modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Search,
+        contentDescription = "Search",
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(18.dp),
+      )
+      Box(
+        modifier = Modifier.weight(1f),
+        contentAlignment = Alignment.CenterStart,
+      ) {
+        if (searchQuery.isEmpty()) {
+          Text(
+            text = placeholder,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        BasicTextField(
+          value = searchQuery,
+          onValueChange = { onQueryChange(it.take(40)) },
+          singleLine = true,
+          textStyle =
+            MaterialTheme.typography.bodyMedium.copy(
+              color = MaterialTheme.colorScheme.onSurface
+            ),
+          cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+          modifier =
+            Modifier.fillMaxWidth()
+              .focusRequester(searchFocusRequester)
+              .testTag("ledger_search_input"),
+        )
+      }
+      if (searchQuery.isNotEmpty()) {
+        IconButton(
+          onClick = { onQueryChange("") },
+          modifier = Modifier.size(32.dp).testTag("ledger_search_clear"),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Close,
+            contentDescription = "Clear search",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      } else if (isScrolled && forceSearchExpanded) {
+        IconButton(
+          onClick = onCollapse,
+          modifier = Modifier.size(32.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.KeyboardArrowUp,
+            contentDescription = "Collapse search",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun LedgerSortFilterPillSurface(
+  filterActive: Boolean,
+  activeFilterCount: Int,
+  subtitle: String?,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    color =
+      if (filterActive) MaterialTheme.colorScheme.primaryContainer
+      else MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor =
+      if (filterActive) MaterialTheme.colorScheme.onPrimaryContainer
+      else MaterialTheme.colorScheme.onSurfaceVariant,
+    shape = RoundedCornerShape(100.dp),
+    border =
+      BorderStroke(
+        1.dp,
+        if (filterActive) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+      ),
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(100.dp))
+        .clickable(onClick = onClick)
+        .testTag("ledger_filter_sort_button"),
+  ) {
+    Row(
+      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Tune,
+        contentDescription = "Sort and filter",
+        modifier = Modifier.size(18.dp),
+      )
+      Text(
+        text =
+          if (!subtitle.isNullOrBlank()) "Sort: $subtitle"
+          else "Sort & Filter",
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (activeFilterCount > 0) {
+        Surface(
+          color = MaterialTheme.colorScheme.primary,
+          shape = CircleShape,
+          modifier = Modifier.size(20.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Text(
+              text = activeFilterCount.toString(),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onPrimary,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+        }
+      }
+    }
+  }
+}
+

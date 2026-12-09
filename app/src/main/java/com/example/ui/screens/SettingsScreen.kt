@@ -1,7 +1,15 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,10 +24,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +43,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
@@ -44,6 +55,8 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -64,23 +77,29 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.CountrySuggestionsCatalog
 import com.example.domain.CurrencyCatalog
+import com.example.launcher.LauncherIconManager
 import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
 import com.example.model.BrokerageAccount
@@ -91,14 +110,29 @@ import com.example.model.LocalBackupFrequency
 import com.example.model.NavbarStyle
 import com.example.model.ThemeMode
 import com.example.model.TradeFeeMode
+import com.example.notification.MarketBriefNotificationManager
 import com.example.security.BiometricLockManager
 import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.AboutDeveloperCreditsCard
 import com.example.ui.components.SettingsAppearanceCard
 import com.example.ui.components.SettingsBackupCard
+import com.example.ui.components.SettingsHiddenOptionsCard
 import com.example.ui.components.SettingsMarketBriefCard
-import com.example.ui.components.SettingsSectionHeader
+import com.example.ui.components.SettingsWidgetPrivacyCard
 import com.example.ui.components.WorldCurrencyPickerDialog
+import kotlinx.coroutines.flow.distinctUntilChanged
+import java.util.Locale
+
+private enum class SettingsAccordionSection {
+  MARKETS_SYNC,
+  ACCOUNTS_FEES,
+  APPEARANCE_LAUNCHER,
+  WIDGETS_PRIVACY,
+  SECURITY,
+  BACKUP,
+  ABOUT,
+  HIDDEN,
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -106,16 +140,19 @@ fun SettingsScreen(
   state: PortfolioDashboardState,
   isDriveBusy: Boolean,
   isRemoteBusy: Boolean,
+  selectedRegionCode: String = "BD",
+  onRegionChange: (String) -> Unit = {},
   onThemeModeChange: (ThemeMode) -> Unit,
   onColorThemeChange: (ColorThemePreset) -> Unit,
   onFontPresetChange: (FontPreset) -> Unit,
   onNavbarStyleChange: (NavbarStyle) -> Unit = {},
+  hideBarsOnScroll: Boolean = false,
+  onHideBarsOnScrollChange: (Boolean) -> Unit = {},
+  onApplyLauncherIcon: (String) -> Unit = {},
   onCurrencyChange: (String) -> Unit,
   onAddCategory: (String) -> Unit,
   onRemoveCategory: (String) -> Unit,
-  onRestoreDefaultCategories: () -> Unit,
-  onAddMarket: (String) -> Unit,
-  onRemoveMarket: (String) -> Unit,
+  onRestoreRegionalCategories: () -> Unit = {},
   onAddMarketBoard: (String) -> Unit,
   onRemoveMarketBoard: (String) -> Unit,
   onRestoreDefaultMarketBoards: () -> Unit,
@@ -149,22 +186,74 @@ fun SettingsScreen(
   marketBriefEnabled: Boolean = false,
   marketBriefHour: Int = 14,
   marketBriefMinute: Int = 30,
-  onMarketBriefScheduleChange: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
+  marketSyncIntervalHours: Int = MarketBriefNotificationManager.DEFAULT_INTERVAL_HOURS,
+  onMarketBriefScheduleChange: (Boolean, Int, Int, Int) -> Unit = { _, _, _, _ -> },
   onPullMarketAndSendBriefNow: (onFinished: (Boolean, String) -> Unit) -> Unit = {},
+  globalWidgetPrivacy: Boolean = false,
+  onGlobalWidgetPrivacyChange: (Boolean) -> Unit = {},
+  onResetWidgetsHidden: () -> Unit = {},
   showDevOptions: Boolean = false,
-  selectedLauncherIcon: String = "default",
-  onSelectLauncherIcon: (String) -> Unit = {},
+  selectedLauncherIcon: String = LauncherIconManager.DEFAULT_ID,
   customAppName: String = "Ledgex",
-  onCustomAppNameChange: (String) -> Unit = {},
-  onApplyCustomIconAndName: (String, String) -> Unit = { _, _ -> },
+  onApplyDisguiseIdentity: (String, String) -> Unit = { _, _ -> },
+  onRestoreOriginalIdentity: () -> Unit = {},
+  onLockHiddenSettings: () -> Unit = {},
   onDevUnlocked: () -> Unit = {},
   isFloatingNavbar: Boolean = false,
+  onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val settings = state.settings
+  val listState = rememberLazyListState()
+  var expandedSections by remember {
+    mutableStateOf(setOf(SettingsAccordionSection.MARKETS_SYNC))
+  }
+  LaunchedEffect(showDevOptions) {
+    if (showDevOptions) {
+      expandedSections = expandedSections + SettingsAccordionSection.HIDDEN
+    } else {
+      expandedSections = expandedSections - SettingsAccordionSection.HIDDEN
+    }
+  }
+
+  LaunchedEffect(listState) {
+    var prevIndex = listState.firstVisibleItemIndex
+    var prevOffset = listState.firstVisibleItemScrollOffset
+    var accumulatedDelta = 0
+    snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+      .distinctUntilChanged()
+      .collect { (index, offset) ->
+        if (index == 0 && offset < 24) {
+          accumulatedDelta = 0
+          onBarVisibilityChange(true)
+        } else {
+          val rawDelta =
+            when {
+              index > prevIndex -> 36
+              index < prevIndex -> -36
+              else -> offset - prevOffset
+            }
+          accumulatedDelta =
+            if ((accumulatedDelta > 0 && rawDelta < 0) || (accumulatedDelta < 0 && rawDelta > 0)) {
+              rawDelta
+            } else {
+              accumulatedDelta + rawDelta
+            }
+          if (accumulatedDelta > 28) {
+            onBarVisibilityChange(false)
+            accumulatedDelta = 0
+          } else if (accumulatedDelta < -28) {
+            onBarVisibilityChange(true)
+            accumulatedDelta = 0
+          }
+        }
+        prevIndex = index
+        prevOffset = offset
+      }
+  }
+
   var newCategory by remember { mutableStateOf("") }
-  var newMarket by remember { mutableStateOf("") }
   var newBoardType by remember { mutableStateOf("") }
   var showWorldCurrencyPicker by remember { mutableStateOf(false) }
   var editingAccountDialog by remember { mutableStateOf<BrokerageAccount?>(null) }
@@ -178,157 +267,432 @@ fun SettingsScreen(
       else ""
     )
   }
-  val quickCurrencies = remember { CurrencyCatalog.quickPresetCurrencies() }
-  val localCurrency = remember { CurrencyCatalog.resolveLocaleCurrency() }
+
+  val supportedCountries = remember { CountrySuggestionsCatalog.supportedCountries() }
+  val activeProfile =
+    remember(selectedRegionCode) { CountrySuggestionsCatalog.resolveProfile(selectedRegionCode) }
+  val quickCurrencies =
+    remember(selectedRegionCode) {
+      CurrencyCatalog.quickPresetCurrencies(countryCode = selectedRegionCode)
+    }
+  val activeExchangeCodes = remember(state.exchanges) { state.exchanges.map { it.code } }
+  val regionalSupportedCategories =
+    remember(selectedRegionCode, activeExchangeCodes) {
+      CountrySuggestionsCatalog.supportedShareCategories(
+        countryCode = selectedRegionCode,
+        activeExchangeCodes = activeExchangeCodes,
+      )
+    }
+  val visibleCategories =
+    remember(settings.categories, regionalSupportedCategories) {
+      val allowedUpper = regionalSupportedCategories.map { it.uppercase(Locale.US) }.toSet()
+      val filtered =
+        settings.categories.filter { cat ->
+          cat.trim().uppercase(Locale.US) in allowedUpper ||
+            cat.length > 2 // preserve user custom categories like ETF/Preferred/etc.
+        }
+      filtered.ifEmpty { regionalSupportedCategories }
+    }
+
+  val toggleSection: (SettingsAccordionSection) -> Unit = { section ->
+    expandedSections =
+      if (section in expandedSections) expandedSections - section else expandedSections + section
+  }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
+      state = listState,
       modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
       contentPadding =
         PaddingValues(
           start = 16.dp,
           end = 16.dp,
           top = 12.dp,
-          bottom = if (isFloatingNavbar) 144.dp else 128.dp,
+          bottom = if (isFloatingNavbar) 144.dp else 112.dp,
         ),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       // =========================================================================
-      // SECTION 1: MARKETS & TRADING (Brought Upward)
+      // ACCORDION 1: MARKETS, REGION & SYNC
       // =========================================================================
-      item(key = "header_markets") {
-        SettingsSectionHeader(
-          title = "Markets & Trading",
-          subtitle = "Exchanges, brokerage accounts, fees, currency & boards",
+      item(key = "accordion_markets_sync") {
+        val syncSummary =
+          if (marketBriefEnabled) "Sync ${marketSyncIntervalHours}h"
+          else "Manual sync"
+        SettingsAccordionCard(
+          title = "Markets, Region & Sync",
+          subtitle =
+            "${activeProfile.countryCode} • ${settings.currencySymbol} • ${state.exchanges.size} exchange(s) • $syncSummary",
           icon = Icons.Rounded.Storefront,
-        )
-      }
-
-      // Stock Exchange Databases Quick Entry
-      item(key = "card_exchange_db") {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth(),
+          expanded = SettingsAccordionSection.MARKETS_SYNC in expandedSections,
+          onToggle = { toggleSection(SettingsAccordionSection.MARKETS_SYNC) },
+          testTag = "accordion_markets_sync",
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-              modifier = Modifier.weight(1f),
+          Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Region & Display Currency Card
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.fillMaxWidth(),
             ) {
-              Icon(
-                imageVector = Icons.Rounded.Storage,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-              Column {
+              Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
                 Text(
-                  text = "Stock Exchange Databases",
+                  text = "Region & Display Currency",
                   style = MaterialTheme.typography.titleMedium,
                   fontWeight = FontWeight.Bold,
                 )
                 Text(
                   text =
-                    "${state.totalCatalogCount} offline stocks across ${state.exchanges.size} markets",
+                    "Region tailors exchange suggestions and share categories (${activeProfile.countryName}).",
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+
+                Row(
+                  modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  supportedCountries.forEach { country ->
+                    FilterChip(
+                      selected = selectedRegionCode.equals(country.countryCode, ignoreCase = true),
+                      onClick = { onRegionChange(country.countryCode) },
+                      label = {
+                        Text(
+                          "${country.countryCode} • ${country.currencySymbol}",
+                          fontWeight = FontWeight.Medium,
+                        )
+                      },
+                      shape = RoundedCornerShape(100.dp),
+                      modifier = Modifier.testTag("settings_region_${country.countryCode.lowercase()}"),
+                    )
+                  }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                Text(
+                  text = "Currency (${settings.currencySymbol})",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
+                )
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  quickCurrencies.forEach { item ->
+                    val isSelected =
+                      settings.currencySymbol == item.symbol ||
+                        settings.currencySymbol.equals(item.code, ignoreCase = true)
+                    FilterChip(
+                      selected = isSelected,
+                      onClick = { onCurrencyChange(item.symbol) },
+                      label = {
+                        Text(
+                          text =
+                            if (item.isLocalOrDefault) "${item.symbol} ${item.code} (Local)"
+                            else "${item.symbol} ${item.code}",
+                          fontWeight = FontWeight.SemiBold,
+                        )
+                      },
+                      shape = RoundedCornerShape(100.dp),
+                      modifier = Modifier.testTag("quick_currency_${item.code.lowercase()}"),
+                    )
+                  }
+                  if (
+                    quickCurrencies.none {
+                      settings.currencySymbol == it.symbol ||
+                        settings.currencySymbol.equals(it.code, ignoreCase = true)
+                    }
+                  ) {
+                    FilterChip(
+                      selected = true,
+                      onClick = { showWorldCurrencyPicker = true },
+                      label = { Text(settings.currencySymbol, fontWeight = FontWeight.Bold) },
+                      shape = RoundedCornerShape(100.dp),
+                    )
+                  }
+                }
+
+                FilledTonalButton(
+                  onClick = { showWorldCurrencyPicker = true },
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.fillMaxWidth().testTag("open_world_currency_picker_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Public,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.size(8.dp))
+                  Text("Search All World Currencies")
+                }
               }
             }
-            FilledTonalButton(
-              onClick = onOpenMarketsDb,
-              shape = RoundedCornerShape(100.dp),
-              modifier = Modifier.testTag("settings_open_markets_button"),
+
+            // Stock Exchange Databases Quick Entry
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.fillMaxWidth(),
             ) {
-              Text("Manage")
-              Spacer(modifier = Modifier.size(4.dp))
-              Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                  modifier = Modifier.weight(1f),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Storage,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                  )
+                  Column {
+                    Text(
+                      text = "Exchange Sources & Catalogs",
+                      style = MaterialTheme.typography.titleMedium,
+                      fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                      text =
+                        "${state.totalCatalogCount} offline stocks across ${state.exchanges.size} exchange(s)",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                }
+                FilledTonalButton(
+                  onClick = onOpenMarketsDb,
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.testTag("settings_open_markets_button"),
+                ) {
+                  Text("Manage")
+                  Spacer(modifier = Modifier.size(4.dp))
+                  Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              }
+            }
+
+            // Regional Market Sync & Brief Notification
+            SettingsMarketBriefCard(
+              analytics = state.analytics,
+              currencySymbol = settings.currencySymbol,
+              customAppName = customAppName,
+              marketBriefEnabled = marketBriefEnabled,
+              marketBriefHour = marketBriefHour,
+              marketBriefMinute = marketBriefMinute,
+              marketSyncIntervalHours = marketSyncIntervalHours,
+              onScheduleChange = onMarketBriefScheduleChange,
+              onPullMarketAndSendBriefNow = onPullMarketAndSendBriefNow,
+            )
+
+            // Market Execution Types
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.fillMaxWidth().animateContentSize(),
+            ) {
+              Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Text(
+                  text = "Market Execution Types",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text = "Trade board options such as Public, Spot, Block, SME, ATB, or OTC.",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  OutlinedTextField(
+                    value = newBoardType,
+                    onValueChange = { newBoardType = it.take(24) },
+                    label = { Text("Add board (e.g. Odd Lot)") },
+                    singleLine = true,
+                    keyboardOptions =
+                      KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f).testTag("settings_new_board_input"),
+                  )
+                  IconButton(
+                    onClick = {
+                      if (newBoardType.isNotBlank()) {
+                        onAddMarketBoard(newBoardType)
+                        newBoardType = ""
+                      }
+                    },
+                    modifier = Modifier.size(48.dp).testTag("settings_add_board_button"),
+                  ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add market execution type")
+                  }
+                }
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  settings.marketBoards.forEach { board ->
+                    InputChip(
+                      selected = false,
+                      onClick = { onRemoveMarketBoard(board) },
+                      label = { Text(board, fontWeight = FontWeight.SemiBold) },
+                      trailingIcon = {
+                        Icon(
+                          imageVector = Icons.Rounded.Close,
+                          contentDescription = "Remove $board",
+                          modifier = Modifier.size(16.dp),
+                        )
+                      },
+                      shape = RoundedCornerShape(100.dp),
+                    )
+                  }
+                }
+
+                OutlinedButton(
+                  onClick = onRestoreDefaultMarketBoards,
+                  shape = RoundedCornerShape(100.dp),
+                ) {
+                  Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.size(6.dp))
+                  Text("Restore Public, Spot, Block...")
+                }
+              }
+            }
+
+            // Regional Share Categories Manager
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Text(
+                  text = "Share Categories",
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text =
+                    "Showing categories for ${activeProfile.countryName}" +
+                      if (activeExchangeCodes.isNotEmpty()) " (${activeExchangeCodes.joinToString(", ")})"
+                      else "",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  OutlinedTextField(
+                    value = newCategory,
+                    onValueChange = { newCategory = it.take(20) },
+                    label = { Text("Add category (e.g. ETF, REIT)") },
+                    singleLine = true,
+                    keyboardOptions =
+                      KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f).testTag("settings_new_category_input"),
+                  )
+                  IconButton(
+                    onClick = {
+                      if (newCategory.isNotBlank()) {
+                        onAddCategory(newCategory)
+                        newCategory = ""
+                      }
+                    },
+                    modifier = Modifier.size(48.dp).testTag("settings_add_category_button"),
+                  ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add category")
+                  }
+                }
+
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  visibleCategories.forEach { cat ->
+                    InputChip(
+                      selected = false,
+                      onClick = { onRemoveCategory(cat) },
+                      label = { Text(cat, fontWeight = FontWeight.SemiBold) },
+                      trailingIcon = {
+                        Icon(
+                          imageVector = Icons.Rounded.Close,
+                          contentDescription = "Remove category $cat",
+                          modifier = Modifier.size(16.dp),
+                        )
+                      },
+                      shape = RoundedCornerShape(100.dp),
+                    )
+                  }
+                }
+
+                OutlinedButton(
+                  onClick = onRestoreRegionalCategories,
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.testTag("restore_regional_categories_button"),
+                ) {
+                  Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                  Spacer(modifier = Modifier.size(6.dp))
+                  Text("Sync ${activeProfile.countryCode} Categories (${regionalSupportedCategories.joinToString(", ")})")
+                }
+              }
             }
           }
         }
       }
 
-      // Daily Market DB Web Sync & Profit/Loss Brief Notification
-      item(key = "card_market_brief") {
-        SettingsMarketBriefCard(
-          analytics = state.analytics,
-          currencySymbol = settings.currencySymbol,
-          customAppName = customAppName,
-          marketBriefEnabled = marketBriefEnabled,
-          marketBriefHour = marketBriefHour,
-          marketBriefMinute = marketBriefMinute,
-          onScheduleChange = onMarketBriefScheduleChange,
-          onPullMarketAndSendBriefNow = onPullMarketAndSendBriefNow,
-        )
-      }
-
-      // Brokerage & Investment Accounts Manager
-      item(key = "card_brokerage_accounts") {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth().animateContentSize().testTag("brokerage_accounts_card"),
+      // =========================================================================
+      // ACCORDION 2: BROKERAGE ACCOUNTS & TRADE FEES
+      // =========================================================================
+      item(key = "accordion_accounts_fees") {
+        val feeSummary =
+          if (settings.resolvedTradeFeeMode == TradeFeeMode.PERCENTAGE)
+            "${settings.defaultTradeFeePercent}% fee"
+          else "Fixed fee"
+        SettingsAccordionCard(
+          title = "Brokerage Accounts & Trade Fees",
+          subtitle = "${state.accounts.size} account(s) • $feeSummary",
+          icon = Icons.Rounded.AccountBalance,
+          expanded = SettingsAccordionSection.ACCOUNTS_FEES in expandedSections,
+          onToggle = { toggleSection(SettingsAccordionSection.ACCOUNTS_FEES) },
+          testTag = "accordion_accounts_fees",
         ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+          Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.fillMaxWidth().animateContentSize().testTag("brokerage_accounts_card"),
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.AccountBalance,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-                Column {
-                  Text(
-                    text = "Brokerage & Investment Accounts",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                  )
-                  Text(
-                    text = "${state.accounts.size} account(s) configured for separate or combined tracking",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                }
-              }
-              FilledTonalButton(
-                onClick = { showAddAccountDialog = true },
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier.testTag("add_brokerage_account_button"),
-              ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.size(4.dp))
-                Text("Add")
-              }
-            }
-
-            state.accounts.forEach { acc ->
-              Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth(),
+              Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
               ) {
                 Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                  modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -337,578 +701,330 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f),
                   ) {
-                    Box(
-                      modifier =
-                        Modifier.size(12.dp).clip(CircleShape).background(Color(acc.colorHex))
+                    Icon(
+                      imageVector = Icons.Rounded.AccountBalance,
+                      contentDescription = null,
+                      tint = MaterialTheme.colorScheme.primary,
                     )
                     Column {
                       Text(
-                        text = acc.name,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "Brokerage & Investment Accounts",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
                       )
-                      val details = buildString {
-                        append(acc.accountType)
-                        if (acc.brokerName.isNotBlank()) append(" • ${acc.brokerName}")
-                        if (acc.defaultFeePercent > 0.0) append(" • ${acc.defaultFeePercent}% fee")
-                      }
                       Text(
-                        text = details,
+                        text = "${state.accounts.size} account(s) configured",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
                     }
                   }
-                  Row {
-                    IconButton(
-                      onClick = { editingAccountDialog = acc },
-                      modifier = Modifier.size(40.dp).testTag("edit_account_${acc.id}"),
+                  FilledTonalButton(
+                    onClick = { showAddAccountDialog = true },
+                    shape = RoundedCornerShape(100.dp),
+                    modifier = Modifier.testTag("add_brokerage_account_button"),
+                  ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text("Add")
+                  }
+                }
+
+                state.accounts.forEach { acc ->
+                  Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Row(
+                      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                      verticalAlignment = Alignment.CenterVertically,
                     ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Edit ${acc.name}",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                      )
-                    }
-                    if (state.accounts.size > 1) {
-                      IconButton(
-                        onClick = { onDeleteBrokerageAccount(acc.id) },
-                        modifier = Modifier.size(40.dp).testTag("delete_account_${acc.id}"),
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f),
                       ) {
-                        Icon(
-                          imageVector = Icons.Rounded.DeleteOutline,
-                          contentDescription = "Delete ${acc.name}",
-                          tint = MaterialTheme.colorScheme.error,
-                          modifier = Modifier.size(18.dp),
+                        Box(
+                          modifier =
+                            Modifier.size(12.dp).clip(CircleShape).background(Color(acc.colorHex))
                         )
+                        Column {
+                          Text(
+                            text = acc.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                          )
+                          val details = buildString {
+                            append(acc.accountType)
+                            if (acc.brokerName.isNotBlank()) append(" • ${acc.brokerName}")
+                            if (acc.defaultFeePercent > 0.0) append(" • ${acc.defaultFeePercent}% fee")
+                          }
+                          Text(
+                            text = details,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          )
+                        }
+                      }
+                      Row {
+                        IconButton(
+                          onClick = { editingAccountDialog = acc },
+                          modifier = Modifier.size(40.dp).testTag("edit_account_${acc.id}"),
+                        ) {
+                          Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = "Edit ${acc.name}",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                          )
+                        }
+                        if (state.accounts.size > 1) {
+                          IconButton(
+                            onClick = { onDeleteBrokerageAccount(acc.id) },
+                            modifier = Modifier.size(40.dp).testTag("delete_account_${acc.id}"),
+                          ) {
+                            Icon(
+                              imageVector = Icons.Rounded.DeleteOutline,
+                              contentDescription = "Delete ${acc.name}",
+                              tint = MaterialTheme.colorScheme.error,
+                              modifier = Modifier.size(18.dp),
+                            )
+                          }
+                        }
                       }
                     }
                   }
                 }
               }
             }
+
+            Surface(
+              color = MaterialTheme.colorScheme.surfaceContainer,
+              shape = RoundedCornerShape(20.dp),
+              modifier = Modifier.fillMaxWidth().animateContentSize().testTag("commission_settings_card"),
+            ) {
+              Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Percent,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                  )
+                  Column {
+                    Text(
+                      text = "Trade Fee & Commission Method",
+                      style = MaterialTheme.typography.titleMedium,
+                      fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                      text =
+                        "Set a default Fixed amount or Percentage (%) for Buy & Sell trades.",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                }
+
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                  TradeFeeMode.entries.forEachIndexed { idx, mode ->
+                    SegmentedButton(
+                      selected = defaultFeeModeState == mode,
+                      onClick = {
+                        defaultFeeModeState = mode
+                        if (mode == TradeFeeMode.FIXED) {
+                          onTradeFeeSettingsChange(
+                            TradeFeeMode.FIXED,
+                            defaultFeePctText.toDoubleOrNull() ?: 0.0,
+                          )
+                        }
+                      },
+                      shape =
+                        SegmentedButtonDefaults.itemShape(
+                          index = idx,
+                          count = TradeFeeMode.entries.size,
+                        ),
+                      modifier = Modifier.testTag("settings_fee_mode_${mode.name.lowercase()}"),
+                    ) {
+                      Text(mode.label, maxLines = 1)
+                    }
+                  }
+                }
+
+                if (defaultFeeModeState == TradeFeeMode.PERCENTAGE) {
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                  ) {
+                    OutlinedTextField(
+                      value = defaultFeePctText,
+                      onValueChange = { input ->
+                        if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
+                          defaultFeePctText = input
+                        }
+                      },
+                      label = { Text("Default Fee Percentage (%)") },
+                      placeholder = { Text("e.g. 0.40") },
+                      suffix = { Text("%") },
+                      singleLine = true,
+                      keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                      shape = RoundedCornerShape(16.dp),
+                      modifier = Modifier.weight(1f).testTag("settings_fee_percent_input"),
+                    )
+                    Button(
+                      onClick = {
+                        val pct = (defaultFeePctText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 25.0)
+                        onTradeFeeSettingsChange(TradeFeeMode.PERCENTAGE, pct)
+                      },
+                      shape = RoundedCornerShape(100.dp),
+                      modifier = Modifier.testTag("settings_save_fee_percent_button"),
+                    ) {
+                      Text("Apply")
+                    }
+                  }
+
+                  Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    listOf("0.25", "0.40", "0.50", "1.00").forEach { pctPreset ->
+                      FilterChip(
+                        selected = defaultFeePctText == pctPreset,
+                        onClick = {
+                          defaultFeePctText = pctPreset
+                          onTradeFeeSettingsChange(TradeFeeMode.PERCENTAGE, pctPreset.toDouble())
+                        },
+                        label = { Text("$pctPreset%") },
+                        shape = RoundedCornerShape(100.dp),
+                      )
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
 
-      // Default Brokerage Commission (% on Buy & Sell)
-      item(key = "card_commission") {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth().animateContentSize().testTag("commission_settings_card"),
+      // =========================================================================
+      // ACCORDION 3: APPEARANCE, NAVIGATION & LAUNCHER ICONS
+      // =========================================================================
+      item(key = "accordion_appearance_launcher") {
+        SettingsAccordionCard(
+          title = "Appearance, Navigation & Icons",
+          subtitle =
+            "${settings.resolvedThemeMode.label} • ${settings.resolvedNavbarStyle.label}" +
+              if (hideBarsOnScroll) " • Scroll Hide" else "",
+          icon = Icons.Rounded.Palette,
+          expanded = SettingsAccordionSection.APPEARANCE_LAUNCHER in expandedSections,
+          onToggle = { toggleSection(SettingsAccordionSection.APPEARANCE_LAUNCHER) },
+          testTag = "accordion_appearance_launcher",
         ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+          SettingsAppearanceCard(
+            settings = settings,
+            selectedLauncherIcon = selectedLauncherIcon,
+            customAppName = customAppName,
+            onApplyLauncherIcon = onApplyLauncherIcon,
+            hideBarsOnScroll = hideBarsOnScroll,
+            onHideBarsOnScrollChange = onHideBarsOnScrollChange,
+            onThemeModeChange = onThemeModeChange,
+            onColorThemeChange = onColorThemeChange,
+            onFontPresetChange = onFontPresetChange,
+            onNavbarStyleChange = onNavbarStyleChange,
+          )
+        }
+      }
+
+      // =========================================================================
+      // ACCORDION 4: HOME-SCREEN WIDGETS & PRIVACY
+      // =========================================================================
+      item(key = "accordion_widgets_privacy") {
+        SettingsAccordionCard(
+          title = "Home-Screen Widgets & Privacy",
+          subtitle =
+            if (globalWidgetPrivacy) "Global Privacy Lock Active"
+            else "Masked by default • Tap eye icon on widgets",
+          icon = Icons.Rounded.Widgets,
+          expanded = SettingsAccordionSection.WIDGETS_PRIVACY in expandedSections,
+          onToggle = { toggleSection(SettingsAccordionSection.WIDGETS_PRIVACY) },
+          testTag = "accordion_widgets_privacy",
+        ) {
+          SettingsWidgetPrivacyCard(
+            globalPrivacyEnabled = globalWidgetPrivacy,
+            onGlobalPrivacyChange = onGlobalWidgetPrivacyChange,
+            onResetWidgetsHidden = onResetWidgetsHidden,
+          )
+        }
+      }
+
+      // =========================================================================
+      // ACCORDION 5: SECURITY & APP LOCK
+      // =========================================================================
+      item(key = "accordion_security") {
+        val biometricSupport = remember(context) { BiometricLockManager.checkSupport(context) }
+        SettingsAccordionCard(
+          title = "Security & App Lock",
+          subtitle = if (settings.appLockEnabled) "Biometric lock active" else "Unlocked",
+          icon = Icons.Rounded.Shield,
+          expanded = SettingsAccordionSection.SECURITY in expandedSections,
+          onToggle = { toggleSection(SettingsAccordionSection.SECURITY) },
+          testTag = "accordion_security",
+        ) {
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth().animateContentSize().testTag("app_lock_settings_card"),
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Column(
+              modifier = Modifier.padding(16.dp),
+              verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              Icon(
-                imageVector = Icons.Rounded.Percent,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-              Column {
-                Text(
-                  text = "Trade Fee & Commission Method",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                )
-                Text(
-                  text =
-                    "Set a default Fixed amount or Percentage (%) automatically deducted from Buy & Sell trades.",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-              TradeFeeMode.entries.forEachIndexed { idx, mode ->
-                SegmentedButton(
-                  selected = defaultFeeModeState == mode,
-                  onClick = {
-                    defaultFeeModeState = mode
-                    if (mode == TradeFeeMode.FIXED) {
-                      onTradeFeeSettingsChange(
-                        TradeFeeMode.FIXED,
-                        defaultFeePctText.toDoubleOrNull() ?: 0.0,
-                      )
-                    }
-                  },
-                  shape =
-                    SegmentedButtonDefaults.itemShape(
-                      index = idx,
-                      count = TradeFeeMode.entries.size,
-                    ),
-                  modifier = Modifier.testTag("settings_fee_mode_${mode.name.lowercase()}"),
-                ) {
-                  Text(mode.label, maxLines = 1)
-                }
-              }
-            }
-
-            if (defaultFeeModeState == TradeFeeMode.PERCENTAGE) {
               Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                OutlinedTextField(
-                  value = defaultFeePctText,
-                  onValueChange = { input ->
-                    if (input.isEmpty() || input.matches(Regex("^\\d*\\.?\\d*$"))) {
-                      defaultFeePctText = input
-                    }
-                  },
-                  label = { Text("Default Fee Percentage (%)") },
-                  placeholder = { Text("e.g. 0.40") },
-                  suffix = { Text("%") },
-                  singleLine = true,
-                  keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                  shape = RoundedCornerShape(16.dp),
-                  modifier = Modifier.weight(1f).testTag("settings_fee_percent_input"),
+                Icon(
+                  imageVector = Icons.Rounded.Shield,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
                 )
-                Button(
-                  onClick = {
-                    val pct = (defaultFeePctText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 25.0)
-                    onTradeFeeSettingsChange(TradeFeeMode.PERCENTAGE, pct)
-                  },
-                  shape = RoundedCornerShape(100.dp),
-                  modifier = Modifier.testTag("settings_save_fee_percent_button"),
-                ) {
-                  Text("Apply")
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "App Lock & Privacy",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text = biometricSupport.label,
+                    style = MaterialTheme.typography.bodySmall,
+                    color =
+                      if (biometricSupport.canUseLock) MaterialTheme.colorScheme.primary
+                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
                 }
-              }
-
-              Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                listOf("0.25", "0.40", "0.50", "1.00").forEach { pctPreset ->
-                  FilterChip(
-                    selected = defaultFeePctText == pctPreset,
-                    onClick = {
-                      defaultFeePctText = pctPreset
-                      onTradeFeeSettingsChange(TradeFeeMode.PERCENTAGE, pctPreset.toDouble())
-                    },
-                    label = { Text("$pctPreset%") },
-                    shape = RoundedCornerShape(100.dp),
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                  Icon(
+                    imageVector = Icons.Rounded.Face,
+                    contentDescription = "Face Unlock",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Icon(
+                    imageVector = Icons.Rounded.Fingerprint,
+                    contentDescription = "Fingerprint",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
                   )
                 }
               }
-            }
-          }
-        }
-      }
-
-      // Currency Selector
-      item(key = "card_currency") {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth().animateContentSize(),
-        ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Column {
-              Text(
-                text = "Display Currency",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-              )
-              Text(
-                text =
-                  "Active: ${settings.currencySymbol} • Auto-defaults to local (${localCurrency.code}) or BDT (৳)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              quickCurrencies.forEach { item ->
-                val isSelected =
-                  settings.currencySymbol == item.symbol ||
-                    settings.currencySymbol.equals(item.code, ignoreCase = true)
-                FilterChip(
-                  selected = isSelected,
-                  onClick = { onCurrencyChange(item.symbol) },
-                  label = {
-                    Text(
-                      text =
-                        if (item.isLocalOrDefault) "${item.symbol} ${item.code} (Local)"
-                        else "${item.symbol} ${item.code}",
-                      fontWeight = FontWeight.SemiBold,
-                    )
-                  },
-                  shape = RoundedCornerShape(100.dp),
-                  modifier = Modifier.testTag("quick_currency_${item.code.lowercase()}"),
-                )
-              }
-              if (
-                quickCurrencies.none {
-                  settings.currencySymbol == it.symbol ||
-                    settings.currencySymbol.equals(it.code, ignoreCase = true)
-                }
-              ) {
-                FilterChip(
-                  selected = true,
-                  onClick = { showWorldCurrencyPicker = true },
-                  label = { Text(settings.currencySymbol, fontWeight = FontWeight.Bold) },
-                  shape = RoundedCornerShape(100.dp),
-                )
-              }
-            }
-
-            FilledTonalButton(
-              onClick = { showWorldCurrencyPicker = true },
-              shape = RoundedCornerShape(100.dp),
-              modifier = Modifier.fillMaxWidth().testTag("open_world_currency_picker_button"),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Public,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-              )
-              Spacer(modifier = Modifier.size(8.dp))
-              Text("Browse All World Currencies")
-            }
-          }
-        }
-      }
-
-      // Saved Share Market Types
-      item(key = "card_market_types") {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Text(
-              text = "Saved Market Types",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              OutlinedTextField(
-                value = newMarket,
-                onValueChange = { newMarket = it.uppercase().take(40) },
-                label = { Text("Add market (e.g. DSE, LSE)") },
-                singleLine = true,
-                keyboardOptions =
-                  KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).testTag("settings_new_market_input"),
-              )
-              IconButton(
-                onClick = {
-                  if (newMarket.isNotBlank()) {
-                    onAddMarket(newMarket)
-                    newMarket = ""
-                  }
-                },
-                modifier = Modifier.size(48.dp).testTag("settings_add_market_button"),
-              ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add market")
-              }
-            }
-
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              settings.markets.forEach { mkt ->
-                InputChip(
-                  selected = false,
-                  onClick = { onRemoveMarket(mkt) },
-                  label = { Text(mkt, fontWeight = FontWeight.SemiBold) },
-                  trailingIcon = {
-                    Icon(
-                      imageVector = Icons.Rounded.Close,
-                      contentDescription = "Remove market $mkt",
-                      modifier = Modifier.size(16.dp),
-                    )
-                  },
-                  shape = RoundedCornerShape(100.dp),
-                )
-              }
-            }
-          }
-        }
-      }
-
-      // Market Execution / Board Types
-      item(key = "card_market_boards") {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth().animateContentSize(),
-        ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Text(
-              text = "Market Execution Types",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-            )
-            Text(
-              text = "Manage trade board options such as Public, Spot, Block, SME, ATB, or OTC.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              OutlinedTextField(
-                value = newBoardType,
-                onValueChange = { newBoardType = it.take(24) },
-                label = { Text("Add type (e.g. Odd Lot, G-Sec)") },
-                singleLine = true,
-                keyboardOptions =
-                  KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).testTag("settings_new_board_input"),
-              )
-              IconButton(
-                onClick = {
-                  if (newBoardType.isNotBlank()) {
-                    onAddMarketBoard(newBoardType)
-                    newBoardType = ""
-                  }
-                },
-                modifier = Modifier.size(48.dp).testTag("settings_add_board_button"),
-              ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add market execution type")
-              }
-            }
-
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              settings.marketBoards.forEach { board ->
-                InputChip(
-                  selected = false,
-                  onClick = { onRemoveMarketBoard(board) },
-                  label = { Text(board, fontWeight = FontWeight.SemiBold) },
-                  trailingIcon = {
-                    Icon(
-                      imageVector = Icons.Rounded.Close,
-                      contentDescription = "Remove $board",
-                      modifier = Modifier.size(16.dp),
-                    )
-                  },
-                  shape = RoundedCornerShape(100.dp),
-                )
-              }
-            }
-
-            OutlinedButton(
-              onClick = onRestoreDefaultMarketBoards,
-              shape = RoundedCornerShape(100.dp),
-            ) {
-              Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.size(6.dp))
-              Text("Restore Public, Spot, Block...")
-            }
-          }
-        }
-      }
-
-      // Share Categories Manager
-      item(key = "card_share_categories") {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Text(
-              text = "Share Categories",
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-            )
-            Text(
-              text = "Add custom categories or tap × to remove existing ones.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              OutlinedTextField(
-                value = newCategory,
-                onValueChange = { newCategory = it.take(20) },
-                label = { Text("Add category (e.g. SME, ETF)") },
-                singleLine = true,
-                keyboardOptions =
-                  KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.weight(1f).testTag("settings_new_category_input"),
-              )
-              IconButton(
-                onClick = {
-                  if (newCategory.isNotBlank()) {
-                    onAddCategory(newCategory)
-                    newCategory = ""
-                  }
-                },
-                modifier = Modifier.size(48.dp).testTag("settings_add_category_button"),
-              ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add category")
-              }
-            }
-
-            FlowRow(
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              settings.categories.forEach { cat ->
-                InputChip(
-                  selected = false,
-                  onClick = { onRemoveCategory(cat) },
-                  label = { Text(cat, fontWeight = FontWeight.SemiBold) },
-                  trailingIcon = {
-                    Icon(
-                      imageVector = Icons.Rounded.Close,
-                      contentDescription = "Remove category $cat",
-                      modifier = Modifier.size(16.dp),
-                    )
-                  },
-                  shape = RoundedCornerShape(100.dp),
-                )
-              }
-            }
-
-            OutlinedButton(
-              onClick = onRestoreDefaultCategories,
-              shape = RoundedCornerShape(100.dp),
-            ) {
-              Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.size(6.dp))
-              Text("Restore A, B, C, N, Z")
-            }
-          }
-        }
-      }
-
-      // =========================================================================
-      // SECTION 2: SECURITY & PRIVACY
-      // =========================================================================
-      item(key = "header_security") {
-        Spacer(modifier = Modifier.size(4.dp))
-        SettingsSectionHeader(
-          title = "Security & Privacy",
-          subtitle = "Biometric app lock and screen protection",
-          icon = Icons.Rounded.Shield,
-        )
-      }
-
-      item(key = "card_security_lock") {
-        val biometricSupport = remember(context) { BiometricLockManager.checkSupport(context) }
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(24.dp),
-          modifier = Modifier.fillMaxWidth().animateContentSize().testTag("app_lock_settings_card"),
-        ) {
-          Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Shield,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "App Lock & Privacy",
-                  style = MaterialTheme.typography.titleMedium,
-                  fontWeight = FontWeight.Bold,
-                )
-                Text(
-                  text = biometricSupport.label,
-                  style = MaterialTheme.typography.bodySmall,
-                  color =
-                    if (biometricSupport.canUseLock) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(
-                  imageVector = Icons.Rounded.Face,
-                  contentDescription = "Face Unlock",
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(18.dp),
-                )
-                Icon(
-                  imageVector = Icons.Rounded.Fingerprint,
-                  contentDescription = "Fingerprint",
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(18.dp),
-                )
-              }
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "Biometric App Lock",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = FontWeight.Medium,
-                )
-                Text(
-                  text =
-                    "Protect balances with Face Unlock, Fingerprint, or PIN and hide recent app preview",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Switch(
-                checked = settings.appLockEnabled,
-                onCheckedChange = { wantEnable -> onAppLockToggleRequest(wantEnable) },
-                enabled = biometricSupport.canUseLock || settings.appLockEnabled,
-                modifier = Modifier.testTag("app_lock_toggle_switch"),
-              )
-            }
-
-            if (settings.appLockEnabled) {
-              HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
               Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -917,35 +1033,65 @@ fun SettingsScreen(
               ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "Auto-lock when leaving app",
+                    text = "Biometric App Lock",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                   )
                   Text(
-                    text = "Requires Face / Fingerprint again when reopening",
+                    text =
+                      "Protect balances with Face Unlock, Fingerprint, or PIN and hide recent app preview",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
                 Switch(
-                  checked = settings.lockOnBackground,
-                  onCheckedChange = onLockOnBackgroundChange,
-                  modifier = Modifier.testTag("lock_on_background_switch"),
+                  checked = settings.appLockEnabled,
+                  onCheckedChange = { wantEnable -> onAppLockToggleRequest(wantEnable) },
+                  enabled = biometricSupport.canUseLock || settings.appLockEnabled,
+                  modifier = Modifier.testTag("app_lock_toggle_switch"),
                 )
               }
 
-              OutlinedButton(
-                onClick = onTestAppLockPrompt,
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier.testTag("lock_now_test_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.Rounded.Lock,
-                  contentDescription = null,
-                  modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.size(6.dp))
-                Text("Lock App Now")
+              if (settings.appLockEnabled) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                      text = "Auto-lock when leaving app",
+                      style = MaterialTheme.typography.bodyMedium,
+                      fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                      text = "Requires Face / Fingerprint again when reopening",
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                  Switch(
+                    checked = settings.lockOnBackground,
+                    onCheckedChange = onLockOnBackgroundChange,
+                    modifier = Modifier.testTag("lock_on_background_switch"),
+                  )
+                }
+
+                OutlinedButton(
+                  onClick = onTestAppLockPrompt,
+                  shape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.testTag("lock_now_test_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Lock,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.size(6.dp))
+                  Text("Lock App Now")
+                }
               }
             }
           }
@@ -953,89 +1099,87 @@ fun SettingsScreen(
       }
 
       // =========================================================================
-      // SECTION 3: APPEARANCE & NAVIGATION
+      // ACCORDION 6: BACKUP & CLOUD SYNC
       // =========================================================================
-      item(key = "header_appearance") {
-        Spacer(modifier = Modifier.size(4.dp))
-        SettingsSectionHeader(
-          title = "Appearance & Navigation",
-          subtitle = "Theme sync, color palette, typography & bottom navbar style",
-          icon = Icons.Rounded.Palette,
-        )
-      }
-
-      item(key = "card_appearance") {
-        SettingsAppearanceCard(
-          settings = settings,
-          showDevOptions = showDevOptions,
-          selectedLauncherIcon = selectedLauncherIcon,
-          onSelectLauncherIcon = onSelectLauncherIcon,
-          customAppName = customAppName,
-          onCustomAppNameChange = onCustomAppNameChange,
-          onApplyCustomIconAndName = onApplyCustomIconAndName,
-          onThemeModeChange = onThemeModeChange,
-          onColorThemeChange = onColorThemeChange,
-          onFontPresetChange = onFontPresetChange,
-          onNavbarStyleChange = onNavbarStyleChange,
-        )
-      }
-
-      // =========================================================================
-      // SECTION 4: BACKUP & CLOUD SYNC
-      // =========================================================================
-      item(key = "header_backup") {
-        Spacer(modifier = Modifier.size(4.dp))
-        SettingsSectionHeader(
+      item(key = "accordion_backup") {
+        SettingsAccordionCard(
           title = "Backup & Cloud Sync",
-          subtitle = "Google Drive, Nextcloud, WebDAV & local auto-backups",
+          subtitle = "Google Drive, WebDAV, Nextcloud & Local JSON/CSV",
           icon = Icons.Rounded.CloudDone,
-        )
-      }
-
-      item(key = "card_backup_sync") {
-        SettingsBackupCard(
-          settings = settings,
-          isDriveBusy = isDriveBusy,
-          isRemoteBusy = isRemoteBusy,
-          onSelectBackupProvider = onSelectBackupProvider,
-          onConnectGoogle = onConnectGoogle,
-          onDisconnectGoogle = onDisconnectGoogle,
-          onBackupToDrive = onBackupToDrive,
-          onRestoreFromDrive = onRestoreFromDrive,
-          onAutoDriveSyncChange = onAutoDriveSyncChange,
-          onSaveAndTestRemote = onSaveAndTestRemote,
-          onBackupToRemote = onBackupToRemote,
-          onRestoreFromRemote = onRestoreFromRemote,
-          onAutoRemoteSyncChange = onAutoRemoteSyncChange,
-          onClearRemoteConfig = onClearRemoteConfig,
-          onExportBackupFile = onExportBackupFile,
-          onImportBackupFile = onImportBackupFile,
-          onSelectLocalAutoBackupFolder = onSelectLocalAutoBackupFolder,
-          onLocalAutoBackupFrequencyChange = onLocalAutoBackupFrequencyChange,
-          onRunLocalAutoBackupNow = onRunLocalAutoBackupNow,
-          onClearLocalAutoBackupFolder = onClearLocalAutoBackupFolder,
-          onBeforeExternalPicker = onBeforeExternalPicker,
-        )
+          expanded = SettingsAccordionSection.BACKUP in expandedSections,
+          onToggle = { toggleSection(SettingsAccordionSection.BACKUP) },
+          testTag = "accordion_backup",
+        ) {
+          SettingsBackupCard(
+            settings = settings,
+            isDriveBusy = isDriveBusy,
+            isRemoteBusy = isRemoteBusy,
+            onSelectBackupProvider = onSelectBackupProvider,
+            onConnectGoogle = onConnectGoogle,
+            onDisconnectGoogle = onDisconnectGoogle,
+            onBackupToDrive = onBackupToDrive,
+            onRestoreFromDrive = onRestoreFromDrive,
+            onAutoDriveSyncChange = onAutoDriveSyncChange,
+            onSaveAndTestRemote = onSaveAndTestRemote,
+            onBackupToRemote = onBackupToRemote,
+            onRestoreFromRemote = onRestoreFromRemote,
+            onAutoRemoteSyncChange = onAutoRemoteSyncChange,
+            onClearRemoteConfig = onClearRemoteConfig,
+            onExportBackupFile = onExportBackupFile,
+            onImportBackupFile = onImportBackupFile,
+            onSelectLocalAutoBackupFolder = onSelectLocalAutoBackupFolder,
+            onLocalAutoBackupFrequencyChange = onLocalAutoBackupFrequencyChange,
+            onRunLocalAutoBackupNow = onRunLocalAutoBackupNow,
+            onClearLocalAutoBackupFolder = onClearLocalAutoBackupFolder,
+            onBeforeExternalPicker = onBeforeExternalPicker,
+          )
+        }
       }
 
       // =========================================================================
-      // SECTION 5: ABOUT & DEVELOPER CREDITS (At the Very Last, Animated)
+      // ACCORDION 7: ABOUT & DEVELOPER
       // =========================================================================
-      item(key = "header_about") {
-        Spacer(modifier = Modifier.size(4.dp))
-        SettingsSectionHeader(
+      item(key = "accordion_about") {
+        SettingsAccordionCard(
           title = "About & Developer",
-          subtitle = "Creator details, contact email & repository",
+          subtitle = if (showDevOptions) "Hidden preferences unlocked" else "Version info, guides & market terms",
           icon = Icons.Rounded.Info,
-        )
+          expanded = SettingsAccordionSection.ABOUT in expandedSections,
+          onToggle = { toggleSection(SettingsAccordionSection.ABOUT) },
+          testTag = "accordion_about",
+        ) {
+          AboutDeveloperCreditsCard(
+            onOpenWelcomeGuide = onOpenWelcomeGuide,
+            onOpenMarketTerms = onOpenMarketTerms,
+            onDevUnlocked = onDevUnlocked,
+            isDevUnlocked = showDevOptions,
+          )
+        }
       }
 
-      item(key = "card_about_credits") {
-        AboutDeveloperCreditsCard(
-          onOpenWelcomeGuide = onOpenWelcomeGuide,
-          onOpenMarketTerms = onOpenMarketTerms,
-          onDevUnlocked = onDevUnlocked,
-        )
+      // =========================================================================
+      // ACCORDION 8: HIDDEN SETTINGS & APP DISGUISE (Only rendered when unlocked)
+      // =========================================================================
+      if (showDevOptions) {
+        item(key = "accordion_hidden") {
+          val activeIdentity = LauncherIconManager.findOption(selectedLauncherIcon)
+          SettingsAccordionCard(
+            title = "Hidden Settings & App Disguise",
+            subtitle = "Active identity: ${activeIdentity.launcherLabel}",
+            icon = Icons.Rounded.VisibilityOff,
+            expanded = SettingsAccordionSection.HIDDEN in expandedSections,
+            onToggle = { toggleSection(SettingsAccordionSection.HIDDEN) },
+            testTag = "accordion_hidden_settings",
+          ) {
+            SettingsHiddenOptionsCard(
+              selectedIdentityId = selectedLauncherIcon,
+              customAppName = customAppName,
+              onApplyIdentity = onApplyDisguiseIdentity,
+              onRestoreOriginal = onRestoreOriginalIdentity,
+              onLockHiddenSettings = onLockHiddenSettings,
+            )
+          }
+        }
       }
     }
   }
@@ -1061,6 +1205,108 @@ fun SettingsScreen(
         editingAccountDialog = null
       },
     )
+  }
+}
+
+@Composable
+private fun SettingsAccordionCard(
+  title: String,
+  subtitle: String,
+  icon: ImageVector,
+  expanded: Boolean,
+  onToggle: () -> Unit,
+  testTag: String,
+  content: @Composable () -> Unit,
+) {
+  val chevronRotation by
+    animateFloatAsState(
+      targetValue = if (expanded) 180f else 0f,
+      animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+      label = "accordionChevron",
+    )
+
+  Surface(
+    color = MaterialTheme.colorScheme.surfaceContainerLow,
+    shape = RoundedCornerShape(24.dp),
+    border =
+      BorderStroke(
+        1.dp,
+        if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+      ),
+    modifier = Modifier.fillMaxWidth().testTag(testTag),
+  ) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Surface(
+          color =
+            if (expanded) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHighest,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.size(38.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = icon,
+              contentDescription = null,
+              tint =
+                if (expanded) MaterialTheme.colorScheme.onPrimaryContainer
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+
+        Icon(
+          imageVector = Icons.Rounded.ExpandMore,
+          contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+          tint = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.size(24.dp).rotate(chevronRotation),
+        )
+      }
+
+      AnimatedVisibility(
+        visible = expanded,
+        enter =
+          expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+        exit =
+          shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+          content()
+        }
+      }
+    }
   }
 }
 

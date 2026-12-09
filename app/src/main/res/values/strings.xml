@@ -1,4 +1,16 @@
 <resources>
     <string name="app_name">Ledgex</string>
     <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="disguise_name_calc">CalcPro</string>
+    <string name="disguise_name_notes">QuickNotes</string>
+    <string name="disguise_name_weather">SkyCast</string>
+    <string name="disguise_name_steps">StepTrack</string>
+    <string name="widget_total_holdings_name">Total Holdings</string>
+    <string name="widget_total_holdings_desc">Displays total currently held stock positions with privacy masking.</string>
+    <string name="widget_unrealized_pnl_name">Unrealized P/L</string>
+    <string name="widget_unrealized_pnl_desc">Displays combined unrealized profit or loss with privacy masking.</string>
+    <string name="widget_holdings_list_name">Holdings List</string>
+    <string name="widget_holdings_list_desc">Scrollable summary of your held stocks, quantities, prices, and P/L.</string>
+    <string name="widget_total_equity_name">Total Equity</string>
+    <string name="widget_total_equity_desc">Displays combined current market value of your portfolio.</string>
 </resources>

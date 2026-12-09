@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,12 +36,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.example.launcher.LauncherIconManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -52,13 +54,7 @@ fun RoundStockFolioLogo(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = MaterialTheme.colorScheme
-  val iconRes =
-    when (iconPreset.lowercase().trim()) {
-      "bull" -> R.drawable.ic_explosive_bull
-      "rocket" -> R.drawable.ic_explosive_rocket
-      "star" -> R.drawable.ic_explosive_star
-      else -> R.drawable.ic_ledgex_monogram
-    }
+  val option = remember(iconPreset) { LauncherIconManager.findOption(iconPreset) }
 
   Surface(
     shape = CircleShape,
@@ -69,25 +65,44 @@ fun RoundStockFolioLogo(
   ) {
     Box(
       contentAlignment = Alignment.Center,
-      modifier =
-        Modifier.fillMaxSize()
-          .clip(CircleShape)
-          .background(
-            Brush.linearGradient(
-              colors =
-                listOf(
-                  colorScheme.primaryContainer,
-                  colorScheme.secondaryContainer,
-                )
-            )
-          ),
+      modifier = Modifier.fillMaxSize().clip(CircleShape),
     ) {
-      Icon(
-        painter = painterResource(id = iconRes),
-        contentDescription = "StockFolio round logo",
-        tint = colorScheme.onPrimaryContainer,
-        modifier = Modifier.size(size * 0.68f),
-      )
+      if (option.id != LauncherIconManager.DEFAULT_ID && option.backgroundRes != null) {
+        Image(
+          painter = painterResource(id = option.backgroundRes),
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize(),
+        )
+        Image(
+          painter = painterResource(id = option.foregroundRes),
+          contentDescription = "${option.title} logo",
+          contentScale = ContentScale.Fit,
+          modifier = Modifier.size(size * 0.92f),
+        )
+      } else {
+        Box(
+          contentAlignment = Alignment.Center,
+          modifier =
+            Modifier.fillMaxSize()
+              .background(
+                Brush.linearGradient(
+                  colors =
+                    listOf(
+                      colorScheme.primaryContainer,
+                      colorScheme.secondaryContainer,
+                    )
+                )
+              ),
+        ) {
+          Icon(
+            painter = painterResource(id = option.foregroundRes),
+            contentDescription = "Ledgex logo",
+            tint = colorScheme.onPrimaryContainer,
+            modifier = Modifier.size(size * 0.68f),
+          )
+        }
+      }
     }
   }
 }
@@ -106,6 +121,7 @@ fun AppOpeningSplashOverlay(
   val textAlpha = remember { Animatable(0f) }
   val textOffsetY = remember { Animatable(18f) }
   val progressAnim = remember { Animatable(0f) }
+  val identity = remember(iconPreset) { LauncherIconManager.findOption(iconPreset) }
 
   LaunchedEffect(Unit) {
     launch {
@@ -209,14 +225,14 @@ fun AppOpeningSplashOverlay(
             },
         ) {
           Text(
-            text = appName.ifBlank { "Ledgex" },
+            text = appName.ifBlank { identity.launcherLabel },
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
             color = colorScheme.onSurface,
           )
           Spacer(modifier = Modifier.height(4.dp))
           Text(
-            text = "Portfolio & Market Ledger",
+            text = if (identity.isDisguise) identity.subtitle else "Portfolio & Market Ledger",
             style = MaterialTheme.typography.bodyMedium,
             color = colorScheme.onSurfaceVariant,
           )

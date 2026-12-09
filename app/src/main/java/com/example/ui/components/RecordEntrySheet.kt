@@ -115,6 +115,7 @@ fun RecordEntrySheet(
   onSearchCatalog: (query: String, preferredExchange: String) -> Unit = { _, _ -> },
   onEnrichSecurity: (exchangeCode: String, symbol: String) -> Unit = { _, _ -> },
   settings: UserPortfolioSettings,
+  availableExchangeCodes: List<String> = emptyList(),
   accounts: List<BrokerageAccount> = listOf(BrokerageAccount()),
   selectedAccountId: String = "",
   cashBalance: Double,
@@ -161,12 +162,19 @@ fun RecordEntrySheet(
       editingRecord?.symbol ?: prefilledHolding?.symbol ?: prefilledCatalogItem?.symbol ?: ""
     )
   }
-  var marketText by remember(editingRecord, prefilledHolding, prefilledCatalogItem) {
+  val quickMarketOptions =
+    remember(availableExchangeCodes, settings.markets) {
+      (availableExchangeCodes + settings.markets)
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .distinctBy { it.uppercase() }
+    }
+  var marketText by remember(editingRecord, prefilledHolding, prefilledCatalogItem, quickMarketOptions) {
     mutableStateOf(
       editingRecord?.marketType
         ?: prefilledHolding?.marketType
         ?: prefilledCatalogItem?.exchangeCode
-        ?: settings.markets.firstOrNull()
+        ?: quickMarketOptions.firstOrNull()
         ?: ""
     )
   }
@@ -911,12 +919,12 @@ fun RecordEntrySheet(
         }
 
         // Quick Market Suggestions
-        if (settings.markets.isNotEmpty()) {
+        if (quickMarketOptions.isNotEmpty()) {
           Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            settings.markets.forEach { mkt ->
+            quickMarketOptions.forEach { mkt ->
               FilterChip(
                 selected = marketText.equals(mkt, ignoreCase = true),
                 onClick = { marketText = mkt },

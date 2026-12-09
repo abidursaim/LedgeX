@@ -18,7 +18,9 @@ import com.example.data.local.StockCatalogEntity
 import com.example.data.local.StockQuoteEntity
 import com.example.data.network.OnDemandSecurityDetailResult
 import com.example.data.network.StockExchangeSyncService
+import com.example.domain.CountrySuggestionsCatalog
 import com.example.domain.CurrencyCatalog
+import com.example.domain.ExchangeSourceValidator
 import com.example.domain.PortfolioCalculator
 import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
@@ -44,6 +46,7 @@ import com.example.model.StockQuote
 import com.example.model.ThemeMode
 import com.example.model.TradeFeeMode
 import com.example.model.UserPortfolioSettings
+import com.example.widget.LedgexWidgetsUpdater
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
@@ -99,10 +102,29 @@ class PortfolioRepository(
     withContext(Dispatchers.IO) {
       val records = portfolioDao.getRecordsOnce().map { it.toDomain() }
       val quotes = portfolioDao.getQuotesOnce().map { it.toDomain() }
+      val latestMarketQuotes =
+        catalogDao.getAllLatestQuotesOnce().mapNotNull { q ->
+          val resolved =
+            q.ltp?.takeIf { it > 0.0 }
+              ?: q.closePrice?.takeIf { it > 0.0 }
+              ?: q.ycp?.takeIf { it > 0.0 }
+              ?: return@mapNotNull null
+          StockQuote(
+            id = PortfolioCalculator.holdingKey(q.exchangeCode, q.symbol),
+            symbol = q.symbol,
+            marketType = q.exchangeCode,
+            currentPrice = resolved,
+            updatedAtMillis = q.fetchedAtMillis,
+          )
+        }
       val settings = portfolioDao.getSettingsOnce()?.toDomain() ?: UserPortfolioSettings()
-      val analytics = PortfolioCalculator.compute(records, quotes)
+      val analytics = PortfolioCalculator.compute(records, quotes, latestMarketQuotes)
       analytics to settings
     }
+
+  private fun notifyWidgetsChanged() {
+    appContext?.let { ctx -> runCatching { LedgexWidgetsUpdater.refreshAllWidgets(ctx) } }
+  }
 
   fun observeRecords(): Flow<List<LedgerRecord>> =
     portfolioDao.observeRecords().map { list -> list.map { it.toDomain() } }
@@ -167,8 +189,15 @@ class PortfolioRepository(
     withContext(Dispatchers.IO) {
       val currentSettings = portfolioDao.getSettingsOnce()
       if (currentSettings == null) {
+        val detectedCountry =
+          appContext?.let { CountrySuggestionsCatalog.detectBestRegion(it).countryCode }
+        val profile = CountrySuggestionsCatalog.resolveProfile(detectedCountry)
+        val regionalCats = CountrySuggestionsCatalog.supportedShareCategories(profile.countryCode)
         portfolioDao.upsertSettings(
-          PortfolioSettingsEntity(currencySymbol = CurrencyCatalog.resolveDefaultCurrencySymbol())
+          PortfolioSettingsEntity(
+            currencySymbol = profile.currencySymbol.ifBlank { CurrencyCatalog.resolveDefaultCurrencySymbol() },
+            categoriesCsv = regionalCats.joinToString(","),
+          )
         )
       } else {
         // Auto-clean any rubbish category tokens saved by earlier scraper runs
@@ -194,49 +223,10 @@ class PortfolioRepository(
           )
         )
       }
+      // Do NOT auto-seed exchange sources without explicit user consent.
       val prefs = appContext?.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
-      val alreadySeededExchanges = prefs?.getBoolean("initial_exchanges_seeded", false) == true
-      val existingExchanges = catalogDao.getExchangesOnce()
-      if (!alreadySeededExchanges) {
-        if (existingExchanges.isEmpty()) {
-          catalogDao.insertExchangesIfAbsent(
-            listOf(
-              ExchangeDatabaseEntity(
-                code = "DSE",
-                displayName = "Dhaka Stock Exchange",
-                sourceType = ExchangeSourceType.DSE_WEB.name,
-                sourceUrl = "https://old.dsebd.org/latest_share_price_all.php",
-                stockCount = 0,
-                lastSyncedMillis = 0L,
-              ),
-              ExchangeDatabaseEntity(
-                code = "CSE",
-                displayName = "Chittagong Stock Exchange",
-                sourceType = ExchangeSourceType.CSE_WEB.name,
-                sourceUrl = "https://www.cse.com.bd/market/marketprice",
-                stockCount = 0,
-                lastSyncedMillis = 0L,
-              ),
-              ExchangeDatabaseEntity(
-                code = "NASDAQ",
-                displayName = "NASDAQ Exchange",
-                sourceType = ExchangeSourceType.NASDAQ_TXT.name,
-                sourceUrl = "https://www.nasdaqtrader.com/dynamic/SymDir/nasdaqlisted.txt",
-                stockCount = 0,
-                lastSyncedMillis = 0L,
-              ),
-              ExchangeDatabaseEntity(
-                code = "NYSE_US",
-                displayName = "NYSE & US Exchanges",
-                sourceType = ExchangeSourceType.US_OTHER_TXT.name,
-                sourceUrl = "https://www.nasdaqtrader.com/dynamic/SymDir/otherlisted.txt",
-                stockCount = 0,
-                lastSyncedMillis = 0L,
-              ),
-            )
-          )
-        }
-        prefs?.edit()?.putBoolean("initial_exchanges_seeded", true)?.apply()
+      if (prefs != null && !prefs.contains("initial_exchanges_seeded")) {
+        prefs.edit().putBoolean("initial_exchanges_seeded", true).apply()
       }
     }
 
@@ -394,6 +384,7 @@ class PortfolioRepository(
         val now = System.currentTimeMillis()
         val normalized = normalizeRecord(record, isEdit, now)
         portfolioDao.upsertRecord(normalized)
+        notifyWidgetsChanged()
         Result.success(Unit)
       } catch (e: Exception) {
         Result.failure(e)
@@ -404,6 +395,7 @@ class PortfolioRepository(
     withContext(Dispatchers.IO) {
       try {
         portfolioDao.deleteRecordById(recordId)
+        notifyWidgetsChanged()
         Result.success(Unit)
       } catch (e: Exception) {
         Result.failure(e)
@@ -428,6 +420,7 @@ class PortfolioRepository(
             updatedAtMillis = System.currentTimeMillis(),
           )
         )
+        notifyWidgetsChanged()
         Result.success(Unit)
       } catch (e: Exception) {
         Result.failure(e)
@@ -555,6 +548,7 @@ class PortfolioRepository(
               }
             }
           }
+          notifyWidgetsChanged()
           Result.success(mergedSecurities.size)
         },
         onFailure = { error ->
@@ -625,17 +619,21 @@ class PortfolioRepository(
   ): Result<ExchangeDatabase> =
     withContext(Dispatchers.IO) {
       try {
-        val cleanCode = code.trim().uppercase().replace(Regex("[^A-Z0-9_\\-]"), "_").take(20)
-        require(cleanCode.isNotEmpty()) { "Exchange code is required." }
-        val cleanName = displayName.trim().ifBlank { cleanCode }.take(60)
+        val validation = ExchangeSourceValidator.validate(code, displayName, sourceType, sourceUrl)
+        require(validation.isValid) {
+          validation.errorMessage ?: "Invalid exchange source configuration."
+        }
+        val cleanCode = validation.normalizedCode
+        val cleanName = validation.normalizedName
+        val existing = catalogDao.getExchange(cleanCode)
         val entity =
           ExchangeDatabaseEntity(
             code = cleanCode,
             displayName = cleanName,
             sourceType = sourceType.name,
-            sourceUrl = sourceUrl.trim(),
-            stockCount = 0,
-            lastSyncedMillis = 0L,
+            sourceUrl = validation.normalizedUrl,
+            stockCount = existing?.stockCount ?: 0,
+            lastSyncedMillis = existing?.lastSyncedMillis ?: 0L,
             lastError = "",
           )
         catalogDao.upsertExchange(entity)
@@ -645,6 +643,43 @@ class PortfolioRepository(
           settings.copy(marketsCsv = mergedMarkets.joinToString(","), updatedAtMillis = System.currentTimeMillis())
         )
         Result.success(entity.toDomain())
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
+  suspend fun updateExchangeSource(
+    oldCode: String,
+    newCode: String,
+    displayName: String,
+    sourceType: ExchangeSourceType,
+    sourceUrl: String,
+  ): Result<ExchangeDatabase> =
+    withContext(Dispatchers.IO) {
+      try {
+        val cleanOld = oldCode.trim().uppercase(Locale.US)
+        val existing = catalogDao.getExchange(cleanOld)
+          ?: return@withContext Result.failure(IllegalArgumentException("Exchange source '$cleanOld' no longer exists."))
+        val validation = ExchangeSourceValidator.validate(newCode, displayName, sourceType, sourceUrl)
+        require(validation.isValid) {
+          validation.errorMessage ?: "Invalid exchange source configuration."
+        }
+        val targetCode = validation.normalizedCode
+        if (!targetCode.equals(cleanOld, ignoreCase = false) && catalogDao.getExchange(targetCode) != null) {
+          return@withContext Result.failure(
+            IllegalArgumentException("An exchange source with code '$targetCode' already exists.")
+          )
+        }
+        val updatedEntity =
+          existing.copy(
+            code = targetCode,
+            displayName = validation.normalizedName,
+            sourceType = sourceType.name,
+            sourceUrl = validation.normalizedUrl,
+            lastError = if (existing.sourceUrl != validation.normalizedUrl) "" else existing.lastError,
+          )
+        catalogDao.renameExchangeAndStocks(cleanOld, updatedEntity)
+        Result.success(updatedEntity.toDomain())
       } catch (e: Exception) {
         Result.failure(e)
       }
@@ -860,6 +895,7 @@ class PortfolioRepository(
       if (remoteExchanges.isNotEmpty() && syncedExchanges == 0 && updatedCount == 0 && lastPullError != null) {
         Result.failure(lastPullError)
       } else {
+        notifyWidgetsChanged()
         Result.success(
           WholeDatabaseRefreshSummary(
             syncedExchanges = syncedExchanges,
@@ -983,6 +1019,7 @@ class PortfolioRepository(
         }
 
         portfolioDao.replaceAllFromBackup(nextSettings, records, quotes, accounts)
+        notifyWidgetsChanged()
         Result.success(records.size)
       } catch (e: Exception) {
         Result.failure(e)
@@ -1030,6 +1067,7 @@ class PortfolioRepository(
               }
             }
             decoded.records.chunked(400).forEach { portfolioDao.upsertRecords(it) }
+            notifyWidgetsChanged()
             Result.success(decoded.records.size)
           }
         }

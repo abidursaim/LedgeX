@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -27,19 +28,16 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.RocketLaunch
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,7 +55,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
+import com.example.launcher.LauncherIconManager
+import com.example.launcher.LauncherIdentityOption
 import com.example.model.ColorThemePreset
 import com.example.model.FontPreset
 import com.example.model.NavbarStyle
@@ -69,18 +68,25 @@ import com.example.ui.theme.displayFontForPreset
 @Composable
 fun SettingsAppearanceCard(
   settings: UserPortfolioSettings,
-  showDevOptions: Boolean = false,
-  selectedLauncherIcon: String = "default",
-  onSelectLauncherIcon: (String) -> Unit = {},
+  selectedLauncherIcon: String = LauncherIconManager.DEFAULT_ID,
   customAppName: String = "Ledgex",
-  onCustomAppNameChange: (String) -> Unit = {},
-  onApplyCustomIconAndName: (String, String) -> Unit = { _, _ -> },
+  onApplyLauncherIcon: (String) -> Unit = {},
+  hideBarsOnScroll: Boolean = false,
+  onHideBarsOnScrollChange: (Boolean) -> Unit = {},
   onThemeModeChange: (ThemeMode) -> Unit,
   onColorThemeChange: (ColorThemePreset) -> Unit,
   onFontPresetChange: (FontPreset) -> Unit,
   onNavbarStyleChange: (NavbarStyle) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val normalizedCurrentIcon = remember(selectedLauncherIcon) {
+    LauncherIconManager.normalizePresetId(selectedLauncherIcon)
+  }
+  var pendingStockIcon by remember(normalizedCurrentIcon) {
+    mutableStateOf(normalizedCurrentIcon)
+  }
+  var iconAppliedFeedback by remember { mutableStateOf<String?>(null) }
+
   Surface(
     color = MaterialTheme.colorScheme.surfaceContainerLow,
     shape = RoundedCornerShape(24.dp),
@@ -96,7 +102,7 @@ fun SettingsAppearanceCard(
         fontWeight = FontWeight.Bold,
       )
       Text(
-        text = "Sync automatically with your device theme or force Light / Dark Material 3 Expressive mode.",
+        text = "Sync automatically with your device theme or force Light / Dark Material 3 mode.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -284,20 +290,16 @@ fun SettingsAppearanceCard(
         fontWeight = FontWeight.SemiBold,
       )
       Text(
-        text = "Pick a docked bar, a bottom floating pill, or a right-hand vertical pill.",
+        text = "Pick a docked bar, centered floating pill, or compact bottom-right horizontal pill.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
-       Row(
+      Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        val visibleNavbarStyles =
-          NavbarStyle.entries.filter { style ->
-            style != NavbarStyle.VERTICAL_PILL || showDevOptions
-          }
-        visibleNavbarStyles.forEach { style ->
+        NavbarStyle.entries.forEach { style ->
           val selected = settings.resolvedNavbarStyle == style
           val cardBg by
             animateColorAsState(
@@ -313,14 +315,14 @@ fun SettingsAppearanceCard(
           val shortTitle =
             when (style) {
               NavbarStyle.NORMAL -> "Normal"
-              NavbarStyle.FLOATING_PILL -> "Bottom Pill"
+              NavbarStyle.FLOATING_PILL -> "Center Pill"
               NavbarStyle.VERTICAL_PILL -> "Right Pill"
             }
           val shortSubtitle =
             when (style) {
               NavbarStyle.NORMAL -> "Docked bar"
               NavbarStyle.FLOATING_PILL -> "Floating row"
-              NavbarStyle.VERTICAL_PILL -> "Vertical edge"
+              NavbarStyle.VERTICAL_PILL -> "Right-side row"
             }
 
           Surface(
@@ -409,13 +411,13 @@ fun SettingsAppearanceCard(
                       shape = RoundedCornerShape(100.dp),
                       shadowElevation = 2.dp,
                       modifier =
-                        Modifier.padding(end = 5.dp, bottom = 4.dp, top = 4.dp)
-                          .width(13.dp)
-                          .height(38.dp),
+                        Modifier.padding(end = 5.dp, bottom = 5.dp)
+                          .width(56.dp)
+                          .height(14.dp),
                     ) {
-                      Column(
-                        verticalArrangement = Arrangement.SpaceEvenly,
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                       ) {
                         repeat(4) { idx ->
                           Box(
@@ -467,259 +469,197 @@ fun SettingsAppearanceCard(
         }
       }
 
-      if (showDevOptions) {
-        var editingIcon by remember(selectedLauncherIcon) { mutableStateOf(selectedLauncherIcon) }
-        var editingName by remember(customAppName) { mutableStateOf(customAppName) }
-        var isSavedFeedback by remember { mutableStateOf(false) }
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Hide Navigation Bars While Scrolling",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+          )
+          Text(
+            text = "Auto-hides top & bottom bars when scrolling down and restores on upward scroll or tab change.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        Switch(
+          checked = hideBarsOnScroll,
+          onCheckedChange = onHideBarsOnScrollChange,
+          modifier = Modifier.testTag("hide_bars_on_scroll_switch"),
+        )
+      }
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+      // Stock-Market Launcher Icon Switcher (Real Android Activity Aliases)
+      Text(
+        text = "Launcher Icon Theme",
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+      )
+      Text(
+        text = "Switch your Android home-screen app icon between custom stock-market emblems.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      val previewOption: LauncherIdentityOption =
+        remember(pendingStockIcon) { LauncherIconManager.findOption(pendingStockIcon) }
+
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth().testTag("launcher_icon_live_preview"),
+      ) {
         Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
           verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          Column(modifier = Modifier.weight(1f)) {
+          LauncherIconPreviewBadge(option = previewOption, sizeDp = 56)
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
-              text = "Developer Options: Explosive Icons & Name",
+              text = previewOption.title,
               style = MaterialTheme.typography.titleSmall,
               fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.primary,
             )
             Text(
-              text = "Customize your launcher theme icon and application display name.",
+              text =
+                if (previewOption.isDisguise) "Disguise Active (${previewOption.launcherLabel})"
+                else "${previewOption.subtitle} • App label: ${customAppName.ifBlank { "Ledgex" }}",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(100.dp),
-          ) {
-            Text(
-              text = "UNLOCKED",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onPrimaryContainer,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-          }
-        }
-
-        // Live Launcher Icon Preview Card
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-          shape = RoundedCornerShape(20.dp),
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-          modifier = Modifier.fillMaxWidth().testTag("launcher_icon_live_preview"),
-        ) {
-          Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            Text(
-              text = "LAUNCHER ICON & NAME PREVIEW",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.primary,
-            )
-
-            val previewIconRes =
-              when (editingIcon.lowercase().trim()) {
-                "bull" -> R.drawable.ic_explosive_bull
-                "rocket" -> R.drawable.ic_explosive_rocket
-                "star" -> R.drawable.ic_explosive_star
-                else -> R.drawable.ic_ledgex_monogram
-              }
-
-            Surface(
-              shape = RoundedCornerShape(22.dp),
-              color = MaterialTheme.colorScheme.primaryContainer,
-              border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-              shadowElevation = 6.dp,
-              modifier = Modifier.size(80.dp),
-            ) {
-              Box(
-                contentAlignment = Alignment.Center,
-                modifier =
-                  Modifier.fillMaxSize()
-                    .background(
-                      Brush.linearGradient(
-                        colors =
-                          listOf(
-                            MaterialTheme.colorScheme.primaryContainer,
-                            MaterialTheme.colorScheme.secondaryContainer,
-                          )
-                      )
-                    ),
-              ) {
-                Icon(
-                  painter = painterResource(id = previewIconRes),
-                  contentDescription = "Selected launcher icon preview",
-                  tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                  modifier = Modifier.size(52.dp),
-                )
-              }
-            }
-
-            Text(
-              text = editingName.ifBlank { "Ledgex" },
-              style = MaterialTheme.typography.titleMedium,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurface,
-              textAlign = TextAlign.Center,
-              maxLines = 1,
+              maxLines = 2,
               overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.testTag("launcher_preview_app_name"),
             )
           }
         }
+      }
 
-        Text(
-          text = "Select Explosive Launcher Icon",
-          style = MaterialTheme.typography.labelMedium,
-          fontWeight = FontWeight.SemiBold,
-        )
-
-        data class IconOption(val id: String, val title: String, val subtitle: String, val resId: Int)
-        val iconOptions =
-          listOf(
-            IconOption("default", "Ledgex", "Monogram", R.drawable.ic_ledgex_monogram),
-            IconOption("bull", "Neon Bull", "Explosive", R.drawable.ic_explosive_bull),
-            IconOption("rocket", "Rocket", "Growth", R.drawable.ic_explosive_rocket),
-            IconOption("star", "Golden Star", "Top Tier", R.drawable.ic_explosive_star),
-          )
-
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          iconOptions.forEach { opt ->
-            val isSelected = editingIcon.equals(opt.id, ignoreCase = true)
-            Surface(
-              color =
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerHigh,
-              contentColor =
-                if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-                else MaterialTheme.colorScheme.onSurface,
-              shape = RoundedCornerShape(16.dp),
-              border =
-                if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-              modifier =
-                Modifier.width(108.dp)
-                  .clip(RoundedCornerShape(16.dp))
-                  .clickable {
-                    editingIcon = opt.id
-                    isSavedFeedback = false
-                  }
-                  .testTag("launcher_icon_preset_${opt.id}"),
-            ) {
-              Column(
-                modifier = Modifier.padding(10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-              ) {
-                Surface(
-                  shape = CircleShape,
-                  color =
-                    if (isSelected) MaterialTheme.colorScheme.surface
-                    else MaterialTheme.colorScheme.surfaceContainerLowest,
-                  modifier = Modifier.size(38.dp),
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                      painter = painterResource(id = opt.resId),
-                      contentDescription = opt.title,
-                      tint =
-                        if (isSelected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                      modifier = Modifier.size(24.dp),
-                    )
-                  }
-                }
-                Text(
-                  text = opt.title,
-                  style = MaterialTheme.typography.labelMedium,
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                  text = opt.subtitle,
-                  style = MaterialTheme.typography.labelSmall,
-                  color =
-                    if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                )
-              }
-            }
-          }
-        }
-
-        OutlinedTextField(
-          value = editingName,
-          onValueChange = {
-            editingName = it.take(24)
-            isSavedFeedback = false
-          },
-          label = { Text("App Display Name") },
-          singleLine = true,
-          shape = RoundedCornerShape(16.dp),
-          modifier = Modifier.fillMaxWidth().testTag("dev_app_name_input"),
-        )
-
-        Button(
-          onClick = {
-            val finalName = editingName.trim().ifBlank { "Ledgex" }
-            editingName = finalName
-            onApplyCustomIconAndName(editingIcon, finalName)
-            onSelectLauncherIcon(editingIcon)
-            onCustomAppNameChange(finalName)
-            isSavedFeedback = true
-          },
-          shape = RoundedCornerShape(16.dp),
-          modifier = Modifier.fillMaxWidth().testTag("set_custom_icon_and_name_button"),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.CheckCircle,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Set App Name & Icon", fontWeight = FontWeight.Bold)
-        }
-
-        AnimatedVisibility(visible = isSavedFeedback) {
+      Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        LauncherIconManager.stockIconOptions.forEach { opt ->
+          val isSelected = pendingStockIcon == opt.id
           Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(),
+            color =
+              if (isSelected) MaterialTheme.colorScheme.primaryContainer
+              else MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor =
+              if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+              else MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(16.dp),
+            border =
+              if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+              else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+            modifier =
+              Modifier.width(106.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .clickable {
+                  pendingStockIcon = opt.id
+                  iconAppliedFeedback = null
+                }
+                .testTag("launcher_icon_preset_${opt.id}"),
           ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Column(
+              modifier = Modifier.padding(10.dp),
+              horizontalAlignment = Alignment.CenterHorizontally,
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Icon(
-                imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
+              LauncherIconPreviewBadge(option = opt, sizeDp = 42)
+              Text(
+                text = opt.title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
               )
               Text(
-                text = "Applied! Launcher icon set to '${editingIcon.uppercase()}' & name to '$editingName'.",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                text = opt.subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                  if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
           }
         }
       }
+
+      Button(
+        onClick = {
+          onApplyLauncherIcon(pendingStockIcon)
+          val chosen = LauncherIconManager.findOption(pendingStockIcon)
+          iconAppliedFeedback =
+            "Applied '${chosen.title}' launcher icon. Some launchers take a few seconds to refresh their icon cache."
+        },
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().testTag("apply_launcher_icon_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Rounded.CheckCircle,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text("Apply Launcher Icon", fontWeight = FontWeight.Bold)
+      }
+
+      AnimatedVisibility(visible = iconAppliedFeedback != null) {
+        iconAppliedFeedback?.let { feedback ->
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = feedback,
+              style = MaterialTheme.typography.bodySmall,
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun LauncherIconPreviewBadge(
+  option: LauncherIdentityOption,
+  sizeDp: Int = 48,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape((sizeDp * 0.28f).dp),
+    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    modifier = modifier.size(sizeDp.dp),
+  ) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+      option.backgroundRes?.let { bgRes ->
+        Image(
+          painter = painterResource(id = bgRes),
+          contentDescription = null,
+          modifier = Modifier.fillMaxSize(),
+        )
+      }
+      Image(
+        painter = painterResource(id = option.foregroundRes),
+        contentDescription = option.title,
+        modifier = Modifier.size((sizeDp * 0.78f).dp),
+      )
     }
   }
 }

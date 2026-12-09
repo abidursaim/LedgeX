@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoGraph
@@ -30,10 +31,13 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,14 +76,52 @@ fun AnalyticsScreen(
   onSelectAccount: (String) -> Unit = {},
   onUpdatePrice: (HoldingPosition) -> Unit,
   isFloatingNavbar: Boolean = false,
+  onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val analytics = state.analytics
   val currency = state.settings.currencySymbol
   val financial = StockFolioThemeTokens.financial
+  val listState = rememberLazyListState()
   var allocationMode by remember { mutableStateOf(AllocationBreakdownMode.CATEGORY) }
   var holdingPnLFilter by remember { mutableStateOf(HoldingPnLFilter.ALL) }
   var sortHoldingsByReturnPct by remember { mutableStateOf(false) }
+
+  LaunchedEffect(listState) {
+    var prevIndex = listState.firstVisibleItemIndex
+    var prevOffset = listState.firstVisibleItemScrollOffset
+    var accumulatedDelta = 0
+    snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+      .distinctUntilChanged()
+      .collect { (index, offset) ->
+        if (index == 0 && offset < 24) {
+          accumulatedDelta = 0
+          onBarVisibilityChange(true)
+        } else {
+          val rawDelta =
+            when {
+              index > prevIndex -> 36
+              index < prevIndex -> -36
+              else -> offset - prevOffset
+            }
+          accumulatedDelta =
+            if ((accumulatedDelta > 0 && rawDelta < 0) || (accumulatedDelta < 0 && rawDelta > 0)) {
+              rawDelta
+            } else {
+              accumulatedDelta + rawDelta
+            }
+          if (accumulatedDelta > 28) {
+            onBarVisibilityChange(false)
+            accumulatedDelta = 0
+          } else if (accumulatedDelta < -28) {
+            onBarVisibilityChange(true)
+            accumulatedDelta = 0
+          }
+        }
+        prevIndex = index
+        prevOffset = offset
+      }
+  }
 
   val profitHoldings = remember(analytics.holdings) { analytics.holdings.filter { it.isInProfit } }
   val lossHoldings = remember(analytics.holdings) { analytics.holdings.filter { it.isInLoss } }
@@ -209,6 +251,7 @@ fun AnalyticsScreen(
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
+      state = listState,
       modifier = Modifier.widthIn(max = 840.dp).fillMaxSize(),
       contentPadding =
         PaddingValues(

@@ -128,6 +128,7 @@ fun AboutDeveloperCreditsCard(
   onOpenWelcomeGuide: () -> Unit = {},
   onOpenMarketTerms: () -> Unit = {},
   onDevUnlocked: () -> Unit = {},
+  isDevUnlocked: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -299,29 +300,48 @@ fun AboutDeveloperCreditsCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(100.dp),
-                modifier =
-                  Modifier.padding(top = 4.dp)
-                    .clip(RoundedCornerShape(100.dp))
-                    .clickable {
-                      val intent =
-                        Intent(
-                          Intent.ACTION_VIEW,
-                          Uri.parse("https://github.com/abidursaim/LedgeX-/releases"),
-                        )
-                      runCatching { context.startActivity(intent) }
-                    }
-                    .testTag("settings_about_version_badge"),
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = 4.dp),
               ) {
-                Text(
-                  text = "Version v${BuildConfig.VERSION_NAME} • Check Releases",
-                  style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.SemiBold,
-                  color = MaterialTheme.colorScheme.onSecondaryContainer,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
+                Surface(
+                  color = MaterialTheme.colorScheme.secondaryContainer,
+                  shape = RoundedCornerShape(100.dp),
+                  modifier =
+                    Modifier.clip(RoundedCornerShape(100.dp))
+                      .clickable {
+                        val intent =
+                          Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://github.com/abidursaim/LedgeX-/releases"),
+                          )
+                        runCatching { context.startActivity(intent) }
+                      }
+                      .testTag("settings_about_version_badge"),
+                ) {
+                  Text(
+                    text = "Version v${BuildConfig.VERSION_NAME} • Check Releases",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                  )
+                }
+                if (isDevUnlocked) {
+                  Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = RoundedCornerShape(100.dp),
+                  ) {
+                    Text(
+                      text = "Hidden Unlocked",
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.Bold,
+                      color = MaterialTheme.colorScheme.onPrimaryContainer,
+                      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                  }
+                }
               }
             }
           }

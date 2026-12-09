@@ -95,4 +95,33 @@ class CountrySuggestionsAndTermsTest {
     assertEquals("GB", localeFallback.countryCode)
     assertEquals("Device Locale", localeFallback.sourceLabel)
   }
+
+  @Test
+  fun regionalShareCategoriesAndQuickCurrencies_respectConfiguredRegionAndExchanges() {
+    val bdCats = CountrySuggestionsCatalog.supportedShareCategories("BD", listOf("DSE"))
+    assertEquals(listOf("A", "B", "C", "N", "Z"), bdCats)
+
+    val usCats = CountrySuggestionsCatalog.supportedShareCategories("US", listOf("NASDAQ"))
+    assertEquals(listOf("Common", "ETF", "ADR", "REIT", "Preferred"), usCats)
+    assertTrue(!usCats.contains("Z"))
+
+    val quickCurrencies = com.example.domain.CurrencyCatalog.quickPresetCurrencies(Locale.US, "BD")
+    assertTrue(quickCurrencies.size in 1..4)
+    assertEquals("BDT", quickCurrencies.first().code)
+
+    assertTrue(
+      CountrySuggestionsCatalog.isSuggestedExchange(
+        code = "DSE",
+        sourceType = com.example.model.ExchangeSourceType.DSE_WEB,
+        sourceUrl = "https://old.dsebd.org/latest_share_price_all.php",
+      )
+    )
+    assertTrue(
+      !CountrySuggestionsCatalog.isSuggestedExchange(
+        code = "DSE",
+        sourceType = com.example.model.ExchangeSourceType.CUSTOM_URL,
+        sourceUrl = "https://custom.example.com/dse.json",
+      )
+    )
+  }
 }

@@ -232,7 +232,7 @@ data class UserPortfolioSettings(
 enum class NavbarStyle(val label: String) {
   NORMAL("Normal"),
   FLOATING_PILL("Modern Floating Pill (Google Photos Style)"),
-  VERTICAL_PILL("Vertical Pill (Bottom Right Corner)");
+  VERTICAL_PILL("Horizontal Right Pill (Bottom Right Corner)");
 
   companion object {
     fun fromRaw(raw: String?): NavbarStyle {

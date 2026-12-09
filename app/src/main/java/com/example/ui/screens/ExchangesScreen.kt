@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Public
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.CountrySuggestionsCatalog
+import com.example.domain.ExchangeSourceValidator
 import com.example.domain.SuggestedExchangePreset
 import com.example.model.ExchangeDatabase
 import com.example.model.ExchangeSourceType
@@ -110,6 +112,15 @@ fun ExchangesScreen(
       sourceUrl: String,
       pullImmediately: Boolean,
     ) -> Unit,
+  onUpdateExchangeSource:
+    (
+      oldCode: String,
+      newCode: String,
+      displayName: String,
+      sourceType: ExchangeSourceType,
+      sourceUrl: String,
+      pullAfterSave: Boolean,
+    ) -> Unit = { _, _, _, _, _, _ -> },
   onImportExchangeFile: (code: String, displayName: String, uri: Uri) -> Unit,
   onAddManualStock:
     (
@@ -129,6 +140,7 @@ fun ExchangesScreen(
   val currency = state.settings.currencySymbol
 
   var showAddExchangeDialog by remember { mutableStateOf(false) }
+  var editingExchange by remember { mutableStateOf<ExchangeDatabase?>(null) }
   var showManualStockDialog by remember { mutableStateOf(false) }
   var showProxyDialog by remember { mutableStateOf(false) }
   var pendingImportTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -340,10 +352,20 @@ fun ExchangesScreen(
         }
       } else {
         items(state.exchanges, key = { it.code }) { exchange ->
+          val isSuggested =
+            remember(exchange.code, exchange.sourceType, exchange.sourceUrl) {
+              CountrySuggestionsCatalog.isSuggestedExchange(
+                code = exchange.code,
+                sourceType = exchange.sourceType,
+                sourceUrl = exchange.sourceUrl,
+              )
+            }
           ExchangeSourceCard(
             exchange = exchange,
+            isSuggested = isSuggested,
             isSyncing = syncingExchangeCode == exchange.code,
             onPull = { onPullExchange(exchange) },
+            onEdit = { editingExchange = exchange },
             onImportFile = {
               pendingImportTarget = exchange.code to exchange.displayName
               onBeforeExternalPicker()
@@ -501,6 +523,24 @@ fun ExchangesScreen(
         filePickerLauncher.launch(arrayOf("text/*", "application/json", "application/csv", "*/*"))
       },
       onDismiss = { showAddExchangeDialog = false },
+    )
+  }
+
+  editingExchange?.let { targetExchange ->
+    EditExchangeDialog(
+      existing = targetExchange,
+      onSave = { newCode, newName, srcType, newUrl, pullNow ->
+        onUpdateExchangeSource(
+          targetExchange.code,
+          newCode,
+          newName,
+          srcType,
+          newUrl,
+          pullNow,
+        )
+        editingExchange = null
+      },
+      onDismiss = { editingExchange = null },
     )
   }
 
@@ -768,8 +808,10 @@ private fun MarketProxyDialog(
 @Composable
 private fun ExchangeSourceCard(
   exchange: ExchangeDatabase,
+  isSuggested: Boolean,
   isSyncing: Boolean,
   onPull: () -> Unit,
+  onEdit: () -> Unit,
   onImportFile: () -> Unit,
   onRemove: () -> Unit,
 ) {
@@ -805,13 +847,35 @@ private fun ExchangeSourceCard(
             )
           }
           Column {
-            Text(
-              text = exchange.displayName,
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Text(
+                text = exchange.displayName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+              )
+              Surface(
+                color =
+                  if (isSuggested) MaterialTheme.colorScheme.primaryContainer
+                  else MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(100.dp),
+              ) {
+                Text(
+                  text = if (isSuggested) "Suggested" else "Manual",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.SemiBold,
+                  color =
+                    if (isSuggested) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onTertiaryContainer,
+                  modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+              }
+            }
             Row(
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -838,8 +902,21 @@ private fun ExchangeSourceCard(
 
         Row(
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+          IconButton(
+            onClick = onEdit,
+            enabled = !isSyncing,
+            modifier = Modifier.size(48.dp).testTag("edit_exchange_${exchange.code}"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Edit,
+              contentDescription = "Edit ${exchange.code} source",
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+          }
+
           IconButton(
             onClick = onRemove,
             enabled = !isSyncing,
@@ -849,7 +926,7 @@ private fun ExchangeSourceCard(
               imageVector = Icons.Rounded.DeleteOutline,
               contentDescription = "Remove ${exchange.code} database",
               tint = MaterialTheme.colorScheme.error,
-              modifier = Modifier.size(20.dp),
+              modifier = Modifier.size(18.dp),
             )
           }
 
@@ -858,10 +935,10 @@ private fun ExchangeSourceCard(
               onClick = onImportFile,
               enabled = !isSyncing,
               shape = RoundedCornerShape(100.dp),
-              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
               Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.size(6.dp))
+              Spacer(modifier = Modifier.size(4.dp))
               Text("Import")
             }
           } else {
@@ -869,7 +946,7 @@ private fun ExchangeSourceCard(
               onClick = onPull,
               enabled = !isSyncing,
               shape = RoundedCornerShape(100.dp),
-              contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
               modifier = Modifier.testTag("pull_exchange_${exchange.code}"),
             ) {
               if (isSyncing) {
@@ -883,7 +960,7 @@ private fun ExchangeSourceCard(
                   modifier = Modifier.size(16.dp),
                 )
               }
-              Spacer(modifier = Modifier.size(6.dp))
+              Spacer(modifier = Modifier.size(4.dp))
               Text(
                 when {
                   isSyncing -> "Pulling..."
@@ -1036,6 +1113,7 @@ private fun AddExchangeDialog(
   var displayName by remember { mutableStateOf("") }
   var sourceUrl by remember { mutableStateOf("") }
   var pullNow by remember { mutableStateOf(true) }
+  var validationError by remember { mutableStateOf<String?>(null) }
 
   AlertDialog(
     onDismissRequest = onDismiss,
@@ -1046,14 +1124,20 @@ private fun AddExchangeDialog(
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
           SegmentedButton(
             selected = isUrlMode,
-            onClick = { isUrlMode = true },
+            onClick = {
+              isUrlMode = true
+              validationError = null
+            },
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
           ) {
             Text("Market URL", maxLines = 1)
           }
           SegmentedButton(
             selected = !isUrlMode,
-            onClick = { isUrlMode = false },
+            onClick = {
+              isUrlMode = false
+              validationError = null
+            },
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
           ) {
             Text("Local File", maxLines = 1)
@@ -1066,6 +1150,7 @@ private fun AddExchangeDialog(
             onValueChange = { raw ->
               val cleaned = raw.trim()
               sourceUrl = cleaned
+              validationError = null
               if (code.isBlank()) {
                 val lower = cleaned.lowercase()
                 when {
@@ -1094,7 +1179,10 @@ private fun AddExchangeDialog(
 
         OutlinedTextField(
           value = code,
-          onValueChange = { code = it.uppercase().take(16) },
+          onValueChange = {
+            code = it.uppercase().take(20)
+            validationError = null
+          },
           label = { Text("Exchange Code (e.g. DSE, LSE, TSX)") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -1104,16 +1192,27 @@ private fun AddExchangeDialog(
 
         OutlinedTextField(
           value = displayName,
-          onValueChange = { displayName = it.take(40) },
+          onValueChange = {
+            displayName = it.take(40)
+            validationError = null
+          },
           label = { Text("Exchange Name (optional)") },
           singleLine = true,
           shape = RoundedCornerShape(16.dp),
           modifier = Modifier.fillMaxWidth(),
         )
 
+        validationError?.let { err ->
+          Text(
+            text = err,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
+
         if (isUrlMode) {
           Text(
-            text = "Automatically extracts symbols, prices & categories from market pages, JSON APIs, or CSV files and arranges them offline.",
+            text = "Validates URL & extracts symbols, prices, and categories offline.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
@@ -1137,19 +1236,127 @@ private fun AddExchangeDialog(
     confirmButton = {
       Button(
         onClick = {
-          val cleanCode = code.trim().uppercase()
-          val cleanName = displayName.trim().ifBlank { cleanCode }
-          if (isUrlMode) {
-            onAddUrlExchange(cleanCode, cleanName, sourceUrl.trim(), pullNow)
+          val srcType = if (isUrlMode) ExchangeSourceType.CUSTOM_URL else ExchangeSourceType.LOCAL_FILE
+          val result = ExchangeSourceValidator.validate(code, displayName, srcType, sourceUrl)
+          if (!result.isValid) {
+            validationError = result.errorMessage ?: "Invalid exchange configuration"
+          } else if (isUrlMode) {
+            onAddUrlExchange(result.normalizedCode, result.normalizedName, result.normalizedUrl, pullNow)
           } else {
-            onPickLocalFile(cleanCode, cleanName)
+            onPickLocalFile(result.normalizedCode, result.normalizedName)
           }
         },
-        enabled = code.isNotBlank() && (!isUrlMode || sourceUrl.startsWith("http", ignoreCase = true)),
+        enabled = code.isNotBlank(),
         shape = RoundedCornerShape(100.dp),
         modifier = Modifier.testTag("confirm_add_exchange_button"),
       ) {
-        Text(if (isUrlMode) "Pull & Save" else "Choose File")
+        Text(if (isUrlMode) "Validate & Save" else "Choose File")
+      }
+    },
+    dismissButton = {
+      TextButton(onClick = onDismiss) { Text("Cancel") }
+    },
+  )
+}
+
+@Composable
+private fun EditExchangeDialog(
+  existing: ExchangeDatabase,
+  onSave: (newCode: String, newName: String, sourceType: ExchangeSourceType, newUrl: String, pullNow: Boolean) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  var code by remember(existing) { mutableStateOf(existing.code) }
+  var displayName by remember(existing) { mutableStateOf(existing.displayName) }
+  var sourceUrl by remember(existing) { mutableStateOf(existing.sourceUrl) }
+  var pullNow by remember { mutableStateOf(existing.sourceType != ExchangeSourceType.LOCAL_FILE) }
+  var validationError by remember { mutableStateOf<String?>(null) }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    shape = RoundedCornerShape(28.dp),
+    title = { Text("Edit ${existing.code} Source", fontWeight = FontWeight.Bold) },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        OutlinedTextField(
+          value = code,
+          onValueChange = {
+            code = it.uppercase().take(20)
+            validationError = null
+          },
+          label = { Text("Exchange Code") },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth().testTag("edit_exchange_code_input"),
+        )
+        OutlinedTextField(
+          value = displayName,
+          onValueChange = {
+            displayName = it.take(40)
+            validationError = null
+          },
+          label = { Text("Display Name") },
+          singleLine = true,
+          shape = RoundedCornerShape(16.dp),
+          modifier = Modifier.fillMaxWidth().testTag("edit_exchange_name_input"),
+        )
+        if (existing.sourceType != ExchangeSourceType.LOCAL_FILE) {
+          OutlinedTextField(
+            value = sourceUrl,
+            onValueChange = {
+              sourceUrl = it.trim()
+              validationError = null
+            },
+            label = { Text("Feed / Endpoint URL") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().testTag("edit_exchange_url_input"),
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text("Sync source after saving", style = MaterialTheme.typography.bodyMedium)
+            Switch(checked = pullNow, onCheckedChange = { pullNow = it })
+          }
+        }
+        validationError?.let { err ->
+          Text(
+            text = err,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+          )
+        }
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = {
+          val result =
+            ExchangeSourceValidator.validate(
+              rawCode = code,
+              rawName = displayName,
+              sourceType = existing.sourceType,
+              rawUrl = sourceUrl,
+            )
+          if (!result.isValid) {
+            validationError = result.errorMessage ?: "Invalid exchange settings"
+          } else {
+            onSave(
+              result.normalizedCode,
+              result.normalizedName,
+              existing.sourceType,
+              result.normalizedUrl,
+              pullNow,
+            )
+          }
+        },
+        shape = RoundedCornerShape(100.dp),
+        modifier = Modifier.testTag("confirm_edit_exchange_button"),
+      ) {
+        Text("Save")
       }
     },
     dismissButton = {

@@ -13,19 +13,26 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.rememberCoroutineScope
+import com.example.domain.CountrySuggestionsCatalog
+import com.example.launcher.LauncherIconManager
 import com.example.notification.MarketBriefNotificationManager
+import com.example.widget.LedgexWidgetsUpdater
+import com.example.widget.WidgetPrivacyManager
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -155,7 +162,14 @@ private enum class ActiveViewKey {
 fun StockFolioApp(
   viewModel: PortfolioViewModel,
   initialAppLockEnabled: Boolean = false,
+  initialNavbarStyle: NavbarStyle = NavbarStyle.NORMAL,
+  initialHideBarsOnScroll: Boolean = false,
+  initialDevUnlocked: Boolean = false,
+  initialRegionCode: String = "BD",
+  widgetDestination: String? = null,
+  onWidgetDestinationConsumed: () -> Unit = {},
   onThemeResolved: (ThemeMode, ColorThemePreset, FontPreset) -> Unit,
+  onNavbarStyleResolved: (NavbarStyle) -> Unit = {},
   onAppLockResolved: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -201,11 +215,19 @@ fun StockFolioApp(
   val coroutineScope = rememberCoroutineScope()
 
   var selectedTab by remember { mutableStateOf(AppTab.OVERVIEW) }
+  var ledgerInitialSubTab by remember { mutableIntStateOf(0) }
   var showMarketsDbScreen by remember { mutableStateOf(false) }
   var isOverviewScrolled by remember { mutableStateOf(false) }
-  var showDevOptions by remember { mutableStateOf(false) }
+  var hideBarsOnScroll by remember { mutableStateOf(initialHideBarsOnScroll) }
+  var barsVisible by remember { mutableStateOf(true) }
+  var showDevOptions by remember { mutableStateOf(initialDevUnlocked) }
+  var selectedRegionCode by remember { mutableStateOf(initialRegionCode) }
   var selectedLauncherIcon by remember {
-    mutableStateOf(prefs.getString("custom_launcher_icon", "default") ?: "default")
+    mutableStateOf(
+      LauncherIconManager.normalizePresetId(
+        prefs.getString("custom_launcher_icon", LauncherIconManager.DEFAULT_ID)
+      )
+    )
   }
   var customAppName by remember {
     mutableStateOf(prefs.getString("custom_app_name", "Ledgex") ?: "Ledgex")
@@ -218,6 +240,47 @@ fun StockFolioApp(
   }
   var marketBriefMinute by remember {
     mutableIntStateOf(prefs.getInt(MarketBriefNotificationManager.PREF_MARKET_BRIEF_MINUTE, 30))
+  }
+  var marketSyncIntervalHours by remember {
+    mutableIntStateOf(
+      MarketBriefNotificationManager.normalizeIntervalHours(
+        prefs.getInt(
+          MarketBriefNotificationManager.PREF_SYNC_INTERVAL_HOURS,
+          MarketBriefNotificationManager.DEFAULT_INTERVAL_HOURS,
+        )
+      )
+    )
+  }
+  var globalWidgetPrivacy by remember {
+    mutableStateOf(WidgetPrivacyManager.isGlobalPrivacyEnabled(context))
+  }
+
+  LaunchedEffect(widgetDestination) {
+    when (widgetDestination) {
+      "overview" -> {
+        showMarketsDbScreen = false
+        selectedTab = AppTab.OVERVIEW
+        onWidgetDestinationConsumed()
+      }
+      "analytics" -> {
+        showMarketsDbScreen = false
+        selectedTab = AppTab.ANALYTICS
+        onWidgetDestinationConsumed()
+      }
+      "holdings" -> {
+        showMarketsDbScreen = false
+        ledgerInitialSubTab = 1
+        selectedTab = AppTab.LEDGER
+        onWidgetDestinationConsumed()
+      }
+    }
+  }
+
+  LaunchedEffect(selectedTab, showMarketsDbScreen, hideBarsOnScroll) {
+    barsVisible = true
+    if (selectedTab != AppTab.LEDGER) {
+      ledgerInitialSubTab = 0
+    }
   }
 
   var showRecordSheet by remember { mutableStateOf(false) }
@@ -301,6 +364,7 @@ fun StockFolioApp(
         success.data.settings.resolvedColorTheme,
         success.data.settings.resolvedFontPreset,
       )
+      onNavbarStyleResolved(success.data.settings.resolvedNavbarStyle)
       onAppLockResolved(success.data.settings.appLockEnabled)
       if (!success.data.settings.appLockEnabled) {
         isLocked = false
@@ -397,16 +461,24 @@ fun StockFolioApp(
 
       val currentSettings = (uiState as? UiState.Success)?.data?.settings
       val currentThemeMode = currentSettings?.resolvedThemeMode ?: ThemeMode.SYSTEM
-      val navbarStyle = currentSettings?.resolvedNavbarStyle ?: NavbarStyle.NORMAL
+      val navbarStyle = currentSettings?.resolvedNavbarStyle ?: initialNavbarStyle
+      val showNavChrome = uiState is UiState.Success && !showMarketsDbScreen
+      val effectiveBarsVisible = !hideBarsOnScroll || barsVisible || showMarketsDbScreen
       val isFloatingPillNavbar =
-        !useNavigationRail && !showMarketsDbScreen && navbarStyle == NavbarStyle.FLOATING_PILL
-      val isVerticalPillNavbar =
-        !useNavigationRail && !showMarketsDbScreen && navbarStyle == NavbarStyle.VERTICAL_PILL
-      val isOverlayNavbar = isFloatingPillNavbar || isVerticalPillNavbar
+        !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.FLOATING_PILL
+      val isRightHorizontalPillNavbar =
+        !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.VERTICAL_PILL
+      val isOverlayNavbar = isFloatingPillNavbar || isRightHorizontalPillNavbar
+      val fabBottomOffset by
+        animateDpAsState(
+          targetValue = if (isOverlayNavbar && effectiveBarsVisible) 76.dp else 8.dp,
+          animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+          label = "fabBottomOffset",
+        )
 
       Row(modifier = Modifier.fillMaxSize()) {
         val navBarContainer = StockFolioThemeTokens.financial.navBarContainer
-        if (useNavigationRail) {
+        if (useNavigationRail && uiState is UiState.Success) {
           NavigationRail(
             modifier = Modifier.fillMaxHeight(),
             containerColor = navBarContainer,
@@ -446,186 +518,196 @@ fun StockFolioApp(
           Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets =
-              if (isOverlayNavbar) WindowInsets(0, 0, 0, 0)
+              if (isOverlayNavbar || !showNavChrome) WindowInsets(0, 0, 0, 0)
               else WindowInsets.navigationBars,
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = {
               SnackbarHost(
                 hostState = snackbarHostState,
                 modifier =
-                  when {
-                    isFloatingPillNavbar -> Modifier.navigationBarsPadding().padding(bottom = 72.dp)
-                    isVerticalPillNavbar ->
-                      Modifier.navigationBarsPadding().padding(end = 82.dp, bottom = 12.dp)
-                    else -> Modifier
+                  if (isOverlayNavbar) {
+                    Modifier.navigationBarsPadding().padding(bottom = fabBottomOffset)
+                  } else {
+                    Modifier
                   },
               )
             },
             topBar = {
-            TopAppBar(
-              windowInsets = WindowInsets.statusBars,
-              colors =
-                TopAppBarDefaults.topAppBarColors(
-                  containerColor = MaterialTheme.colorScheme.background
-                ),
-              navigationIcon = {
-                if (showMarketsDbScreen) {
-                  IconButton(
-                    onClick = { showMarketsDbScreen = false },
-                    modifier = Modifier.size(48.dp).testTag("markets_back_button"),
-                  ) {
-                    Icon(
-                      imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                      contentDescription = "Back",
-                    )
-                  }
-                }
-              },
-              title = {
-                if (showMarketsDbScreen) {
-                  Text(
-                    text = "Market Databases",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                  )
-                } else if (selectedTab == AppTab.OVERVIEW) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                  ) {
-                    RoundStockFolioLogo(
-                      size = 34.dp,
-                      borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                      iconPreset = selectedLauncherIcon,
-                    )
-                    Text(
-                      text = customAppName.ifBlank { "Ledgex" },
-                      style = MaterialTheme.typography.headlineSmall,
-                      fontWeight = FontWeight.Bold,
-                    )
-                  }
-                } else {
-                  Text(
-                    text = selectedTab.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                  )
-                }
-              },
-              actions = {
-                if (currentSettings != null) {
-                  if (currentSettings.appLockEnabled) {
-                    IconButton(
-                      onClick = {
-                        lockErrorMessage = null
-                        hasAutoPromptedForLock = true
-                        isBiometricPromptActive = false
-                        isLocked = true
-                      },
-                      modifier = Modifier.size(48.dp).testTag("topbar_lock_now_button"),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = "Lock Ledgex",
-                      )
-                    }
-                  }
-                  val nextTheme =
-                    when (currentThemeMode) {
-                      ThemeMode.SYSTEM -> ThemeMode.LIGHT
-                      ThemeMode.LIGHT -> ThemeMode.DARK
-                      ThemeMode.DARK -> ThemeMode.SYSTEM
-                    }
-                  val themeIcon =
-                    when (currentThemeMode) {
-                      ThemeMode.SYSTEM -> Icons.Rounded.PhoneAndroid
-                      ThemeMode.LIGHT -> Icons.Rounded.LightMode
-                      ThemeMode.DARK -> Icons.Rounded.DarkMode
-                    }
-                  IconButton(
-                    onClick = { viewModel.setThemeMode(nextTheme) },
-                    modifier = Modifier.size(48.dp).testTag("topbar_theme_cycle_button"),
-                  ) {
-                    Icon(
-                      imageVector = themeIcon,
-                      contentDescription = "Theme: ${currentThemeMode.label}. Tap to switch.",
-                    )
-                  }
-                }
-              },
-            )
-          },
-          floatingActionButton = {
-            if (uiState is UiState.Success &&
-                !showMarketsDbScreen &&
-                selectedTab != AppTab.SETTINGS
-            ) {
-              val isFabExpanded = selectedTab == AppTab.OVERVIEW && !isOverviewScrolled
-              ExtendedFloatingActionButton(
-                onClick = {
-                  editingRecord = null
-                  prefilledHolding = null
-                  prefilledCatalogItem = null
-                  sheetInitialType = RecordType.BUY
-                  showRecordSheet = true
-                },
-                expanded = isFabExpanded,
-                shape = RoundedCornerShape(20.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = {
-                  Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = "Add Record",
-                  )
-                },
-                text = { Text("Add Record", fontWeight = FontWeight.SemiBold) },
-                modifier =
-                  when {
-                    isFloatingPillNavbar -> Modifier.navigationBarsPadding().padding(bottom = 70.dp)
-                    isVerticalPillNavbar ->
-                      Modifier.navigationBarsPadding().padding(end = 74.dp, bottom = 6.dp)
-                    else -> Modifier
-                  }.testTag("fab_add_record"),
-              )
-            }
-          },
-          bottomBar = {
-            if (!useNavigationRail && !showMarketsDbScreen && !isOverlayNavbar) {
-              NavigationBar(
-                windowInsets = WindowInsets.navigationBars,
-                containerColor = navBarContainer,
+              androidx.compose.animation.AnimatedVisibility(
+                visible = effectiveBarsVisible,
+                enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
+                exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
               ) {
-                AppTab.entries.forEach { tab ->
-                  val selected = selectedTab == tab
-                  NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                      showMarketsDbScreen = false
-                      selectedTab = tab
-                    },
-                    icon = {
-                      Icon(
-                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                        contentDescription = tab.title,
+                TopAppBar(
+                  windowInsets = WindowInsets.statusBars,
+                  colors =
+                    TopAppBarDefaults.topAppBarColors(
+                      containerColor = MaterialTheme.colorScheme.background
+                    ),
+                  navigationIcon = {
+                    if (showMarketsDbScreen) {
+                      IconButton(
+                        onClick = { showMarketsDbScreen = false },
+                        modifier = Modifier.size(48.dp).testTag("markets_back_button"),
+                      ) {
+                        Icon(
+                          imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                          contentDescription = "Back",
+                        )
+                      }
+                    }
+                  },
+                  title = {
+                    if (showMarketsDbScreen) {
+                      Text(
+                        text = "Market Databases",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
                       )
-                    },
-                    label = { Text(tab.title, maxLines = 1) },
-                    colors =
-                      NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                      ),
-                    modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
-                  )
+                    } else if (selectedTab == AppTab.OVERVIEW) {
+                      Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                      ) {
+                        RoundStockFolioLogo(
+                          size = 34.dp,
+                          borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                          iconPreset = selectedLauncherIcon,
+                        )
+                        Text(
+                          text = customAppName.ifBlank { "Ledgex" },
+                          style = MaterialTheme.typography.headlineSmall,
+                          fontWeight = FontWeight.Bold,
+                        )
+                      }
+                    } else {
+                      Text(
+                        text = selectedTab.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                      )
+                    }
+                  },
+                  actions = {
+                    if (currentSettings != null) {
+                      if (currentSettings.appLockEnabled) {
+                        IconButton(
+                          onClick = {
+                            lockErrorMessage = null
+                            hasAutoPromptedForLock = true
+                            isBiometricPromptActive = false
+                            isLocked = true
+                          },
+                          modifier = Modifier.size(48.dp).testTag("topbar_lock_now_button"),
+                        ) {
+                          Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = "Lock Ledgex",
+                          )
+                        }
+                      }
+                      val nextTheme =
+                        when (currentThemeMode) {
+                          ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                          ThemeMode.LIGHT -> ThemeMode.DARK
+                          ThemeMode.DARK -> ThemeMode.SYSTEM
+                        }
+                      val themeIcon =
+                        when (currentThemeMode) {
+                          ThemeMode.SYSTEM -> Icons.Rounded.PhoneAndroid
+                          ThemeMode.LIGHT -> Icons.Rounded.LightMode
+                          ThemeMode.DARK -> Icons.Rounded.DarkMode
+                        }
+                      IconButton(
+                        onClick = { viewModel.setThemeMode(nextTheme) },
+                        modifier = Modifier.size(48.dp).testTag("topbar_theme_cycle_button"),
+                      ) {
+                        Icon(
+                          imageVector = themeIcon,
+                          contentDescription = "Theme: ${currentThemeMode.label}. Tap to switch.",
+                        )
+                      }
+                    }
+                  },
+                )
+              }
+            },
+            floatingActionButton = {
+              if (uiState is UiState.Success &&
+                  !showMarketsDbScreen &&
+                  selectedTab != AppTab.SETTINGS
+              ) {
+                val isFabExpanded = selectedTab == AppTab.OVERVIEW && !isOverviewScrolled
+                ExtendedFloatingActionButton(
+                  onClick = {
+                    editingRecord = null
+                    prefilledHolding = null
+                    prefilledCatalogItem = null
+                    sheetInitialType = RecordType.BUY
+                    showRecordSheet = true
+                  },
+                  expanded = isFabExpanded,
+                  shape = RoundedCornerShape(20.dp),
+                  containerColor = MaterialTheme.colorScheme.primary,
+                  contentColor = MaterialTheme.colorScheme.onPrimary,
+                  icon = {
+                    Icon(
+                      imageVector = Icons.Rounded.Add,
+                      contentDescription = "Add Record",
+                    )
+                  },
+                  text = { Text("Add Record", fontWeight = FontWeight.SemiBold) },
+                  modifier =
+                    (if (isOverlayNavbar) {
+                      Modifier.navigationBarsPadding().padding(bottom = fabBottomOffset)
+                    } else {
+                      Modifier
+                    }).testTag("fab_add_record"),
+                )
+              }
+            },
+            bottomBar = {
+              if (!useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.NORMAL) {
+                androidx.compose.animation.AnimatedVisibility(
+                  visible = effectiveBarsVisible,
+                  enter = slideInVertically { it } + fadeIn(),
+                  exit = slideOutVertically { it } + fadeOut(),
+                ) {
+                  NavigationBar(
+                    windowInsets = WindowInsets.navigationBars,
+                    containerColor = navBarContainer,
+                  ) {
+                    AppTab.entries.forEach { tab ->
+                      val selected = selectedTab == tab
+                      NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                          showMarketsDbScreen = false
+                          selectedTab = tab
+                        },
+                        icon = {
+                          Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.title,
+                          )
+                        },
+                        label = { Text(tab.title, maxLines = 1) },
+                        colors =
+                          NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                          ),
+                        modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                      )
+                    }
+                  }
                 }
               }
-            }
-          },
-        ) { innerPadding ->
+            },
+          ) { innerPadding ->
           when (val state = uiState) {
             UiState.Loading -> {
               Box(
@@ -781,12 +863,14 @@ fun StockFolioApp(
                       },
                       isFloatingNavbar = isOverlayNavbar,
                       onScrolledChanged = { scrolled -> isOverviewScrolled = scrolled },
+                      onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
 
                   ActiveViewKey.LEDGER ->
                     LedgerScreen(
                       state = dashboard,
                       isRefreshingQuotes = isRefreshingQuotes,
+                      initialSubTabIndex = ledgerInitialSubTab,
                       onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
                       onEditRecord = { rec ->
                         editingRecord = rec
@@ -811,6 +895,7 @@ fun StockFolioApp(
                       },
                       isFloatingNavbar = isOverlayNavbar,
                       navbarStyle = navbarStyle,
+                      onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
 
                   ActiveViewKey.ANALYTICS ->
@@ -819,6 +904,7 @@ fun StockFolioApp(
                       onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
                       onUpdatePrice = { holding -> priceTargetHolding = holding },
                       isFloatingNavbar = isOverlayNavbar,
+                      onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
 
                   ActiveViewKey.SETTINGS ->
@@ -826,18 +912,41 @@ fun StockFolioApp(
                       state = dashboard,
                       isDriveBusy = isDriveBusy,
                       isRemoteBusy = isRemoteBusy,
+                      selectedRegionCode = selectedRegionCode,
+                      onRegionChange = { regionCode ->
+                        selectedRegionCode = regionCode
+                        prefs.edit().putString("selected_region_code", regionCode).apply()
+                      },
                       onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
                       onColorThemeChange = { preset -> viewModel.setColorTheme(preset) },
                       onFontPresetChange = { preset -> viewModel.setFontPreset(preset) },
-                      onNavbarStyleChange = { style -> viewModel.setNavbarStyle(style) },
+                      onNavbarStyleChange = { style ->
+                        onNavbarStyleResolved(style)
+                        viewModel.setNavbarStyle(style)
+                      },
+                      hideBarsOnScroll = hideBarsOnScroll,
+                      onHideBarsOnScrollChange = { enabled ->
+                        hideBarsOnScroll = enabled
+                        barsVisible = true
+                        prefs.edit().putBoolean("hide_bars_on_scroll", enabled).apply()
+                      },
+                      onApplyLauncherIcon = { iconId ->
+                        val applied = LauncherIconManager.applyIdentity(context, iconId)
+                        selectedLauncherIcon = applied.id
+                        prefs.edit().putString("custom_launcher_icon", applied.id).apply()
+                        viewModel.showMessage(
+                          "Applied '${applied.title}' launcher icon. Phone launcher may take a few seconds to refresh."
+                        )
+                      },
                       onCurrencyChange = { symbol -> viewModel.setCurrencySymbol(symbol) },
                       onAddCategory = { cat -> viewModel.addCategory(cat, dashboard.settings) },
                       onRemoveCategory = { cat -> viewModel.removeCategory(cat, dashboard.settings) },
-                      onRestoreDefaultCategories = {
-                        viewModel.resetDefaultCategories(dashboard.settings)
+                      onRestoreRegionalCategories = {
+                        viewModel.restoreRegionalCategories(
+                          countryCode = selectedRegionCode,
+                          activeExchangeCodes = dashboard.exchanges.map { it.code },
+                        )
                       },
-                      onAddMarket = { mkt -> viewModel.addMarket(mkt, dashboard.settings) },
-                      onRemoveMarket = { mkt -> viewModel.removeMarket(mkt, dashboard.settings) },
                       onAddMarketBoard = { board ->
                         viewModel.addMarketBoard(board, dashboard.settings)
                       },
@@ -939,14 +1048,29 @@ fun StockFolioApp(
                       marketBriefEnabled = marketBriefEnabled,
                       marketBriefHour = marketBriefHour,
                       marketBriefMinute = marketBriefMinute,
-                      onMarketBriefScheduleChange = { enabled, hour, minute ->
+                      marketSyncIntervalHours = marketSyncIntervalHours,
+                      onMarketBriefScheduleChange = { enabled, hour, minute, intervalHours ->
+                        val normalizedInterval =
+                          MarketBriefNotificationManager.normalizeIntervalHours(intervalHours)
                         marketBriefEnabled = enabled
                         marketBriefHour = hour
                         marketBriefMinute = minute
-                        MarketBriefNotificationManager.scheduleDailyMarketBrief(context, hour, minute, enabled)
+                        marketSyncIntervalHours = normalizedInterval
+                        MarketBriefNotificationManager.scheduleDailyMarketBrief(
+                          context = context,
+                          hour = hour,
+                          minute = minute,
+                          enabled = enabled,
+                          intervalHours = normalizedInterval,
+                        )
                         val msg =
-                          if (enabled) "Daily market check scheduled at ${String.format(java.util.Locale.US, "%02d:%02d", hour, minute)}"
-                          else "Daily market brief disabled"
+                          if (enabled) {
+                            "Market sync scheduled every ${normalizedInterval}h from ${
+                              String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
+                            } (${MarketBriefNotificationManager.localTimezoneSummary()})"
+                          } else {
+                            "Scheduled regional market sync disabled"
+                          }
                         viewModel.showMessage(msg)
                       },
                       onPullMarketAndSendBriefNow = { onFinished ->
@@ -954,7 +1078,7 @@ fun StockFolioApp(
                           val res = MarketBriefNotificationManager.checkMarketAndSendBrief(context, viewModel.repository)
                           res.fold(
                             onSuccess = { summary ->
-                              viewModel.showMessage("✓ Market DB synced & brief sent!")
+                              viewModel.showMessage("Market DB synced & brief sent")
                               onFinished(true, summary)
                             },
                             onFailure = { err ->
@@ -964,29 +1088,59 @@ fun StockFolioApp(
                           )
                         }
                       },
+                      globalWidgetPrivacy = globalWidgetPrivacy,
+                      onGlobalWidgetPrivacyChange = { enabled ->
+                        globalWidgetPrivacy = enabled
+                        WidgetPrivacyManager.setGlobalPrivacyEnabled(context, enabled)
+                        LedgexWidgetsUpdater.refreshAllWidgets(context)
+                        viewModel.showMessage(
+                          if (enabled) "Global Widget Privacy Mode enabled — all widgets masked"
+                          else "Global Widget Privacy Mode disabled — widgets obey corner eye toggles"
+                        )
+                      },
+                      onResetWidgetsHidden = {
+                        WidgetPrivacyManager.clearAllRevealedWidgets(context)
+                        LedgexWidgetsUpdater.refreshAllWidgets(context)
+                        viewModel.showMessage("All home-screen widgets masked immediately")
+                      },
                       showDevOptions = showDevOptions,
                       selectedLauncherIcon = selectedLauncherIcon,
-                      onSelectLauncherIcon = { iconId ->
-                        selectedLauncherIcon = iconId
-                      },
                       customAppName = customAppName,
-                      onCustomAppNameChange = { name ->
-                        customAppName = name
-                      },
-                      onApplyCustomIconAndName = { iconId, name ->
-                        selectedLauncherIcon = iconId
-                        customAppName = name.ifBlank { "Ledgex" }
+                      onApplyDisguiseIdentity = { disguiseId, inAppName ->
+                        val applied = LauncherIconManager.applyIdentity(context, disguiseId)
+                        selectedLauncherIcon = applied.id
+                        customAppName = inAppName.ifBlank { applied.launcherLabel }
                         prefs.edit()
-                          .putString("custom_launcher_icon", iconId)
+                          .putString("custom_launcher_icon", applied.id)
                           .putString("custom_app_name", customAppName)
                           .apply()
-                        viewModel.showMessage("✓ Launcher icon set to '$iconId' & app name set to '$customAppName'!")
+                        viewModel.showMessage(
+                          "Applied '${applied.launcherLabel}' disguise identity. Launcher icon & label will update shortly."
+                        )
+                      },
+                      onRestoreOriginalIdentity = {
+                        val applied =
+                          LauncherIconManager.applyIdentity(context, LauncherIconManager.DEFAULT_ID)
+                        selectedLauncherIcon = applied.id
+                        customAppName = "Ledgex"
+                        prefs.edit()
+                          .putString("custom_launcher_icon", applied.id)
+                          .putString("custom_app_name", "Ledgex")
+                          .apply()
+                        viewModel.showMessage("Restored original LedgeX launcher icon & title")
+                      },
+                      onLockHiddenSettings = {
+                        showDevOptions = false
+                        prefs.edit().putBoolean("dev_options_unlocked", false).apply()
+                        viewModel.showMessage("Hidden settings locked")
                       },
                       onDevUnlocked = {
                         showDevOptions = true
-                        viewModel.showMessage("🎉 Developer Options Unlocked! Vertical Navbar & Explosive Icons available.")
+                        prefs.edit().putBoolean("dev_options_unlocked", true).apply()
+                        viewModel.showMessage("Hidden settings & App Disguise unlocked!")
                       },
                       isFloatingNavbar = isOverlayNavbar,
+                      onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
 
                   ActiveViewKey.MARKETS_DB ->
@@ -1013,6 +1167,9 @@ fun StockFolioApp(
                       onPullExchange = { ex -> viewModel.pullExchangeDatabase(ex) },
                       onAddCustomExchange = { code, name, srcType, url, pullNow ->
                         viewModel.addCustomExchange(code, name, srcType, url, pullNow)
+                      },
+                      onUpdateExchangeSource = { oldCode, newCode, name, srcType, url, pullAfterSave ->
+                        viewModel.updateExchangeSource(oldCode, newCode, name, srcType, url, pullAfterSave)
                       },
                       onImportExchangeFile = { code, name, uri ->
                         suppressNextBackgroundLock = false
@@ -1052,6 +1209,7 @@ fun StockFolioApp(
                     viewModel.enrichCatalogSecurity(exCode, sym)
                   },
                   settings = dashboard.settings,
+                  availableExchangeCodes = dashboard.exchanges.map { it.code },
                   accounts = dashboard.accounts,
                   selectedAccountId = dashboard.selectedAccountId,
                   cashBalance = dashboard.analytics.cashBalance,
@@ -1107,7 +1265,12 @@ fun StockFolioApp(
         }
 
         // Google Photos style transparent floating capsule navbar rendered over content
-        if (isFloatingPillNavbar) {
+        androidx.compose.animation.AnimatedVisibility(
+          visible = isFloatingPillNavbar && effectiveBarsVisible,
+          enter = slideInVertically { it } + fadeIn(),
+          exit = slideOutVertically { it } + fadeOut(),
+          modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
           Surface(
             shape = RoundedCornerShape(100.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
@@ -1119,8 +1282,7 @@ fun StockFolioApp(
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
               ),
             modifier =
-              Modifier.align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+              Modifier.navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
                 .testTag("floating_pill_navbar"),
           ) {
@@ -1188,11 +1350,16 @@ fun StockFolioApp(
           }
         }
 
-        // Bottom-right vertical floating pill navbar
-        if (isVerticalPillNavbar) {
+        // Bottom-right horizontal floating pill navbar
+        androidx.compose.animation.AnimatedVisibility(
+          visible = isRightHorizontalPillNavbar && effectiveBarsVisible,
+          enter = slideInVertically { it } + fadeIn(),
+          exit = slideOutVertically { it } + fadeOut(),
+          modifier = Modifier.align(Alignment.BottomEnd),
+        ) {
           Surface(
             shape = RoundedCornerShape(100.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.88f),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
             tonalElevation = 8.dp,
             shadowElevation = 10.dp,
             border =
@@ -1201,15 +1368,14 @@ fun StockFolioApp(
                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
               ),
             modifier =
-              Modifier.align(Alignment.BottomEnd)
-                .navigationBarsPadding()
+              Modifier.navigationBarsPadding()
                 .padding(end = 14.dp, bottom = 14.dp)
                 .testTag("vertical_pill_navbar"),
           ) {
-            Column(
-              modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-              verticalArrangement = Arrangement.spacedBy(6.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalAlignment = Alignment.CenterVertically,
             ) {
               AppTab.entries.forEach { tab ->
                 val selected = selectedTab == tab
@@ -1218,14 +1384,14 @@ fun StockFolioApp(
                     targetValue =
                       if (selected) MaterialTheme.colorScheme.primaryContainer
                       else Color.Transparent,
-                    label = "verticalPillBg",
+                    label = "rightPillBg",
                   )
                 val itemFg by
                   animateColorAsState(
                     targetValue =
                       if (selected) MaterialTheme.colorScheme.onPrimaryContainer
                       else MaterialTheme.colorScheme.onSurfaceVariant,
-                    label = "verticalPillFg",
+                    label = "rightPillFg",
                   )
                 Surface(
                   color = itemBg,

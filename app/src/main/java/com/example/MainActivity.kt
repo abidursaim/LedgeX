@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -15,17 +16,24 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.PortfolioRepository
+import com.example.domain.CountrySuggestionsCatalog
 import com.example.model.ColorThemePreset
 import com.example.model.FontPreset
+import com.example.model.NavbarStyle
 import com.example.model.ThemeMode
 import com.example.ui.PortfolioViewModel
 import com.example.ui.StockFolioApp
 import com.example.ui.theme.StockFolioTheme
+import com.example.widget.BaseLedgexWidgetProvider
 
 class MainActivity : FragmentActivity() {
+  private var widgetDestinationState by mutableStateOf<String?>(null)
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    widgetDestinationState = intent?.getStringExtra(BaseLedgexWidgetProvider.EXTRA_NAV_DESTINATION)
+
     val prefs = applicationContext.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
     val initialTheme =
       ThemeMode.fromRaw(prefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name)
@@ -37,6 +45,18 @@ class MainActivity : FragmentActivity() {
       FontPreset.fromRaw(
         prefs.getString("font_preset", FontPreset.JAKARTA.name) ?: FontPreset.JAKARTA.name
       )
+    val initialNavbarStyle =
+      NavbarStyle.fromRaw(
+        prefs.getString("navbar_style", NavbarStyle.NORMAL.name) ?: NavbarStyle.NORMAL.name
+      )
+    val initialHideBarsOnScroll = prefs.getBoolean("hide_bars_on_scroll", false)
+    val initialDevUnlocked = prefs.getBoolean("dev_options_unlocked", false)
+    val initialRegionCode =
+      prefs
+        .getString("selected_region_code", null)
+        ?.takeIf { it.isNotBlank() }
+        ?: CountrySuggestionsCatalog.detectBestRegion(applicationContext).countryCode
+
     val initialAppLockEnabled = prefs.getBoolean("app_lock_enabled", false)
     if (initialAppLockEnabled) {
       window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -68,6 +88,12 @@ class MainActivity : FragmentActivity() {
         StockFolioApp(
           viewModel = viewModel,
           initialAppLockEnabled = initialAppLockEnabled,
+          initialNavbarStyle = initialNavbarStyle,
+          initialHideBarsOnScroll = initialHideBarsOnScroll,
+          initialDevUnlocked = initialDevUnlocked,
+          initialRegionCode = initialRegionCode,
+          widgetDestination = widgetDestinationState,
+          onWidgetDestinationConsumed = { widgetDestinationState = null },
           onThemeResolved = { mode, colorPreset, fontPreset ->
             activeThemeMode = mode
             activeColorTheme = colorPreset
@@ -79,6 +105,9 @@ class MainActivity : FragmentActivity() {
               .putString("font_preset", fontPreset.name)
               .apply()
           },
+          onNavbarStyleResolved = { style ->
+            prefs.edit().putString("navbar_style", style.name).apply()
+          },
           onAppLockResolved = { appLockEnabled ->
             prefs.edit().putBoolean("app_lock_enabled", appLockEnabled).apply()
             if (appLockEnabled) {
@@ -89,6 +118,15 @@ class MainActivity : FragmentActivity() {
           },
         )
       }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    val route = intent.getStringExtra(BaseLedgexWidgetProvider.EXTRA_NAV_DESTINATION)
+    if (!route.isNullOrBlank()) {
+      widgetDestinationState = route
     }
   }
 }

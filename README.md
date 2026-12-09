@@ -13,7 +13,7 @@
 
 <p align="center">
   <a href="https://github.com/abidursaim/LedgeX-/releases">
-    <img src="https://img.shields.io/badge/Version-v2.7-2563EB?style=flat-square" alt="Version v2.7">
+    <img src="https://img.shields.io/badge/Version-v2.7.1-2563EB?style=flat-square" alt="Version v2.7.1">
   </a>
   <a href="https://github.com/abidursaim/LedgeX-">
     <img src="https://img.shields.io/badge/GitHub-Repository-181717?style=flat-square&logo=github" alt="GitHub">
@@ -76,9 +76,9 @@ LedgeX is an offline-first Android stock portfolio and investment ledger built w
 
 ### Download
 
-Check the [GitHub Releases](https://github.com/abidursaim/LedgeX-/releases) page for versioned APK builds (e.g., `LedgeX-v2.7-debug.apk`).
+Check the [GitHub Releases](https://github.com/abidursaim/LedgeX-/releases) page for versioned APK builds (e.g., `LedgeX-v2.7.1-debug.apk`).
 
-To publish a new version on GitHub, bump `versionName` and `versionCode` in `app/build.gradle.kts` (and optionally push a `v*` tag such as `git tag v2.7 && git push origin v2.7`) — GitHub Actions automatically runs tests, builds the versioned APK, and publishes the release.
+To publish a new version on GitHub, bump `versionName` and `versionCode` in `app/build.gradle.kts` (and optionally push a `v*` tag such as `git tag v2.7.1 && git push origin v2.7.1`) — GitHub Actions automatically runs tests, builds the versioned APK, and publishes the release.
 
 ### Build from Source
 

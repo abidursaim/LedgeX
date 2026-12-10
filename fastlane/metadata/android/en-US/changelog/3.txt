@@ -1,0 +1,10 @@
+
+LedgeX v3.0
+
+• Improved portfolio management and investment tracking.
+• Added multi-account transaction management.
+• Enhanced portfolio analytics and performance insights.
+• Added support for DSE, CSE, NASDAQ, and NYSE market data.
+• Introduced additional themes and customization options.
+• Improved privacy, security, and backup functionality.
+• Added home screen widgets and other usability improvements.

@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,24 +33,17 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
@@ -63,7 +55,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -144,9 +135,9 @@ fun SettingsMarketBriefCard(
       }
     }
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(24.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(24.dp),
     modifier = modifier.fillMaxWidth(),
   ) {
     Column(
@@ -191,7 +182,7 @@ fun SettingsMarketBriefCard(
           }
         }
 
-        Switch(
+        AppSwitch(
           checked = marketBriefEnabled,
           onCheckedChange = { enabled ->
             if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -202,7 +193,7 @@ fun SettingsMarketBriefCard(
                 ) == PackageManager.PERMISSION_GRANTED
               if (!hasPerm) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                return@Switch
+                return@AppSwitch
               }
             }
             pushScheduleUpdate(enabled, currentTimes, customMode, currentInterval)
@@ -224,7 +215,8 @@ fun SettingsMarketBriefCard(
       // Active Local Timezone Badge
       Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(14.dp),
+        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
+        border = adaptiveContainerBorder(),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(
@@ -253,7 +245,7 @@ fun SettingsMarketBriefCard(
         }
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
       // Schedule Mode Toggle: Manual Clock Times vs Hourly Interval
       SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -305,23 +297,21 @@ fun SettingsMarketBriefCard(
 
           currentTimes.forEachIndexed { index, slot ->
             val slotLabel = MarketBriefNotificationManager.ordinalSlotLabel(index)
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainerHigh,
-              shape = RoundedCornerShape(18.dp),
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-              modifier =
-                Modifier.fillMaxWidth()
-                  .clip(RoundedCornerShape(18.dp))
-                  .clickable {
-                    pickerTarget =
-                      TimePickerTarget(
-                        slotIndex = index,
-                        initialHour = slot.normalizedHour,
-                        initialMinute = slot.normalizedMinute,
-                        title = "Set $slotLabel Sync Brief Time",
-                      )
-                  }
-                  .testTag("brief_slot_card_$index"),
+            AppCard(
+              onClick = {
+                pickerTarget =
+                  TimePickerTarget(
+                    slotIndex = index,
+                    initialHour = slot.normalizedHour,
+                    initialMinute = slot.normalizedMinute,
+                    title = "Set $slotLabel Sync Brief Time",
+                  )
+              },
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+              materialShape = RoundedCornerShape(18.dp),
+              materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+              fluentCornerRadius = 6.dp,
+              modifier = Modifier.fillMaxWidth().testTag("brief_slot_card_$index"),
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -330,7 +320,7 @@ fun SettingsMarketBriefCard(
               ) {
                 Surface(
                   color = MaterialTheme.colorScheme.primaryContainer,
-                  shape = RoundedCornerShape(10.dp),
+                  shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
                 ) {
                   Text(
                     text = slotLabel,
@@ -385,7 +375,7 @@ fun SettingsMarketBriefCard(
           }
 
           if (currentTimes.size < MarketBriefNotificationManager.MAX_BRIEF_SLOTS) {
-            OutlinedButton(
+            AppOutlinedButton(
               onClick = {
                 val suggestedHour =
                   when (currentTimes.size) {
@@ -402,7 +392,7 @@ fun SettingsMarketBriefCard(
                       "Add ${MarketBriefNotificationManager.ordinalSlotLabel(currentTimes.size)} Brief Time",
                   )
               },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.fillMaxWidth().testTag("add_brief_time_button"),
             ) {
               Icon(
@@ -435,14 +425,14 @@ fun SettingsMarketBriefCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             presetPairs.forEach { (label, presetList) ->
-              FilterChip(
+              AppFilterChip(
                 selected = currentTimes == presetList,
                 onClick = {
                   pushScheduleUpdate(marketBriefEnabled, presetList, true, currentInterval)
                   statusMessage = "Brief times set to $label."
                 },
                 label = { Text(label) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
               )
             }
           }
@@ -463,37 +453,35 @@ fun SettingsMarketBriefCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             intervalOptions.forEach { (hours, label) ->
-              FilterChip(
+              AppFilterChip(
                 selected = currentInterval == hours,
                 onClick = {
                   pushScheduleUpdate(marketBriefEnabled, currentTimes, false, hours)
                   statusMessage = "Sync interval set to $label."
                 },
                 label = { Text(label) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("sync_interval_${hours}h"),
               )
             }
           }
 
           val anchorSlot = currentTimes.first()
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            modifier =
-              Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .clickable {
-                  pickerTarget =
-                    TimePickerTarget(
-                      slotIndex = 0,
-                      initialHour = anchorSlot.normalizedHour,
-                      initialMinute = anchorSlot.normalizedMinute,
-                      title = "Set Sync Start Time",
-                    )
-                }
-                .testTag("interval_anchor_clock_card"),
+          AppCard(
+            onClick = {
+              pickerTarget =
+                TimePickerTarget(
+                  slotIndex = 0,
+                  initialHour = anchorSlot.normalizedHour,
+                  initialMinute = anchorSlot.normalizedMinute,
+                  title = "Set Sync Start Time",
+                )
+            },
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            materialShape = RoundedCornerShape(18.dp),
+            materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            fluentCornerRadius = 6.dp,
+            modifier = Modifier.fillMaxWidth().testTag("interval_anchor_clock_card"),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -531,9 +519,10 @@ fun SettingsMarketBriefCard(
       )
 
       // Live 5-Metric Brief Notification Preview
-      OutlinedCard(
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      AppCard(
+        materialShape = RoundedCornerShape(16.dp),
+        materialColors = CardDefaults.outlinedCardColors(),
+        materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(
@@ -582,7 +571,7 @@ fun SettingsMarketBriefCard(
         }
       }
 
-      FilledTonalButton(
+      AppFilledTonalButton(
         onClick = {
           isPullingNow = true
           statusMessage = "Syncing active holdings from exchange sources..."
@@ -594,7 +583,7 @@ fun SettingsMarketBriefCard(
           }
         },
         enabled = !isPullingNow,
-        shape = RoundedCornerShape(16.dp),
+        materialShape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().testTag("send_test_market_brief_button"),
       ) {
         if (isPullingNow) {
@@ -676,9 +665,9 @@ private fun GoogleClockTimePickerDialog(
     )
   var showDial by remember { mutableStateOf(true) }
 
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
+    materialShape = RoundedCornerShape(28.dp),
     title = {
       Text(
         text = title,
@@ -714,10 +703,10 @@ private fun GoogleClockTimePickerDialog(
           )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-          TextButton(onClick = onDismiss) {
+          AppTextButton(onClick = onDismiss) {
             Text("Cancel")
           }
-          TextButton(
+          AppTextButton(
             onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
             modifier = Modifier.testTag("confirm_clock_time_button"),
           ) {

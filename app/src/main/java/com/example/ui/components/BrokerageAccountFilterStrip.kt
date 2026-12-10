@@ -12,7 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +39,7 @@ fun BrokerageAccountFilterStrip(
     horizontalArrangement = Arrangement.spacedBy(8.dp),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    FilterChip(
+    AppFilterChip(
       selected = selectedAccountId.isBlank(),
       onClick = { onSelectAccount("") },
       leadingIcon = {
@@ -57,13 +56,13 @@ fun BrokerageAccountFilterStrip(
           fontWeight = if (selectedAccountId.isBlank()) FontWeight.Bold else FontWeight.Medium,
         )
       },
-      shape = RoundedCornerShape(100.dp),
+      materialShape = RoundedCornerShape(100.dp),
       modifier = Modifier.testTag("account_filter_all"),
     )
 
     accounts.forEach { account ->
       val selected = selectedAccountId == account.id
-      FilterChip(
+      AppFilterChip(
         selected = selected,
         onClick = { onSelectAccount(if (selected) "" else account.id) },
         leadingIcon = {
@@ -79,7 +78,7 @@ fun BrokerageAccountFilterStrip(
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
           )
         },
-        shape = RoundedCornerShape(100.dp),
+        materialShape = RoundedCornerShape(100.dp),
         modifier = Modifier.testTag("account_filter_${account.id}"),
       )
     }

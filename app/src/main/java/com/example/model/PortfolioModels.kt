@@ -23,6 +23,21 @@ enum class ThemeMode(val label: String) {
   }
 }
 
+enum class AppThemeStyle(val label: String, val subtitle: String) {
+  MATERIAL("Material 3 (Default)", "Dynamic Material You & Expressive surfaces"),
+  FLUENT("Windows 11 (Fluent)", "WinUI 3 Acrylic surfaces & crisp rim borders"),
+  KOMI("Komi (Retro Store)", "Pixel typography, vintage paper & hard ink shadows");
+
+  companion object {
+    fun fromRaw(raw: String): AppThemeStyle =
+      when {
+        raw.equals("COMI", ignoreCase = true) -> KOMI
+        raw.equals("IOS", ignoreCase = true) -> MATERIAL
+        else -> entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: MATERIAL
+      }
+  }
+}
+
 enum class ColorThemePreset(val label: String, val previewHex: Long) {
   DYNAMIC("Dynamic", 0xFF6750A4),
   EMERALD("Emerald", 0xFF0A6847),
@@ -231,8 +246,7 @@ data class UserPortfolioSettings(
 
 enum class NavbarStyle(val label: String) {
   NORMAL("Normal"),
-  FLOATING_PILL("Modern Floating Pill (Google Photos Style)"),
-  VERTICAL_PILL("Horizontal Right Pill (Bottom Right Corner)");
+  FLOATING_PILL("Modern Floating Pill (Google Photos Style)");
 
   companion object {
     fun fromRaw(raw: String?): NavbarStyle {

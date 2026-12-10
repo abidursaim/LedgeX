@@ -5,7 +5,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,16 +27,13 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,11 +54,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.launcher.LauncherIconManager
 import com.example.launcher.LauncherIdentityOption
+import com.example.model.AppThemeStyle
 import com.example.model.ColorThemePreset
 import com.example.model.FontPreset
 import com.example.model.NavbarStyle
 import com.example.model.ThemeMode
 import com.example.model.UserPortfolioSettings
+import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.displayFontForPreset
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,9 +87,9 @@ fun SettingsAppearanceCard(
   }
   var iconAppliedFeedback by remember { mutableStateOf<String?>(null) }
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(24.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(24.dp),
     modifier = modifier.fillMaxWidth(),
   ) {
     Column(
@@ -138,7 +136,7 @@ fun SettingsAppearanceCard(
         }
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
       Text(
         text = "Color Theme",
@@ -163,8 +161,8 @@ fun SettingsAppearanceCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier =
-              Modifier.clip(RoundedCornerShape(14.dp))
-                .clickable { onColorThemeChange(preset) }
+              Modifier.clip(adaptiveShape(14.dp, fluentCorner = 6.dp))
+                .adaptiveClickable { onColorThemeChange(preset) }
                 .padding(horizontal = 4.dp, vertical = 4.dp)
                 .testTag("color_theme_${preset.name.lowercase()}"),
           ) {
@@ -222,7 +220,7 @@ fun SettingsAppearanceCard(
         }
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
       Text(
         text = "Expressive Font Style",
@@ -237,21 +235,24 @@ fun SettingsAppearanceCard(
         FontPreset.entries.forEach { preset ->
           val selected = settings.resolvedFontPreset == preset
           val previewFamily = displayFontForPreset(preset)
-          Surface(
-            color =
-              if (selected) MaterialTheme.colorScheme.primaryContainer
-              else MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor =
-              if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-              else MaterialTheme.colorScheme.onSurface,
-            border =
+          val presetTint =
+            if (selected) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHigh
+          val presetContent =
+            if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurface
+          AppCard(
+            onClick = { onFontPresetChange(preset) },
+            selected = selected,
+            materialContainerColor = presetTint,
+            materialContentColor = presetContent,
+            materialBorder =
               if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
               else null,
-            shape = RoundedCornerShape(18.dp),
-            modifier =
-              Modifier.clip(RoundedCornerShape(18.dp))
-                .clickable { onFontPresetChange(preset) }
-                .testTag("font_preset_${preset.name.lowercase()}"),
+            materialShape = RoundedCornerShape(18.dp),
+            tintColor = presetTint,
+            fluentCornerRadius = 6.dp,
+            modifier = Modifier.testTag("font_preset_${preset.name.lowercase()}"),
           ) {
             Column(
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -284,23 +285,17 @@ fun SettingsAppearanceCard(
         }
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
       Text(
         text = "Navigation Bar Style",
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
       )
-      val availableNavbarStyles =
-        remember(isDevUnlocked) {
-          if (isDevUnlocked) NavbarStyle.entries
-          else listOf(NavbarStyle.NORMAL, NavbarStyle.FLOATING_PILL)
-        }
+      val availableNavbarStyles = remember { NavbarStyle.entries }
 
       Text(
-        text =
-          if (isDevUnlocked) "Pick a docked bar, centered floating pill, or compact bottom-right horizontal pill."
-          else "Pick a docked bar or centered floating pill.",
+        text = "Pick a docked bar or centered floating pill.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
@@ -326,26 +321,27 @@ fun SettingsAppearanceCard(
             when (style) {
               NavbarStyle.NORMAL -> "Normal"
               NavbarStyle.FLOATING_PILL -> "Center Pill"
-              NavbarStyle.VERTICAL_PILL -> "Right Pill"
             }
           val shortSubtitle =
             when (style) {
               NavbarStyle.NORMAL -> "Docked bar"
               NavbarStyle.FLOATING_PILL -> "Floating row"
-              NavbarStyle.VERTICAL_PILL -> "Right-side row"
             }
 
-          Surface(
-            color = cardBg,
-            contentColor = contentColor,
-            shape = RoundedCornerShape(18.dp),
-            border =
+          val isMaterial = LocalDesignTokens.current.style == AppThemeStyle.MATERIAL
+          AppCard(
+            onClick = { onNavbarStyleChange(style) },
+            selected = selected,
+            materialContainerColor = cardBg,
+            materialContentColor = contentColor,
+            materialShape = RoundedCornerShape(18.dp),
+            materialBorder =
               if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
               else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+            tintColor = cardBg,
+            fluentCornerRadius = 6.dp,
             modifier =
               Modifier.weight(1f)
-                .clip(RoundedCornerShape(18.dp))
-                .clickable { onNavbarStyleChange(style) }
                 .testTag("navbar_style_${style.name.lowercase()}"),
           ) {
             Column(
@@ -357,11 +353,9 @@ fun SettingsAppearanceCard(
                 modifier =
                   Modifier.fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(adaptiveShape(12.dp, fluentCorner = 4.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f)),
-                contentAlignment =
-                  if (style == NavbarStyle.VERTICAL_PILL) Alignment.BottomEnd
-                  else Alignment.BottomCenter,
+                contentAlignment = Alignment.BottomCenter,
               ) {
                 when (style) {
                   NavbarStyle.NORMAL -> {
@@ -389,8 +383,8 @@ fun SettingsAppearanceCard(
                   NavbarStyle.FLOATING_PILL -> {
                     Surface(
                       color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                      shape = RoundedCornerShape(100.dp),
-                      shadowElevation = 2.dp,
+                      shape = adaptivePillShape(),
+                      shadowElevation = if (isMaterial) 2.dp else 0.dp,
                       modifier =
                         Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                           .height(14.dp)
@@ -405,34 +399,6 @@ fun SettingsAppearanceCard(
                             modifier =
                               Modifier.width(if (idx == 0) 11.dp else 5.dp)
                                 .height(5.dp)
-                                .clip(CircleShape)
-                                .background(
-                                  if (idx == 0) MaterialTheme.colorScheme.primary
-                                  else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                )
-                          )
-                        }
-                      }
-                    }
-                  }
-                  NavbarStyle.VERTICAL_PILL -> {
-                    Surface(
-                      color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                      shape = RoundedCornerShape(100.dp),
-                      shadowElevation = 2.dp,
-                      modifier =
-                        Modifier.padding(end = 5.dp, bottom = 5.dp)
-                          .width(56.dp)
-                          .height(14.dp),
-                    ) {
-                      Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                      ) {
-                        repeat(4) { idx ->
-                          Box(
-                            modifier =
-                              Modifier.size(if (idx == 0) 6.dp else 4.dp)
                                 .clip(CircleShape)
                                 .background(
                                   if (idx == 0) MaterialTheme.colorScheme.primary
@@ -496,55 +462,37 @@ fun SettingsAppearanceCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        Switch(
+        AppSwitch(
           checked = hideBarsOnScroll,
           onCheckedChange = onHideBarsOnScrollChange,
           modifier = Modifier.testTag("hide_bars_on_scroll_switch"),
         )
       }
 
-      if (isDevUnlocked) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
-        // Stock-Market Launcher Icon Switcher (Real Android Activity Aliases)
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Launcher Icon Theme",
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-              text = "Switch your Android home-screen app icon between custom stock-market emblems.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-          }
-          Surface(
-            color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(100.dp),
-          ) {
-            Text(
-              text = "HIDDEN",
-              style = MaterialTheme.typography.labelSmall,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onPrimaryContainer,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-            )
-          }
-        }
+      // Stock-Market Launcher Icon Switcher (Real Android Activity Aliases)
+      Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+          text = "Launcher Icon Theme",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          text = "Switch your Android home-screen app icon between custom stock-market emblems.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
 
       val previewOption: LauncherIdentityOption =
         remember(pendingStockIcon) { LauncherIconManager.findOption(pendingStockIcon) }
 
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+      AppCard(
+        materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+        materialShape = RoundedCornerShape(20.dp),
+        materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        tintColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
         modifier = Modifier.fillMaxWidth().testTag("launcher_icon_live_preview"),
       ) {
         Row(
@@ -578,25 +526,27 @@ fun SettingsAppearanceCard(
       ) {
         LauncherIconManager.stockIconOptions.forEach { opt ->
           val isSelected = pendingStockIcon == opt.id
-          Surface(
-            color =
-              if (isSelected) MaterialTheme.colorScheme.primaryContainer
-              else MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor =
-              if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
-              else MaterialTheme.colorScheme.onSurface,
-            shape = RoundedCornerShape(16.dp),
-            border =
+          val optTint =
+            if (isSelected) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceContainerHigh
+          val optContent =
+            if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
+            else MaterialTheme.colorScheme.onSurface
+          AppCard(
+            onClick = {
+              pendingStockIcon = opt.id
+              iconAppliedFeedback = null
+            },
+            selected = isSelected,
+            materialContainerColor = optTint,
+            materialContentColor = optContent,
+            materialShape = RoundedCornerShape(16.dp),
+            materialBorder =
               if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
               else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            modifier =
-              Modifier.width(106.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .clickable {
-                  pendingStockIcon = opt.id
-                  iconAppliedFeedback = null
-                }
-                .testTag("launcher_icon_preset_${opt.id}"),
+            tintColor = optTint,
+            fluentCornerRadius = 6.dp,
+            modifier = Modifier.width(106.dp).testTag("launcher_icon_preset_${opt.id}"),
           ) {
             Column(
               modifier = Modifier.padding(10.dp),
@@ -626,14 +576,14 @@ fun SettingsAppearanceCard(
         }
       }
 
-      Button(
+      AppButton(
         onClick = {
           onApplyLauncherIcon(pendingStockIcon)
           val chosen = LauncherIconManager.findOption(pendingStockIcon)
           iconAppliedFeedback =
             "Applied '${chosen.title}' launcher icon. Some launchers take a few seconds to refresh their icon cache."
         },
-        shape = RoundedCornerShape(16.dp),
+        materialShape = RoundedCornerShape(16.dp),
         modifier = Modifier.fillMaxWidth().testTag("apply_launcher_icon_button"),
       ) {
         Icon(
@@ -647,9 +597,11 @@ fun SettingsAppearanceCard(
 
         AnimatedVisibility(visible = iconAppliedFeedback != null) {
           iconAppliedFeedback?.let { feedback ->
-            Surface(
-              color = MaterialTheme.colorScheme.primaryContainer,
-              shape = RoundedCornerShape(12.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.primaryContainer,
+              materialShape = RoundedCornerShape(12.dp),
+              tintColor = MaterialTheme.colorScheme.primaryContainer,
+              fluentCornerRadius = 6.dp,
               modifier = Modifier.fillMaxWidth(),
             ) {
               Text(
@@ -662,7 +614,6 @@ fun SettingsAppearanceCard(
             }
           }
         }
-      }
     }
   }
 }
@@ -674,9 +625,12 @@ fun LauncherIconPreviewBadge(
   modifier: Modifier = Modifier,
 ) {
   Surface(
-    shape = RoundedCornerShape((sizeDp * 0.28f).dp),
+    shape = adaptiveShape((sizeDp * 0.28f).dp, fluentCorner = 6.dp),
     color = MaterialTheme.colorScheme.surfaceContainerLowest,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+    border =
+      adaptiveContainerBorder(
+        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
+      ),
     modifier = modifier.size(sizeDp.dp),
   ) {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {

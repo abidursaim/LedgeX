@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import com.example.easteregg.EasterEggManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -79,6 +78,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import com.example.model.AppThemeStyle
 import com.example.model.HistoricalPriceBar
 import com.example.model.HoldingPnLFilter
 import com.example.model.HoldingPosition
@@ -87,9 +89,21 @@ import com.example.model.RecordType
 import com.example.model.StockCatalogItem
 import com.example.ui.FormatUtils
 import com.example.ui.PortfolioDashboardState
+import com.example.ui.components.AppAssistChip
+import com.example.ui.components.AppCard
+import com.example.ui.components.AppFilledTonalButton
+import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppOutlinedButton
+import com.example.ui.components.AppTextButton
 import com.example.ui.components.BrokerageAccountFilterStrip
 import com.example.ui.components.EquityCurveChart
 import com.example.ui.components.StockDetailInspectDialog
+import com.example.ui.components.adaptiveClickable
+import com.example.ui.components.adaptiveFluentRimBrush
+import com.example.ui.components.adaptivePillShape
+import com.example.ui.components.adaptiveShape
+import com.example.ui.components.komiHardShadow
+import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.StockFolioThemeTokens
 import com.example.ui.theme.tabularMono
 
@@ -210,16 +224,27 @@ fun OverviewScreen(
 
       // Hero Equity Card (Wealthfolio-inspired)
       item {
-        @OptIn(ExperimentalFoundationApi::class)
+        val tokens = LocalDesignTokens.current
+        val heroShape =
+          adaptiveShape(materialCorner = 28.dp, fluentCorner = 8.dp)
         Box(
           modifier =
             Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(28.dp))
+              .let { base ->
+                if (tokens.style == AppThemeStyle.KOMI) {
+                  base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+                } else base
+              }
+              .clip(heroShape)
+              .let { base ->
+                when (tokens.style) {
+                  AppThemeStyle.FLUENT -> base.border(BorderStroke(1.dp, adaptiveFluentRimBrush()), heroShape)
+                  AppThemeStyle.KOMI -> base.border(BorderStroke(1.5.dp, tokens.solidBorderColor), heroShape)
+                  else -> base
+                }
+              }
               .background(Brush.linearGradient(listOf(financial.heroStart, financial.heroEnd)))
-              .combinedClickable(
-                onClick = { onOpenAnalytics() },
-                onLongClick = { EasterEggManager.triggerBullRun() },
-              )
+              .adaptiveClickable { onOpenAnalytics() }
               .padding(22.dp)
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -246,12 +271,14 @@ fun OverviewScreen(
               }
 
               val isPositive = analytics.totalNetPnL >= 0.0
+              val pillShape = adaptivePillShape()
               Surface(
                 color =
                   if (isPositive) Color(0xFF5CE0A8).copy(alpha = 0.18f)
                   else Color(0xFFFF7D7D).copy(alpha = 0.20f),
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier.clickable { onOpenAnalytics() }.testTag("hero_pnl_pill"),
+                shape = pillShape,
+                modifier =
+                  Modifier.clip(pillShape).adaptiveClickable { onOpenAnalytics() }.testTag("hero_pnl_pill"),
               ) {
                 Row(
                   modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -298,7 +325,7 @@ fun OverviewScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          AssistChip(
+          AppAssistChip(
             onClick = onOpenMarketsDb,
             leadingIcon = {
               Icon(
@@ -315,11 +342,10 @@ fun OverviewScreen(
                 style = MaterialTheme.typography.labelMedium,
               )
             },
-            shape = RoundedCornerShape(100.dp),
             modifier = Modifier.testTag("overview_markets_db_chip"),
           )
 
-          AssistChip(
+          AppAssistChip(
             onClick = onOpenMarketTerms,
             leadingIcon = {
               Icon(
@@ -334,12 +360,11 @@ fun OverviewScreen(
                 style = MaterialTheme.typography.labelMedium,
               )
             },
-            shape = RoundedCornerShape(100.dp),
             modifier = Modifier.testTag("overview_market_terms_chip"),
           )
 
           if (state.exchanges.isNotEmpty() || analytics.holdings.isNotEmpty()) {
-            AssistChip(
+            AppAssistChip(
               onClick = onRefreshHeldQuotes,
               enabled = !isRefreshingQuotes,
               leadingIcon = {
@@ -359,11 +384,10 @@ fun OverviewScreen(
                   style = MaterialTheme.typography.labelMedium,
                 )
               },
-              shape = RoundedCornerShape(100.dp),
               modifier = Modifier.testTag("overview_refresh_quotes_chip"),
             )
           } else if (state.settings.isGoogleConnected) {
-            AssistChip(
+            AppAssistChip(
               onClick = {},
               leadingIcon = {
                 Icon(
@@ -373,7 +397,6 @@ fun OverviewScreen(
                 )
               },
               label = { Text("Drive Connected", style = MaterialTheme.typography.labelMedium) },
-              shape = RoundedCornerShape(100.dp),
             )
           }
         }
@@ -489,12 +512,9 @@ fun OverviewScreen(
       // Empty state onboarding card if no records yet
       if (state.records.isEmpty()) {
         item {
-          Card(
-            colors =
-              CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-              ),
-            shape = RoundedCornerShape(24.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
@@ -505,7 +525,7 @@ fun OverviewScreen(
               Box(
                 modifier =
                   Modifier.size(56.dp)
-                    .clip(CircleShape)
+                    .clip(adaptiveShape(50.dp, fluentCorner = 8.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
               ) {
@@ -527,9 +547,8 @@ fun OverviewScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              OutlinedButton(
+              AppOutlinedButton(
                 onClick = { onQuickAction(RecordType.DEPOSIT) },
-                shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("empty_add_deposit_button"),
               ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -555,7 +574,7 @@ fun OverviewScreen(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
               )
-              TextButton(
+              AppTextButton(
                 onClick = onOpenAnalytics,
                 modifier = Modifier.testTag("overview_analytics_link"),
               ) {
@@ -573,14 +592,13 @@ fun OverviewScreen(
               modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              FilterChip(
+              AppFilterChip(
                 selected = holdingFilter == HoldingPnLFilter.ALL,
                 onClick = { holdingFilter = HoldingPnLFilter.ALL },
                 label = { Text("All (${analytics.holdings.size})") },
-                shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("overview_holding_filter_all"),
               )
-              FilterChip(
+              AppFilterChip(
                 selected = holdingFilter == HoldingPnLFilter.PROFIT,
                 onClick = {
                   holdingFilter =
@@ -588,10 +606,9 @@ fun OverviewScreen(
                     else HoldingPnLFilter.PROFIT
                 },
                 label = { Text("Profit ($profitHoldingsCount)") },
-                shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("overview_holding_filter_profit"),
               )
-              FilterChip(
+              AppFilterChip(
                 selected = holdingFilter == HoldingPnLFilter.LOSS,
                 onClick = {
                   holdingFilter =
@@ -599,7 +616,6 @@ fun OverviewScreen(
                     else HoldingPnLFilter.LOSS
                 },
                 label = { Text("Loss ($lossHoldingsCount)") },
-                shape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("overview_holding_filter_loss"),
               )
             }
@@ -608,9 +624,9 @@ fun OverviewScreen(
 
         if (filteredHoldings.isEmpty()) {
           item {
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainerLow,
-              shape = RoundedCornerShape(20.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+              materialShape = RoundedCornerShape(20.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Text(
@@ -651,7 +667,7 @@ fun OverviewScreen(
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
-            TextButton(
+            AppTextButton(
               onClick = onViewAllLedger,
               modifier = Modifier.testTag("view_all_ledger_button"),
             ) {
@@ -722,9 +738,9 @@ private fun HomeQuickLookupCard(
     }
   val cleanQuery = query.trim().uppercase()
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(24.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(24.dp),
     modifier = Modifier.fillMaxWidth().animateContentSize().testTag("home_quick_lookup_card"),
   ) {
     Column(
@@ -752,7 +768,7 @@ private fun HomeQuickLookupCard(
             fontWeight = FontWeight.Bold,
           )
         }
-        TextButton(
+        AppTextButton(
           onClick = onOpenMarketsDb,
           contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
           modifier = Modifier.testTag("home_lookup_open_db_button"),
@@ -787,7 +803,7 @@ private fun HomeQuickLookupCard(
         },
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-        shape = RoundedCornerShape(100.dp),
+        shape = adaptivePillShape(),
         modifier = Modifier.fillMaxWidth().testTag("home_quick_lookup_input"),
       )
 
@@ -797,20 +813,18 @@ private fun HomeQuickLookupCard(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            FilterChip(
+            AppFilterChip(
               selected = selectedExchange.isBlank(),
               onClick = { onExchangeChange("") },
               label = { Text("All") },
-              shape = RoundedCornerShape(100.dp),
             )
             exchanges.forEach { ex ->
-              FilterChip(
+              AppFilterChip(
                 selected = selectedExchange.equals(ex, ignoreCase = true),
                 onClick = {
                   onExchangeChange(if (selectedExchange.equals(ex, ignoreCase = true)) "" else ex)
                 },
                 label = { Text(ex) },
-                shape = RoundedCornerShape(100.dp),
               )
             }
           }
@@ -819,13 +833,12 @@ private fun HomeQuickLookupCard(
         if (filteredResults.isNotEmpty()) {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             filteredResults.forEach { item ->
-              Surface(
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                shape = RoundedCornerShape(16.dp),
+              AppCard(
+                onClick = { onInspectStock(item, false) },
+                materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                materialShape = RoundedCornerShape(16.dp),
                 modifier =
                   Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable { onInspectStock(item, false) }
                     .testTag("home_lookup_result_${item.exchangeCode}_${item.symbol}"),
               ) {
                 Row(
@@ -835,7 +848,7 @@ private fun HomeQuickLookupCard(
                 ) {
                   Surface(
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
                     modifier = Modifier.size(38.dp),
                   ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -860,7 +873,7 @@ private fun HomeQuickLookupCard(
                       )
                       Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = RoundedCornerShape(100.dp),
+                        shape = adaptivePillShape(),
                       ) {
                         Text(
                           text =
@@ -908,9 +921,8 @@ private fun HomeQuickLookupCard(
                     }
                   }
 
-                  FilledTonalButton(
+                  AppFilledTonalButton(
                     onClick = { onBuyStock(item) },
-                    shape = RoundedCornerShape(100.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier.height(32.dp),
                   ) {
@@ -922,9 +934,9 @@ private fun HomeQuickLookupCard(
           }
         } else {
           val targetEx = selectedExchange.ifBlank { "DSE" }
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(16.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            materialShape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
@@ -950,7 +962,7 @@ private fun HomeQuickLookupCard(
               }
               Spacer(modifier = Modifier.size(8.dp))
               if (cleanQuery.length in 2..15 && cleanQuery.none { it.isWhitespace() }) {
-                FilledTonalButton(
+                AppFilledTonalButton(
                   onClick = {
                     val draft =
                       StockCatalogItem(
@@ -966,7 +978,6 @@ private fun HomeQuickLookupCard(
                       )
                     onInspectStock(draft, true)
                   },
-                  shape = RoundedCornerShape(100.dp),
                   contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                   modifier = Modifier.testTag("home_lookup_fetch_live_button"),
                 ) {
@@ -996,11 +1007,14 @@ private fun QuickActionPill(
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  Surface(
-    color = containerColor,
-    contentColor = contentColor,
-    shape = RoundedCornerShape(20.dp),
-    modifier = modifier.height(68.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClick),
+  AppCard(
+    onClick = onClick,
+    materialContainerColor = containerColor,
+    materialContentColor = contentColor,
+    materialShape = RoundedCornerShape(20.dp),
+    tintColor = containerColor,
+    fluentCornerRadius = 8.dp,
+    modifier = modifier.height(68.dp),
   ) {
     Column(
       modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
@@ -1029,9 +1043,9 @@ fun MetricTile(
   modifier: Modifier = Modifier,
   valueColor: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(22.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(22.dp),
     modifier = modifier,
   ) {
     Column(
@@ -1104,14 +1118,11 @@ fun HoldingCard(
       else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(22.dp),
-    modifier =
-      Modifier.fillMaxWidth()
-        .animateContentSize()
-        .clip(RoundedCornerShape(22.dp))
-        .clickable(onClick = onUpdatePrice),
+  AppCard(
+    onClick = onUpdatePrice,
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(22.dp),
+    modifier = Modifier.fillMaxWidth().animateContentSize(),
   ) {
     Column(
       modifier = Modifier.padding(16.dp),
@@ -1129,7 +1140,7 @@ fun HoldingCard(
         ) {
           Surface(
             color = MaterialTheme.colorScheme.primaryContainer,
-            shape = RoundedCornerShape(14.dp),
+            shape = adaptiveShape(14.dp, fluentCorner = 4.dp),
             modifier = Modifier.size(44.dp),
           ) {
             Box(contentAlignment = Alignment.Center) {
@@ -1153,7 +1164,7 @@ fun HoldingCard(
               )
               Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(100.dp),
+                shape = adaptivePillShape(),
               ) {
                 Text(
                   text = "${holding.marketType} • ${holding.shareCategory}",
@@ -1164,7 +1175,7 @@ fun HoldingCard(
               }
               Surface(
                 color = statusBg,
-                shape = RoundedCornerShape(100.dp),
+                shape = adaptivePillShape(),
               ) {
                 Text(
                   text = statusLabel,
@@ -1229,9 +1240,8 @@ fun HoldingCard(
               modifier = Modifier.size(18.dp),
             )
           }
-          OutlinedButton(
+          AppOutlinedButton(
             onClick = onSell,
-            shape = RoundedCornerShape(100.dp),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
             modifier = Modifier.height(36.dp).testTag("sell_holding_${holding.symbol}"),
           ) {
@@ -1271,10 +1281,11 @@ fun LedgerSummaryRow(
         } • ${record.marketType} (${record.shareCategory})"
     }
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(18.dp),
-    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable(onClick = onClick),
+  AppCard(
+    onClick = onClick,
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(18.dp),
+    modifier = Modifier.fillMaxWidth(),
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),

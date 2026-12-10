@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,16 +29,10 @@ import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -122,10 +115,10 @@ fun SettingsGitHubUpdateCard(
     }
   }
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainer,
-    shape = RoundedCornerShape(18.dp),
-    border =
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+    materialShape = RoundedCornerShape(18.dp),
+    materialBorder =
       BorderStroke(
         width = 1.dp,
         color =
@@ -148,7 +141,7 @@ fun SettingsGitHubUpdateCard(
       ) {
         Surface(
           color = statusContainerColor,
-          shape = RoundedCornerShape(12.dp),
+          shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
           modifier = Modifier.size(36.dp),
         ) {
           Box(contentAlignment = Alignment.Center) {
@@ -171,22 +164,28 @@ fun SettingsGitHubUpdateCard(
             text = "GitHub Auto-Update",
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
           Text(
             text = "${GitHubUpdateManager.GITHUB_OWNER}/${GitHubUpdateManager.GITHUB_REPO}",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
         }
         Surface(
           color = statusContainerColor,
-          shape = RoundedCornerShape(100.dp),
+          shape = adaptivePillShape(),
         ) {
           Text(
             text = statusBadgeText,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = statusContentColor,
+            maxLines = 1,
+            softWrap = false,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
           )
         }
@@ -198,7 +197,7 @@ fun SettingsGitHubUpdateCard(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -217,7 +216,7 @@ fun SettingsGitHubUpdateCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
-        Switch(
+        AppSwitch(
           checked = autoUpdateEnabled,
           onCheckedChange = onAutoUpdateToggle,
           modifier = Modifier.testTag("settings_auto_update_switch"),
@@ -229,7 +228,7 @@ fun SettingsGitHubUpdateCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        FilterChip(
+        AppFilterChip(
           selected = includePrereleases,
           onClick = { onIncludePrereleasesToggle(!includePrereleases) },
           label = {
@@ -241,10 +240,10 @@ fun SettingsGitHubUpdateCard(
           modifier = Modifier.testTag("settings_prerelease_chip"),
         )
         Spacer(modifier = Modifier.weight(1f))
-        FilledTonalButton(
+        AppFilledTonalButton(
           onClick = onCheckForUpdatesNow,
           enabled = !isCheckingUpdate,
-          shape = RoundedCornerShape(100.dp),
+          materialShape = RoundedCornerShape(100.dp),
           contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
           modifier = Modifier.heightIn(min = 48.dp).testTag("settings_check_update_button"),
         ) {
@@ -281,10 +280,12 @@ fun SettingsGitHubUpdateCard(
             if (sizeLabel.isNotBlank()) add(sizeLabel)
             if (release.isPrerelease) add("Pre-release")
           }
-          Surface(
-            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            materialShape = RoundedCornerShape(14.dp),
+            materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            tintColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            fluentCornerRadius = 6.dp,
             modifier = Modifier.fillMaxWidth().testTag("settings_update_available_banner"),
           ) {
             Column(
@@ -306,8 +307,8 @@ fun SettingsGitHubUpdateCard(
                 Row(
                   modifier =
                     Modifier.fillMaxWidth()
-                      .clip(RoundedCornerShape(8.dp))
-                      .clickable { expandNotes = !expandNotes }
+                      .clip(adaptiveShape(8.dp, fluentCorner = 4.dp))
+                      .adaptiveClickable { expandNotes = !expandNotes }
                       .padding(vertical = 4.dp),
                   horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
@@ -347,9 +348,9 @@ fun SettingsGitHubUpdateCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Button(
+                AppButton(
                   onClick = { openSafeUrl(release.apkDownloadUrl ?: release.htmlUrl) },
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier =
                     Modifier.weight(1f)
                       .heightIn(min = 48.dp)
@@ -367,9 +368,9 @@ fun SettingsGitHubUpdateCard(
                     maxLines = 1,
                   )
                 }
-                OutlinedButton(
+                AppOutlinedButton(
                   onClick = { openSafeUrl(release.htmlUrl) },
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                   Icon(
@@ -392,9 +393,11 @@ fun SettingsGitHubUpdateCard(
         exit = shrinkVertically() + fadeOut(),
       ) {
         if (errorMessage != null) {
-          Surface(
-            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-            shape = RoundedCornerShape(12.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+            materialShape = RoundedCornerShape(12.dp),
+            tintColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+            fluentCornerRadius = 6.dp,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
@@ -406,18 +409,37 @@ fun SettingsGitHubUpdateCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
               )
-              OutlinedButton(
-                onClick = { openSafeUrl(GitHubUpdateManager.RELEASES_PAGE_URL) },
-                shape = RoundedCornerShape(100.dp),
-                modifier = Modifier.heightIn(min = 48.dp),
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Icon(
-                  imageVector = Icons.Rounded.OpenInNew,
-                  contentDescription = null,
-                  modifier = Modifier.size(15.dp),
-                )
-                Spacer(modifier = Modifier.size(6.dp))
-                Text("Open GitHub Releases", style = MaterialTheme.typography.labelMedium)
+                AppFilledTonalButton(
+                  onClick = onCheckForUpdatesNow,
+                  enabled = !isCheckingUpdate,
+                  materialShape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                  )
+                  Spacer(modifier = Modifier.size(6.dp))
+                  Text("Retry", style = MaterialTheme.typography.labelMedium)
+                }
+                AppOutlinedButton(
+                  onClick = { openSafeUrl(GitHubUpdateManager.RELEASES_PAGE_URL) },
+                  materialShape = RoundedCornerShape(100.dp),
+                  modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.OpenInNew,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                  )
+                  Spacer(modifier = Modifier.size(6.dp))
+                  Text("Open Releases", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
               }
             }
           }
@@ -429,33 +451,63 @@ fun SettingsGitHubUpdateCard(
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
       ) {
-        Surface(
-          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-          shape = RoundedCornerShape(12.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+          materialShape = RoundedCornerShape(12.dp),
+          tintColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+          fluentCornerRadius = 6.dp,
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Icon(
-              imageVector = Icons.Rounded.CheckCircle,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onSecondaryContainer,
-              modifier = Modifier.size(16.dp),
-            )
-            Text(
-              text =
-                if (release != null) {
-                  "You are on the latest release (GitHub: ${release.tagName})."
-                } else {
-                  "Connected to GitHub • No newer release published yet."
-                },
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
-              modifier = Modifier.weight(1f),
-            )
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(16.dp),
+              )
+              val dateSuffix =
+                if (release != null && release.publishedAt.isNotBlank()) " • ${release.publishedAt}"
+                else ""
+              Text(
+                text =
+                  if (release != null) {
+                    "You're on the latest release: v${release.versionName}$dateSuffix"
+                  } else {
+                    "Connected to GitHub • No newer release published yet."
+                  },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+              )
+            }
+            AppOutlinedButton(
+              onClick = { openSafeUrl(release?.htmlUrl ?: GitHubUpdateManager.RELEASES_PAGE_URL) },
+              materialShape = RoundedCornerShape(100.dp),
+              modifier = Modifier.heightIn(min = 48.dp).fillMaxWidth(),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.OpenInNew,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+              )
+              Spacer(modifier = Modifier.size(6.dp))
+              Text(
+                text =
+                  if (release != null) "View ${release.tagName} on GitHub"
+                  else "View Releases on GitHub",
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
       }

@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +48,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.domain.CurrencyCatalog
 import com.example.domain.CurrencyInfo
+import com.example.model.AppThemeStyle
+import com.example.ui.theme.LocalDesignTokens
 
 @Composable
 fun WorldCurrencyPickerDialog(
@@ -89,11 +89,25 @@ fun WorldCurrencyPickerDialog(
           ),
       exit = fadeOut() + scaleOut(targetScale = 0.94f),
     ) {
+      val tokens = LocalDesignTokens.current
       Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        tonalElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth(0.92f).heightIn(max = 620.dp),
+        shape = adaptiveShape(28.dp, fluentCorner = 8.dp, komiCorner = 2.dp),
+        color =
+          when (tokens.style) {
+            AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerLowest
+            AppThemeStyle.FLUENT -> MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+            AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surface
+          },
+        border = adaptiveContainerBorder(),
+        tonalElevation = if (tokens.style == AppThemeStyle.MATERIAL) 6.dp else 0.dp,
+        modifier =
+          Modifier.fillMaxWidth(0.92f)
+            .heightIn(max = 620.dp)
+            .let { base ->
+              if (tokens.style == AppThemeStyle.KOMI) {
+                base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+              } else base
+            },
       ) {
         Column(
           modifier = Modifier.padding(20.dp),
@@ -144,7 +158,7 @@ fun WorldCurrencyPickerDialog(
               }
             },
             singleLine = true,
-            shape = RoundedCornerShape(100.dp),
+            shape = adaptivePillShape(),
             modifier = Modifier.fillMaxWidth().testTag("world_currency_search_input"),
           )
 
@@ -156,22 +170,23 @@ fun WorldCurrencyPickerDialog(
             items(filteredCurrencies, key = { it.code }) { item ->
               val isSelected =
                 currentSymbol == item.symbol || currentSymbol.equals(item.code, ignoreCase = true)
-              Surface(
-                color =
+              AppCard(
+                onClick = {
+                  onSelectCurrency(item)
+                  onDismiss()
+                },
+                selected = isSelected,
+                materialContainerColor =
                   if (isSelected) MaterialTheme.colorScheme.primaryContainer
                   else MaterialTheme.colorScheme.surfaceContainerLow,
-                border =
+                materialBorder =
                   if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                   else null,
-                shape = RoundedCornerShape(16.dp),
-                modifier =
-                  Modifier.fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable {
-                      onSelectCurrency(item)
-                      onDismiss()
-                    }
-                    .testTag("currency_row_${item.code.lowercase()}"),
+                materialShape = RoundedCornerShape(16.dp),
+                tintColor =
+                  if (isSelected) MaterialTheme.colorScheme.primaryContainer else null,
+                fluentCornerRadius = 6.dp,
+                modifier = Modifier.fillMaxWidth().testTag("currency_row_${item.code.lowercase()}"),
               ) {
                 Row(
                   modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -184,7 +199,7 @@ fun WorldCurrencyPickerDialog(
                     modifier = Modifier.weight(1f),
                   ) {
                     Surface(
-                      shape = RoundedCornerShape(10.dp),
+                      shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
                       color =
                         if (isSelected) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.secondaryContainer,
@@ -218,7 +233,7 @@ fun WorldCurrencyPickerDialog(
                         if (item.isLocalOrDefault) {
                           Surface(
                             color = MaterialTheme.colorScheme.tertiaryContainer,
-                            shape = RoundedCornerShape(100.dp),
+                            shape = adaptivePillShape(),
                           ) {
                             Text(
                               text = "Local",
@@ -253,7 +268,7 @@ fun WorldCurrencyPickerDialog(
           }
 
           Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss) {
+            AppTextButton(onClick = onDismiss) {
               Text("Close")
             }
           }

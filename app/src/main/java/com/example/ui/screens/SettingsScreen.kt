@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,25 +55,19 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -98,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.domain.CountrySuggestionsCatalog
 import com.example.launcher.LauncherIconManager
+import com.example.model.AppThemeStyle
 import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
 import com.example.model.BrokerageAccount
@@ -113,11 +107,24 @@ import com.example.notification.MarketBriefNotificationManager
 import com.example.security.BiometricLockManager
 import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.AboutDeveloperCreditsCard
+import com.example.ui.components.AppAlertDialog
+import com.example.ui.components.AppButton
+import com.example.ui.components.AppCard
+import com.example.ui.components.AppFilledTonalButton
+import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppHorizontalDivider
+import com.example.ui.components.AppInputChip
+import com.example.ui.components.AppOutlinedButton
+import com.example.ui.components.AppSwitch
+import com.example.ui.components.AppTextButton
 import com.example.ui.components.SettingsAppearanceCard
 import com.example.ui.components.SettingsBackupCard
 import com.example.ui.components.SettingsHiddenOptionsCard
 import com.example.ui.components.SettingsMarketBriefCard
 import com.example.ui.components.SettingsWidgetPrivacyCard
+import com.example.ui.components.adaptiveClickable
+import com.example.ui.components.adaptiveFieldShape
+import com.example.ui.components.adaptiveShape
 import com.example.update.AppUpdateCheckResult
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.util.Locale
@@ -130,7 +137,6 @@ private enum class SettingsAccordionSection {
   SECURITY,
   BACKUP,
   ABOUT,
-  HIDDEN,
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -197,6 +203,11 @@ fun SettingsScreen(
   onRestoreOriginalIdentity: () -> Unit = {},
   onLockHiddenSettings: () -> Unit = {},
   onDevUnlocked: () -> Unit = {},
+  selectedThemeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
+  isExperimentalUiUnlocked: Boolean = false,
+  onThemeStyleChange: (AppThemeStyle) -> Unit = {},
+  onUnlockExperimentalUi: () -> Unit = {},
+  onHideResetExperimentalUi: () -> Unit = {},
   autoUpdateEnabled: Boolean = true,
   includePrereleases: Boolean = false,
   isCheckingUpdate: Boolean = false,
@@ -214,7 +225,7 @@ fun SettingsScreen(
   val listState = rememberLazyListState()
   var expandedSection by remember {
     mutableStateOf<SettingsAccordionSection?>(
-      if (focusAboutToken > 0) SettingsAccordionSection.ABOUT else SettingsAccordionSection.MARKETS_SYNC
+      if (focusAboutToken > 0) SettingsAccordionSection.ABOUT else null
     )
   }
   LaunchedEffect(focusAboutToken) {
@@ -223,14 +234,12 @@ fun SettingsScreen(
       runCatching { listState.animateScrollToItem(6) }
     }
   }
-  var previousShowDevOptions by remember { mutableStateOf(showDevOptions) }
-  LaunchedEffect(showDevOptions) {
-    if (showDevOptions && !previousShowDevOptions) {
-      expandedSection = SettingsAccordionSection.HIDDEN
-    } else if (!showDevOptions && expandedSection == SettingsAccordionSection.HIDDEN) {
-      expandedSection = SettingsAccordionSection.ABOUT
+  var previousExperimentalUiUnlocked by remember { mutableStateOf(isExperimentalUiUnlocked) }
+  LaunchedEffect(isExperimentalUiUnlocked) {
+    if (isExperimentalUiUnlocked && !previousExperimentalUiUnlocked) {
+      runCatching { listState.animateScrollToItem(3) }
     }
-    previousShowDevOptions = showDevOptions
+    previousExperimentalUiUnlocked = isExperimentalUiUnlocked
   }
 
   LaunchedEffect(listState) {
@@ -344,9 +353,9 @@ fun SettingsScreen(
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Region & Localization Card (automatically configures currency & categories)
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainer,
-              shape = RoundedCornerShape(20.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+              materialShape = RoundedCornerShape(20.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Column(
@@ -370,7 +379,7 @@ fun SettingsScreen(
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                   supportedCountries.forEach { country ->
-                    FilterChip(
+                    AppFilterChip(
                       selected = selectedRegionCode.equals(country.countryCode, ignoreCase = true),
                       onClick = { onRegionChange(country.countryCode) },
                       label = {
@@ -379,15 +388,16 @@ fun SettingsScreen(
                           fontWeight = FontWeight.Medium,
                         )
                       },
-                      shape = RoundedCornerShape(100.dp),
+                      materialShape = RoundedCornerShape(100.dp),
                       modifier = Modifier.testTag("settings_region_${country.countryCode.lowercase()}"),
                     )
                   }
                 }
 
-                Surface(
-                  color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                  shape = RoundedCornerShape(14.dp),
+                AppCard(
+                  materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                  materialShape = RoundedCornerShape(14.dp),
+                  fluentCornerRadius = 6.dp,
                   modifier = Modifier.fillMaxWidth(),
                 ) {
                   Column(
@@ -414,9 +424,9 @@ fun SettingsScreen(
             }
 
             // Stock Exchange Databases Quick Entry
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainer,
-              shape = RoundedCornerShape(20.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+              materialShape = RoundedCornerShape(20.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Row(
@@ -448,9 +458,9 @@ fun SettingsScreen(
                     )
                   }
                 }
-                FilledTonalButton(
+                AppFilledTonalButton(
                   onClick = onOpenMarketsDb,
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("settings_open_markets_button"),
                 ) {
                   Text("Manage")
@@ -478,9 +488,9 @@ fun SettingsScreen(
             )
 
             // Market Execution Types
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainer,
-              shape = RoundedCornerShape(20.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+              materialShape = RoundedCornerShape(20.dp),
               modifier = Modifier.fillMaxWidth().animateContentSize(),
             ) {
               Column(
@@ -509,7 +519,7 @@ fun SettingsScreen(
                     singleLine = true,
                     keyboardOptions =
                       KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = adaptiveFieldShape(),
                     modifier = Modifier.weight(1f).testTag("settings_new_board_input"),
                   )
                   IconButton(
@@ -530,7 +540,7 @@ fun SettingsScreen(
                   verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                   settings.marketBoards.forEach { board ->
-                    InputChip(
+                    AppInputChip(
                       selected = false,
                       onClick = { onRemoveMarketBoard(board) },
                       label = { Text(board, fontWeight = FontWeight.SemiBold) },
@@ -541,14 +551,14 @@ fun SettingsScreen(
                           modifier = Modifier.size(16.dp),
                         )
                       },
-                      shape = RoundedCornerShape(100.dp),
+                      materialShape = RoundedCornerShape(100.dp),
                     )
                   }
                 }
 
-                OutlinedButton(
+                AppOutlinedButton(
                   onClick = onRestoreDefaultMarketBoards,
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                 ) {
                   Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                   Spacer(modifier = Modifier.size(6.dp))
@@ -558,9 +568,9 @@ fun SettingsScreen(
             }
 
             // Regional Share Categories Manager
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainer,
-              shape = RoundedCornerShape(20.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+              materialShape = RoundedCornerShape(20.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Column(
@@ -593,7 +603,7 @@ fun SettingsScreen(
                     singleLine = true,
                     keyboardOptions =
                       KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = adaptiveFieldShape(),
                     modifier = Modifier.weight(1f).testTag("settings_new_category_input"),
                   )
                   IconButton(
@@ -614,7 +624,7 @@ fun SettingsScreen(
                   verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                   visibleCategories.forEach { cat ->
-                    InputChip(
+                    AppInputChip(
                       selected = false,
                       onClick = { onRemoveCategory(cat) },
                       label = { Text(cat, fontWeight = FontWeight.SemiBold) },
@@ -625,14 +635,14 @@ fun SettingsScreen(
                           modifier = Modifier.size(16.dp),
                         )
                       },
-                      shape = RoundedCornerShape(100.dp),
+                      materialShape = RoundedCornerShape(100.dp),
                     )
                   }
                 }
 
-                OutlinedButton(
+                AppOutlinedButton(
                   onClick = onRestoreRegionalCategories,
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("restore_regional_categories_button"),
                 ) {
                   Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -662,9 +672,9 @@ fun SettingsScreen(
           testTag = "accordion_accounts_fees",
         ) {
           Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainer,
-              shape = RoundedCornerShape(20.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+              materialShape = RoundedCornerShape(20.dp),
               modifier = Modifier.fillMaxWidth().animateContentSize().testTag("brokerage_accounts_card"),
             ) {
               Column(
@@ -699,9 +709,9 @@ fun SettingsScreen(
                       )
                     }
                   }
-                  FilledTonalButton(
+                  AppFilledTonalButton(
                     onClick = { showAddAccountDialog = true },
-                    shape = RoundedCornerShape(100.dp),
+                    materialShape = RoundedCornerShape(100.dp),
                     modifier = Modifier.testTag("add_brokerage_account_button"),
                   ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -711,9 +721,10 @@ fun SettingsScreen(
                 }
 
                 state.accounts.forEach { acc ->
-                  Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                  AppCard(
+                    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    materialShape = RoundedCornerShape(16.dp),
+                    fluentCornerRadius = 6.dp,
                     modifier = Modifier.fillMaxWidth(),
                   ) {
                     Row(
@@ -780,9 +791,9 @@ fun SettingsScreen(
               }
             }
 
-            Surface(
-              color = MaterialTheme.colorScheme.surfaceContainer,
-              shape = RoundedCornerShape(20.dp),
+            AppCard(
+              materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+              materialShape = RoundedCornerShape(20.dp),
               modifier = Modifier.fillMaxWidth().animateContentSize().testTag("commission_settings_card"),
             ) {
               Column(
@@ -856,15 +867,15 @@ fun SettingsScreen(
                       suffix = { Text("%") },
                       singleLine = true,
                       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                      shape = RoundedCornerShape(16.dp),
+                      shape = adaptiveFieldShape(),
                       modifier = Modifier.weight(1f).testTag("settings_fee_percent_input"),
                     )
-                    Button(
+                    AppButton(
                       onClick = {
                         val pct = (defaultFeePctText.toDoubleOrNull() ?: 0.0).coerceIn(0.0, 25.0)
                         onTradeFeeSettingsChange(TradeFeeMode.PERCENTAGE, pct)
                       },
-                      shape = RoundedCornerShape(100.dp),
+                      materialShape = RoundedCornerShape(100.dp),
                       modifier = Modifier.testTag("settings_save_fee_percent_button"),
                     ) {
                       Text("Apply")
@@ -876,14 +887,14 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                   ) {
                     listOf("0.25", "0.40", "0.50", "1.00").forEach { pctPreset ->
-                      FilterChip(
+                      AppFilterChip(
                         selected = defaultFeePctText == pctPreset,
                         onClick = {
                           defaultFeePctText = pctPreset
                           onTradeFeeSettingsChange(TradeFeeMode.PERCENTAGE, pctPreset.toDouble())
                         },
                         label = { Text("$pctPreset%") },
-                        shape = RoundedCornerShape(100.dp),
+                        materialShape = RoundedCornerShape(100.dp),
                       )
                     }
                   }
@@ -899,27 +910,46 @@ fun SettingsScreen(
       // =========================================================================
       item(key = "accordion_appearance_launcher") {
         SettingsAccordionCard(
-          title = if (showDevOptions) "Appearance, Navigation & Icons" else "Appearance & Navigation",
+          title = "Appearance & Navigation",
           subtitle =
-            "${settings.resolvedThemeMode.label} • ${settings.resolvedNavbarStyle.label}" +
-              if (hideBarsOnScroll) " • Scroll Hide" else "",
+            "${settings.resolvedThemeMode.label} • ${settings.resolvedNavbarStyle.label} • Theme & Icons",
           icon = Icons.Rounded.Palette,
           expanded = expandedSection == SettingsAccordionSection.APPEARANCE_LAUNCHER,
           onToggle = { toggleSection(SettingsAccordionSection.APPEARANCE_LAUNCHER) },
           testTag = "accordion_appearance_launcher",
         ) {
-          SettingsAppearanceCard(
-            settings = settings,
-            selectedLauncherIcon = selectedLauncherIcon,
-            customAppName = customAppName,
-            isDevUnlocked = showDevOptions,
-            onApplyLauncherIcon = onApplyLauncherIcon,
-            hideBarsOnScroll = hideBarsOnScroll,
-            onHideBarsOnScrollChange = onHideBarsOnScrollChange,
-            onThemeModeChange = onThemeModeChange,
-            onColorThemeChange = onColorThemeChange,
-            onFontPresetChange = onFontPresetChange,
-            onNavbarStyleChange = onNavbarStyleChange,
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            SettingsAppearanceCard(
+              settings = settings,
+              selectedLauncherIcon = selectedLauncherIcon,
+              customAppName = customAppName,
+              onApplyLauncherIcon = onApplyLauncherIcon,
+              hideBarsOnScroll = hideBarsOnScroll,
+              onHideBarsOnScrollChange = onHideBarsOnScrollChange,
+              onThemeModeChange = onThemeModeChange,
+              onColorThemeChange = onColorThemeChange,
+              onFontPresetChange = onFontPresetChange,
+              onNavbarStyleChange = onNavbarStyleChange,
+            )
+            if (showDevOptions) {
+              SettingsHiddenOptionsCard(
+                selectedIdentityId = selectedLauncherIcon,
+                customAppName = customAppName,
+                onApplyIdentity = onApplyDisguiseIdentity,
+                onRestoreOriginal = onRestoreOriginalIdentity,
+                onLockHiddenSettings = onLockHiddenSettings,
+              )
+            }
+          }
+        }
+      }
+
+      if (isExperimentalUiUnlocked) {
+        item(key = "experimental_ui_themes_card") {
+          ExperimentalUiThemesCard(
+            selectedTheme = selectedThemeStyle,
+            onSelectTheme = onThemeStyleChange,
+            onHideReset = onHideResetExperimentalUi,
           )
         }
       }
@@ -959,9 +989,9 @@ fun SettingsScreen(
           onToggle = { toggleSection(SettingsAccordionSection.SECURITY) },
           testTag = "accordion_security",
         ) {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(20.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            materialShape = RoundedCornerShape(20.dp),
             modifier = Modifier.fillMaxWidth().animateContentSize().testTag("app_lock_settings_card"),
           ) {
             Column(
@@ -1025,7 +1055,7 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                 }
-                Switch(
+                AppSwitch(
                   checked = settings.appLockEnabled,
                   onCheckedChange = { wantEnable -> onAppLockToggleRequest(wantEnable) },
                   enabled = biometricSupport.canUseLock || settings.appLockEnabled,
@@ -1034,7 +1064,7 @@ fun SettingsScreen(
               }
 
               if (settings.appLockEnabled) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
                 Row(
                   modifier = Modifier.fillMaxWidth(),
@@ -1053,16 +1083,16 @@ fun SettingsScreen(
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                   }
-                  Switch(
+                  AppSwitch(
                     checked = settings.lockOnBackground,
                     onCheckedChange = onLockOnBackgroundChange,
                     modifier = Modifier.testTag("lock_on_background_switch"),
                   )
                 }
 
-                OutlinedButton(
+                AppOutlinedButton(
                   onClick = onTestAppLockPrompt,
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("lock_now_test_button"),
                 ) {
                   Icon(
@@ -1125,7 +1155,7 @@ fun SettingsScreen(
           when {
             updateResult?.isUpdateAvailable == true && updateResult.release != null ->
               "Update available: v${updateResult.release.versionName}"
-            showDevOptions -> "Hidden preferences unlocked"
+            isExperimentalUiUnlocked -> "UI themes unlocked • Version & updates"
             else -> "Version info, GitHub updates & guides"
           }
         SettingsAccordionCard(
@@ -1139,8 +1169,8 @@ fun SettingsScreen(
           AboutDeveloperCreditsCard(
             onOpenWelcomeGuide = onOpenWelcomeGuide,
             onOpenMarketTerms = onOpenMarketTerms,
-            onDevUnlocked = onDevUnlocked,
-            isDevUnlocked = showDevOptions,
+            isExperimentalUiUnlocked = isExperimentalUiUnlocked,
+            onUnlockExperimentalUi = onUnlockExperimentalUi,
             autoUpdateEnabled = autoUpdateEnabled,
             includePrereleases = includePrereleases,
             isCheckingUpdate = isCheckingUpdate,
@@ -1149,31 +1179,6 @@ fun SettingsScreen(
             onIncludePrereleasesToggle = onIncludePrereleasesToggle,
             onCheckForUpdatesNow = onCheckForUpdatesNow,
           )
-        }
-      }
-
-      // =========================================================================
-      // ACCORDION 8: HIDDEN SETTINGS & APP DISGUISE (Only rendered when unlocked)
-      // =========================================================================
-      if (showDevOptions) {
-        item(key = "accordion_hidden") {
-          val activeIdentity = LauncherIconManager.findOption(selectedLauncherIcon)
-          SettingsAccordionCard(
-            title = "Hidden Settings & App Disguise",
-            subtitle = "Active identity: ${activeIdentity.launcherLabel}",
-            icon = Icons.Rounded.VisibilityOff,
-            expanded = expandedSection == SettingsAccordionSection.HIDDEN,
-            onToggle = { toggleSection(SettingsAccordionSection.HIDDEN) },
-            testTag = "accordion_hidden_settings",
-          ) {
-            SettingsHiddenOptionsCard(
-              selectedIdentityId = selectedLauncherIcon,
-              customAppName = customAppName,
-              onApplyIdentity = onApplyDisguiseIdentity,
-              onRestoreOriginal = onRestoreOriginalIdentity,
-              onLockHiddenSettings = onLockHiddenSettings,
-            )
-          }
         }
       }
     }
@@ -1212,10 +1217,11 @@ private fun SettingsAccordionCard(
       label = "accordionChevron",
     )
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(24.dp),
-    border =
+  AppCard(
+    materialShape = RoundedCornerShape(24.dp),
+    materialColors =
+      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    materialBorder =
       BorderStroke(
         1.dp,
         if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
@@ -1228,8 +1234,8 @@ private fun SettingsAccordionCard(
         modifier =
           Modifier.fillMaxWidth()
             .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable(onClick = onToggle)
+            .clip(adaptiveShape(24.dp, fluentCorner = 8.dp))
+            .adaptiveClickable(onClick = onToggle)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1238,7 +1244,7 @@ private fun SettingsAccordionCard(
           color =
             if (expanded) MaterialTheme.colorScheme.primaryContainer
             else MaterialTheme.colorScheme.surfaceContainerHighest,
-          shape = RoundedCornerShape(12.dp),
+          shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
           modifier = Modifier.size(38.dp),
         ) {
           Box(contentAlignment = Alignment.Center) {
@@ -1289,9 +1295,121 @@ private fun SettingsAccordionCard(
           modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
           verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+          AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
           content()
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ExperimentalUiThemesCard(
+  selectedTheme: AppThemeStyle,
+  onSelectTheme: (AppThemeStyle) -> Unit,
+  onHideReset: () -> Unit,
+) {
+  AppCard(
+    materialShape = RoundedCornerShape(24.dp),
+    materialColors =
+      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    materialBorder =
+      BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+    modifier = Modifier.fillMaxWidth().testTag("experimental_ui_themes_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Surface(
+          color = MaterialTheme.colorScheme.primaryContainer,
+          shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
+          modifier = Modifier.size(38.dp),
+        ) {
+          Box(contentAlignment = Alignment.Center) {
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.size(20.dp),
+            )
+          }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "Experimental UI Themes",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+          )
+          Text(
+            text = "Switch between Material 3, Windows 11 Fluent, and Komi Retro Store styling",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AppThemeStyle.entries.forEach { style ->
+          val isSelected = selectedTheme == style
+          val optionTint =
+            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.surfaceContainer
+          AppCard(
+            onClick = { onSelectTheme(style) },
+            selected = isSelected,
+            materialContainerColor = optionTint,
+            materialShape = RoundedCornerShape(16.dp),
+            materialBorder =
+              BorderStroke(
+                width = if (isSelected) 1.5.dp else 1.dp,
+                color =
+                  if (isSelected) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+              ),
+            tintColor = optionTint,
+            fluentCornerRadius = 6.dp,
+            modifier =
+              Modifier.fillMaxWidth()
+                .testTag("experimental_theme_option_${style.name.lowercase()}"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              RadioButton(
+                selected = isSelected,
+                onClick = { onSelectTheme(style) },
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = style.label,
+                  style = MaterialTheme.typography.bodyMedium,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                )
+                Text(
+                  text = style.subtitle,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+        }
+      }
+
+      AppOutlinedButton(
+        onClick = onHideReset,
+        materialShape = RoundedCornerShape(100.dp),
+        modifier = Modifier.fillMaxWidth().testTag("experimental_ui_hide_reset_button"),
+      ) {
+        Text("Hide / Reset", fontWeight = FontWeight.SemiBold)
       }
     }
   }
@@ -1329,9 +1447,9 @@ private fun BrokerageAccountEditorDialog(
   val supportedCountries = remember { CountrySuggestionsCatalog.supportedCountries() }
   var lastSuggestedShortName by remember { mutableStateOf("") }
 
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
+    materialShape = RoundedCornerShape(28.dp),
     title = {
       Text(
         text = if (existing == null) "Add Brokerage Account" else "Edit Brokerage Account",
@@ -1354,11 +1472,11 @@ private fun BrokerageAccountEditorDialog(
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           supportedCountries.forEach { country ->
-            FilterChip(
+            AppFilterChip(
               selected = selectedCountryCode == country.countryCode,
               onClick = { selectedCountryCode = country.countryCode },
               label = { Text(country.countryCode, style = MaterialTheme.typography.labelSmall) },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.testTag("broker_country_chip_${country.countryCode}"),
             )
           }
@@ -1369,7 +1487,7 @@ private fun BrokerageAccountEditorDialog(
         ) {
           countryProfile.suggestedBrokers.forEach { preset ->
             val picked = brokerName.equals(preset.name, ignoreCase = true)
-            FilterChip(
+            AppFilterChip(
               selected = picked,
               onClick = {
                 if (name.isBlank() || name == lastSuggestedShortName) {
@@ -1383,7 +1501,7 @@ private fun BrokerageAccountEditorDialog(
                 selectedColorHex = preset.colorHex
               },
               label = { Text(preset.shortName, style = MaterialTheme.typography.labelSmall) },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.testTag("broker_suggestion_${preset.shortName}"),
             )
           }
@@ -1394,7 +1512,7 @@ private fun BrokerageAccountEditorDialog(
           label = { Text("Account Name") },
           placeholder = { Text("e.g. Fidelity IRA, IDLC BO") },
           singleLine = true,
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("account_dialog_name_input"),
         )
         OutlinedTextField(
@@ -1403,7 +1521,7 @@ private fun BrokerageAccountEditorDialog(
           label = { Text("Broker / Institution (optional)") },
           placeholder = { Text("e.g. Interactive Brokers, LankaBangla") },
           singleLine = true,
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("account_dialog_broker_input"),
         )
         Text(
@@ -1416,11 +1534,11 @@ private fun BrokerageAccountEditorDialog(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           DEFAULT_ACCOUNT_TYPES.forEach { t ->
-            FilterChip(
+            AppFilterChip(
               selected = accountType == t,
               onClick = { accountType = t },
               label = { Text(t) },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
             )
           }
         }
@@ -1436,7 +1554,7 @@ private fun BrokerageAccountEditorDialog(
           suffix = { Text("%") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("account_dialog_fee_input"),
         )
         Row(
@@ -1454,14 +1572,14 @@ private fun BrokerageAccountEditorDialog(
               modifier =
                 Modifier.size(30.dp)
                   .clip(CircleShape)
-                  .clickable { selectedColorHex = hex },
+                  .adaptiveClickable { selectedColorHex = hex },
             ) {}
           }
         }
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = {
           onSave(
             BrokerageAccount(
@@ -1476,14 +1594,14 @@ private fun BrokerageAccountEditorDialog(
           )
         },
         enabled = name.trim().isNotEmpty(),
-        shape = RoundedCornerShape(100.dp),
+        materialShape = RoundedCornerShape(100.dp),
         modifier = Modifier.testTag("account_dialog_save_button"),
       ) {
         Text(if (existing == null) "Create" else "Save")
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancel") }
+      AppTextButton(onClick = onDismiss) { Text("Cancel") }
     },
   )
 }

@@ -32,20 +32,12 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -160,9 +152,9 @@ fun SettingsBackupCard(
       BackupProviderType.LOCAL_FILE -> false
     }
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(24.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(24.dp),
     modifier = modifier.fillMaxWidth().animateContentSize().testTag("drive_sync_card"),
   ) {
     Column(
@@ -224,7 +216,7 @@ fun SettingsBackupCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         providerOrder.forEach { provider ->
-          FilterChip(
+          AppFilterChip(
             selected = activeProvider == provider,
             onClick = { onSelectBackupProvider(provider) },
             label = { Text(provider.label) },
@@ -238,7 +230,7 @@ fun SettingsBackupCard(
                   )
                 }
               } else null,
-            shape = RoundedCornerShape(100.dp),
+            materialShape = RoundedCornerShape(100.dp),
             modifier = Modifier.testTag("backup_provider_${provider.name.lowercase()}"),
           )
         }
@@ -253,10 +245,10 @@ fun SettingsBackupCard(
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(
+            AppButton(
               onClick = onConnectGoogle,
               enabled = !isBackupBusy,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.fillMaxWidth().testTag("connect_google_drive_button"),
             ) {
               Text("Connect Google for Drive Sync")
@@ -275,10 +267,10 @@ fun SettingsBackupCard(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              FilledTonalButton(
+              AppFilledTonalButton(
                 onClick = onBackupToDrive,
                 enabled = !isBackupBusy,
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.weight(1f).testTag("drive_backup_now_button"),
               ) {
                 Icon(
@@ -290,10 +282,10 @@ fun SettingsBackupCard(
                 Text("Backup Now")
               }
 
-              OutlinedButton(
+              AppOutlinedButton(
                 onClick = onRestoreFromDrive,
                 enabled = !isBackupBusy,
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.weight(1f).testTag("drive_restore_button"),
               ) {
                 Icon(
@@ -306,7 +298,7 @@ fun SettingsBackupCard(
               }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -325,17 +317,17 @@ fun SettingsBackupCard(
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
-              Switch(
+              AppSwitch(
                 checked = settings.autoDriveSync,
                 onCheckedChange = onAutoDriveSyncChange,
                 modifier = Modifier.testTag("auto_drive_sync_switch"),
               )
             }
 
-            OutlinedButton(
+            AppOutlinedButton(
               onClick = onDisconnectGoogle,
               enabled = !isBackupBusy,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.testTag("disconnect_google_button"),
             ) {
               Icon(
@@ -390,7 +382,7 @@ fun SettingsBackupCard(
             placeholder = { Text(urlPlaceholder) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.fillMaxWidth().testTag("remote_server_url_input"),
           )
 
@@ -404,7 +396,7 @@ fun SettingsBackupCard(
                 onValueChange = { remoteUser = it },
                 label = { Text("Username") },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = adaptiveFieldShape(),
                 modifier = Modifier.weight(1f).testTag("remote_username_input"),
               )
               OutlinedTextField(
@@ -413,7 +405,7 @@ fun SettingsBackupCard(
                 label = { Text("Remote Folder") },
                 placeholder = { Text("LedgeX") },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = adaptiveFieldShape(),
                 modifier = Modifier.weight(1f).testTag("remote_folder_input"),
               )
             }
@@ -447,7 +439,7 @@ fun SettingsBackupCard(
                 )
               }
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.fillMaxWidth().testTag("remote_secret_input"),
           )
 
@@ -464,7 +456,7 @@ fun SettingsBackupCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            OutlinedButton(
+            AppOutlinedButton(
               onClick = {
                 onSaveAndTestRemote(
                   activeProvider,
@@ -476,7 +468,7 @@ fun SettingsBackupCard(
                 remoteSecret = ""
               },
               enabled = !isBackupBusy && remoteUrl.isNotBlank(),
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.weight(1f).testTag("remote_test_button"),
             ) {
               Icon(
@@ -488,7 +480,7 @@ fun SettingsBackupCard(
               Text("Save & Test")
             }
 
-            FilledTonalButton(
+            AppFilledTonalButton(
               onClick = {
                 onBackupToRemote(
                   activeProvider,
@@ -500,7 +492,7 @@ fun SettingsBackupCard(
                 remoteSecret = ""
               },
               enabled = !isBackupBusy && remoteUrl.isNotBlank(),
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.weight(1f).testTag("remote_backup_now_button"),
             ) {
               Icon(
@@ -517,7 +509,7 @@ fun SettingsBackupCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            OutlinedButton(
+            AppOutlinedButton(
               onClick = {
                 onRestoreFromRemote(
                   activeProvider,
@@ -529,7 +521,7 @@ fun SettingsBackupCard(
                 remoteSecret = ""
               },
               enabled = !isBackupBusy && remoteUrl.isNotBlank(),
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.weight(1f).testTag("remote_restore_button"),
             ) {
               Icon(
@@ -542,7 +534,7 @@ fun SettingsBackupCard(
             }
 
             if (settings.isRemoteConfigured || hasSavedRemoteSecret) {
-              OutlinedButton(
+              AppOutlinedButton(
                 onClick = {
                   remoteUrl = ""
                   remoteUser = ""
@@ -551,7 +543,7 @@ fun SettingsBackupCard(
                   onClearRemoteConfig()
                 },
                 enabled = !isBackupBusy,
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.weight(1f).testTag("remote_clear_button"),
               ) {
                 Icon(
@@ -565,7 +557,7 @@ fun SettingsBackupCard(
             }
           }
 
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -584,7 +576,7 @@ fun SettingsBackupCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-            Switch(
+            AppSwitch(
               checked = settings.autoRemoteSync,
               onCheckedChange = onAutoRemoteSyncChange,
               enabled = settings.isRemoteConfigured,
@@ -605,11 +597,11 @@ fun SettingsBackupCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             BackupFileFormat.entries.forEach { fmt ->
-              FilterChip(
+              AppFilterChip(
                 selected = selectedExportFormat == fmt,
                 onClick = { selectedExportFormat = fmt },
                 label = { Text(fmt.label) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("export_format_${fmt.name.lowercase()}"),
               )
             }
@@ -618,7 +610,7 @@ fun SettingsBackupCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            FilledTonalButton(
+            AppFilledTonalButton(
               onClick = {
                 onBeforeExternalPicker()
                 val fileName = "ledgex_backup${selectedExportFormat.extension}"
@@ -630,7 +622,7 @@ fun SettingsBackupCard(
                 }
               },
               enabled = !isBackupBusy,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.weight(1f).testTag("export_json_backup_button"),
             ) {
               Icon(
@@ -642,7 +634,7 @@ fun SettingsBackupCard(
               Text("Export ${selectedExportFormat.label}")
             }
 
-            OutlinedButton(
+            AppOutlinedButton(
               onClick = {
                 onBeforeExternalPicker()
                 importBackupLauncher.launch(
@@ -658,7 +650,7 @@ fun SettingsBackupCard(
                 )
               },
               enabled = !isBackupBusy,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.weight(1f).testTag("import_json_backup_button"),
             ) {
               Icon(
@@ -673,7 +665,7 @@ fun SettingsBackupCard(
         }
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
@@ -715,13 +707,13 @@ fun SettingsBackupCard(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          FilledTonalButton(
+          AppFilledTonalButton(
             onClick = {
               onBeforeExternalPicker()
               localFolderTreeLauncher.launch(null)
             },
             enabled = !isBackupBusy,
-            shape = RoundedCornerShape(100.dp),
+            materialShape = RoundedCornerShape(100.dp),
             modifier = Modifier.weight(1f).testTag("pick_local_backup_folder_button"),
           ) {
             Icon(
@@ -738,10 +730,10 @@ fun SettingsBackupCard(
           }
 
           if (settings.localAutoBackupUri.isNotBlank()) {
-            OutlinedButton(
+            AppOutlinedButton(
               onClick = onRunLocalAutoBackupNow,
               enabled = !isBackupBusy,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier = Modifier.weight(1f).testTag("run_local_backup_now_button"),
             ) {
               Text("Backup Now")
@@ -761,17 +753,17 @@ fun SettingsBackupCard(
           ) {
             LocalBackupFrequency.entries.forEach { freq ->
               val selected = settings.resolvedLocalBackupFrequency == freq
-              FilterChip(
+              AppFilterChip(
                 selected = selected,
                 onClick = { onLocalAutoBackupFrequencyChange(freq) },
                 label = { Text(freq.label) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("local_backup_freq_${freq.name.lowercase()}"),
               )
             }
           }
 
-          TextButton(
+          AppTextButton(
             onClick = onClearLocalAutoBackupFolder,
             modifier = Modifier.testTag("clear_local_backup_folder_button"),
           ) {

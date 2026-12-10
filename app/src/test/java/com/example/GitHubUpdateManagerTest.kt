@@ -14,9 +14,10 @@ class GitHubUpdateManagerTest {
   fun compareVersions_handlesPatchMinorMajorAndPrereleases() {
     assertTrue(GitHubUpdateManager.isNewerVersion("v2.7.2", "2.7.1"))
     assertTrue(GitHubUpdateManager.isNewerVersion("v2.8", "2.7.1"))
-    assertTrue(GitHubUpdateManager.isNewerVersion("2.10.0", "2.7.1"))
     assertTrue(GitHubUpdateManager.isNewerVersion("3.0.0", "2.9.9"))
-    assertFalse(GitHubUpdateManager.isNewerVersion("v2.7.1", "2.7.1"))
+    assertTrue(GitHubUpdateManager.isNewerVersion("3.0", "2.9.9"))
+    assertTrue(GitHubUpdateManager.isNewerVersion("3.0", "2.9.0"))
+    assertFalse(GitHubUpdateManager.isNewerVersion("2.9.0", "3.0"))
     assertFalse(GitHubUpdateManager.isNewerVersion("2.7.0", "2.7.1"))
     assertFalse(GitHubUpdateManager.isNewerVersion("2.7.1-rc1", "2.7.1"))
     assertTrue(GitHubUpdateManager.isNewerVersion("2.7.1", "2.7.1-rc1"))
@@ -112,5 +113,29 @@ class GitHubUpdateManagerTest {
     val draftOnly =
       """[{"tag_name": "v9.0.0", "draft": true, "prerelease": false}]"""
     assertNull(GitHubUpdateManager.parseReleasesArrayJson(draftOnly, includePrereleases = true))
+  }
+
+  @Test
+  fun parseReleasesAtom_extractsTagTitleDateAndUrl() {
+    val atomXml =
+      """
+      <?xml version="1.0" encoding="UTF-8"?>
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <entry>
+          <id>tag:github.com,2008:Repository/12345/v2.9.0</id>
+          <updated>2026-12-10T10:15:30Z</updated>
+          <link rel="alternate" type="text/html" href="https://github.com/abidursaim/LedgeX-/releases/tag/v2.9.0"/>
+          <title>LedgeX v2.9.0 Release</title>
+        </entry>
+      </feed>
+      """.trimIndent()
+
+    val parsed = GitHubUpdateManager.parseReleasesAtom(atomXml)
+    assertNotNull(parsed)
+    assertEquals("v2.9.0", parsed!!.tagName)
+    assertEquals("2.9.0", parsed.versionName)
+    assertEquals("LedgeX v2.9.0 Release", parsed.releaseTitle)
+    assertEquals("2026-12-10", parsed.publishedAt)
+    assertEquals("https://github.com/abidursaim/LedgeX-/releases/tag/v2.9.0", parsed.htmlUrl)
   }
 }

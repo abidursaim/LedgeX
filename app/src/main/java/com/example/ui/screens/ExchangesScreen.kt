@@ -39,27 +39,30 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.example.ui.components.AppAlertDialog
+import com.example.ui.components.AppButton
+import com.example.ui.components.AppCard
+import com.example.ui.components.AppFilledTonalButton
+import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppOutlinedButton
+import com.example.ui.components.AppSwitch
+import com.example.ui.components.AppTextButton
+import com.example.ui.components.adaptiveFieldShape
+import com.example.ui.components.adaptivePillShape
+import com.example.ui.components.adaptiveShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
-import com.example.easteregg.EasterEggManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -148,7 +151,6 @@ fun ExchangesScreen(
   var pendingImportTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
   var inspectedStock by remember { mutableStateOf<StockCatalogItem?>(null) }
   var sortByPriceDesc by remember { mutableStateOf(false) }
-  var bellTapCount by remember { mutableIntStateOf(0) }
   var pendingDeleteExchange by remember { mutableStateOf<ExchangeDatabase?>(null) }
   var suggestionCountryCode by remember {
     mutableStateOf(CountrySuggestionsCatalog.detectBestRegion(context).countryCode)
@@ -190,9 +192,9 @@ fun ExchangesScreen(
     ) {
       // Offline Catalog Summary & Actions Header
       item {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(26.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          materialShape = RoundedCornerShape(26.dp),
           modifier = Modifier.fillMaxWidth().testTag("exchanges_summary_card"),
         ) {
           Column(
@@ -213,14 +215,7 @@ fun ExchangesScreen(
                   modifier =
                     Modifier.size(44.dp)
                       .clip(CircleShape)
-                      .background(MaterialTheme.colorScheme.primaryContainer)
-                      .clickable {
-                        bellTapCount++
-                        if (bellTapCount >= 5) {
-                          bellTapCount = 0
-                          EasterEggManager.triggerTradingBell("DSE & CSE")
-                        }
-                      },
+                      .background(MaterialTheme.colorScheme.primaryContainer),
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
@@ -256,10 +251,10 @@ fun ExchangesScreen(
               modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              FilledTonalButton(
+              AppFilledTonalButton(
                 onClick = onRefreshHeldQuotes,
                 enabled = !isRefreshingQuotes && (state.exchanges.isNotEmpty() || state.analytics.holdings.isNotEmpty()),
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("refresh_held_quotes_button"),
               ) {
                 if (isRefreshingQuotes) {
@@ -271,9 +266,9 @@ fun ExchangesScreen(
                 Text(if (isRefreshingQuotes) "Syncing DBs..." else "Refresh All DBs")
               }
 
-              OutlinedButton(
+              AppOutlinedButton(
                 onClick = { showAddExchangeDialog = true },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("add_exchange_db_button"),
               ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -281,9 +276,9 @@ fun ExchangesScreen(
                 Text("Add Exchange DB")
               }
 
-              OutlinedButton(
+              AppOutlinedButton(
                 onClick = { showManualStockDialog = true },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("add_manual_stock_button"),
               ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -291,9 +286,9 @@ fun ExchangesScreen(
                 Text("Add Stock")
               }
 
-              OutlinedButton(
+              AppOutlinedButton(
                 onClick = { showProxyDialog = true },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("market_proxy_button"),
               ) {
                 Icon(Icons.Rounded.Public, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -337,9 +332,9 @@ fun ExchangesScreen(
 
       if (state.exchanges.isEmpty()) {
         item {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(22.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
@@ -402,11 +397,11 @@ fun ExchangesScreen(
               style = MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
-            FilterChip(
+            AppFilterChip(
               selected = sortByPriceDesc,
               onClick = { sortByPriceDesc = !sortByPriceDesc },
               label = { Text(if (sortByPriceDesc) "Sort: Price ↓" else "Sort: A–Z") },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
             )
           }
 
@@ -423,7 +418,7 @@ fun ExchangesScreen(
               }
             },
             singleLine = true,
-            shape = RoundedCornerShape(100.dp),
+            shape = adaptivePillShape(),
             modifier = Modifier.fillMaxWidth().testTag("catalog_search_input"),
           )
 
@@ -431,14 +426,14 @@ fun ExchangesScreen(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            FilterChip(
+            AppFilterChip(
               selected = selectedExchangeFilter.isBlank(),
               onClick = { onExchangeFilterChange("") },
               label = { Text("All (${state.totalCatalogCount})") },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
             )
             state.exchanges.forEach { ex ->
-              FilterChip(
+              AppFilterChip(
                 selected = selectedExchangeFilter.equals(ex.code, ignoreCase = true),
                 onClick = {
                   onExchangeFilterChange(
@@ -446,7 +441,7 @@ fun ExchangesScreen(
                   )
                 },
                 label = { Text("${ex.code} (${ex.stockCount})") },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
               )
             }
           }
@@ -456,11 +451,11 @@ fun ExchangesScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             SecurityType.entries.forEach { secType ->
-              FilterChip(
+              AppFilterChip(
                 selected = selectedSecurityType == secType,
                 onClick = { onSecurityTypeFilterChange(secType) },
                 label = { Text(secType.label) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("security_type_${secType.name.lowercase()}"),
               )
             }
@@ -470,9 +465,9 @@ fun ExchangesScreen(
 
       if (displayedCatalogResults.isEmpty()) {
         item {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(22.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
@@ -578,9 +573,8 @@ fun ExchangesScreen(
   }
 
   pendingDeleteExchange?.let { targetEx ->
-    AlertDialog(
+    AppAlertDialog(
       onDismissRequest = { pendingDeleteExchange = null },
-      shape = RoundedCornerShape(28.dp),
       title = {
         Text(
           text = "Remove ${targetEx.code} Database?",
@@ -595,20 +589,19 @@ fun ExchangesScreen(
         )
       },
       confirmButton = {
-        Button(
+        AppButton(
           onClick = {
             val code = targetEx.code
             pendingDeleteExchange = null
             onRemoveExchange(code)
           },
-          shape = RoundedCornerShape(100.dp),
           modifier = Modifier.testTag("confirm_remove_exchange_${targetEx.code}"),
         ) {
           Text("Remove")
         }
       },
       dismissButton = {
-        TextButton(onClick = { pendingDeleteExchange = null }) { Text("Cancel") }
+        AppTextButton(onClick = { pendingDeleteExchange = null }) { Text("Cancel") }
       },
     )
   }
@@ -644,9 +637,9 @@ private fun CountrySuggestedExchangesCard(
   onSelectCountry: (String) -> Unit,
   onAddSuggestedExchange: (SuggestedExchangePreset) -> Unit,
 ) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(24.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(24.dp),
     modifier = Modifier.fillMaxWidth().animateContentSize().testTag("country_suggested_exchanges_card"),
   ) {
     Column(
@@ -682,11 +675,11 @@ private fun CountrySuggestedExchangesCard(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         supportedCountryCodesAndNames.forEach { (code, name) ->
-          FilterChip(
+          AppFilterChip(
             selected = selectedCountryCode.equals(code, ignoreCase = true),
             onClick = { onSelectCountry(code) },
             label = { Text(name) },
-            shape = RoundedCornerShape(100.dp),
+            materialShape = RoundedCornerShape(100.dp),
             modifier = Modifier.testTag("exchanges_country_chip_${code.lowercase()}"),
           )
         }
@@ -694,9 +687,10 @@ private fun CountrySuggestedExchangesCard(
 
       suggestedExchanges.forEach { preset ->
         val alreadyAdded = preset.code in activeExchangeCodes
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainer,
-          shape = RoundedCornerShape(16.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+          materialShape = RoundedCornerShape(16.dp),
+          fluentCornerRadius = 6.dp,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Row(
@@ -706,7 +700,7 @@ private fun CountrySuggestedExchangesCard(
           ) {
             Surface(
               color = MaterialTheme.colorScheme.secondaryContainer,
-              shape = RoundedCornerShape(10.dp),
+              shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
             ) {
               Text(
                 text = preset.code,
@@ -735,7 +729,7 @@ private fun CountrySuggestedExchangesCard(
             if (alreadyAdded) {
               Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                shape = RoundedCornerShape(100.dp),
+                shape = adaptivePillShape(),
               ) {
                 Text(
                   text = "Added",
@@ -746,9 +740,9 @@ private fun CountrySuggestedExchangesCard(
                 )
               }
             } else {
-              FilledTonalButton(
+              AppFilledTonalButton(
                 onClick = { onAddSuggestedExchange(preset) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                 modifier = Modifier.testTag("add_suggested_exchange_${preset.code}"),
               ) {
@@ -771,9 +765,8 @@ private fun MarketProxyDialog(
   onDismiss: () -> Unit,
 ) {
   var proxyText by remember(currentProxyUrl) { mutableStateOf(currentProxyUrl) }
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
     title = { Text("Market Relay / Proxy URL", fontWeight = FontWeight.Bold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -790,15 +783,14 @@ private fun MarketProxyDialog(
           placeholder = { Text("https://your-relay.example.com/proxy?url={url}") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("market_proxy_url_input"),
         )
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = { onSave(proxyText.trim()) },
-        shape = RoundedCornerShape(100.dp),
         modifier = Modifier.testTag("save_market_proxy_button"),
       ) {
         Text("Save")
@@ -807,9 +799,9 @@ private fun MarketProxyDialog(
     dismissButton = {
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (currentProxyUrl.isNotBlank()) {
-          TextButton(onClick = { onSave("") }) { Text("Clear") }
+          AppTextButton(onClick = { onSave("") }) { Text("Clear") }
         }
-        TextButton(onClick = onDismiss) { Text("Cancel") }
+        AppTextButton(onClick = onDismiss) { Text("Cancel") }
       }
     },
   )
@@ -825,9 +817,9 @@ private fun ExchangeSourceCard(
   onImportFile: () -> Unit,
   onRemove: () -> Unit,
 ) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(22.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(22.dp),
     modifier = Modifier.fillMaxWidth().animateContentSize().testTag("exchange_card_${exchange.code}"),
   ) {
     Column(
@@ -846,7 +838,7 @@ private fun ExchangeSourceCard(
         ) {
           Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(12.dp),
+            shape = adaptiveShape(12.dp, fluentCorner = 4.dp),
           ) {
             Text(
               text = exchange.code,
@@ -873,7 +865,7 @@ private fun ExchangeSourceCard(
                 color =
                   if (isSuggested) MaterialTheme.colorScheme.primaryContainer
                   else MaterialTheme.colorScheme.tertiaryContainer,
-                shape = RoundedCornerShape(100.dp),
+                shape = adaptivePillShape(),
               ) {
                 Text(
                   text = if (isSuggested) "Suggested" else "Manual",
@@ -941,10 +933,10 @@ private fun ExchangeSourceCard(
           }
 
           if (exchange.sourceType == ExchangeSourceType.LOCAL_FILE) {
-            FilledTonalButton(
+            AppFilledTonalButton(
               onClick = onImportFile,
               enabled = !isSyncing,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
               Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -952,10 +944,10 @@ private fun ExchangeSourceCard(
               Text("Import")
             }
           } else {
-            FilledTonalButton(
+            AppFilledTonalButton(
               onClick = onPull,
               enabled = !isSyncing,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
               modifier = Modifier.testTag("pull_exchange_${exchange.code}"),
             ) {
@@ -1002,13 +994,12 @@ private fun CatalogStockRow(
   onBuy: () -> Unit,
 ) {
   val financial = StockFolioThemeTokens.financial
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(18.dp),
+  AppCard(
+    onClick = onInspect,
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(18.dp),
     modifier =
       Modifier.fillMaxWidth()
-        .clip(RoundedCornerShape(18.dp))
-        .clickable(onClick = onInspect)
         .testTag("catalog_item_${item.exchangeCode}_${item.symbol}"),
   ) {
     Row(
@@ -1018,7 +1009,7 @@ private fun CatalogStockRow(
     ) {
       Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
-        shape = RoundedCornerShape(12.dp),
+        shape = adaptiveShape(12.dp, fluentCorner = 4.dp),
         modifier = Modifier.size(42.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {
@@ -1043,7 +1034,7 @@ private fun CatalogStockRow(
           )
           Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(100.dp),
+            shape = adaptivePillShape(),
           ) {
             Text(
               text =
@@ -1097,9 +1088,9 @@ private fun CatalogStockRow(
         }
       }
 
-      FilledTonalButton(
+      AppFilledTonalButton(
         onClick = onBuy,
-        shape = RoundedCornerShape(100.dp),
+        materialShape = RoundedCornerShape(100.dp),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         modifier = Modifier.height(36.dp),
       ) {
@@ -1125,9 +1116,8 @@ private fun AddExchangeDialog(
   var pullNow by remember { mutableStateOf(true) }
   var validationError by remember { mutableStateOf<String?>(null) }
 
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
     title = { Text("Add Market Database", fontWeight = FontWeight.Bold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1182,7 +1172,7 @@ private fun AddExchangeDialog(
             label = { Text("Market URL (HTML, JSON, or CSV)") },
             placeholder = { Text("https://www.dse.com.bd/markets/latest-share-price?sort=ltp") },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.fillMaxWidth().testTag("add_exchange_url_input"),
           )
         }
@@ -1196,7 +1186,7 @@ private fun AddExchangeDialog(
           label = { Text("Exchange Code (e.g. DSE, LSE, TSX)") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("add_exchange_code_input"),
         )
 
@@ -1208,7 +1198,7 @@ private fun AddExchangeDialog(
           },
           label = { Text("Exchange Name (optional)") },
           singleLine = true,
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth(),
         )
 
@@ -1232,7 +1222,7 @@ private fun AddExchangeDialog(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text("Pull & arrange immediately", style = MaterialTheme.typography.bodyMedium)
-            Switch(checked = pullNow, onCheckedChange = { pullNow = it })
+            AppSwitch(checked = pullNow, onCheckedChange = { pullNow = it })
           }
         } else {
           Text(
@@ -1244,7 +1234,7 @@ private fun AddExchangeDialog(
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = {
           val srcType = if (isUrlMode) ExchangeSourceType.CUSTOM_URL else ExchangeSourceType.LOCAL_FILE
           val result = ExchangeSourceValidator.validate(code, displayName, srcType, sourceUrl)
@@ -1257,14 +1247,13 @@ private fun AddExchangeDialog(
           }
         },
         enabled = code.isNotBlank(),
-        shape = RoundedCornerShape(100.dp),
         modifier = Modifier.testTag("confirm_add_exchange_button"),
       ) {
         Text(if (isUrlMode) "Validate & Save" else "Choose File")
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancel") }
+      AppTextButton(onClick = onDismiss) { Text("Cancel") }
     },
   )
 }
@@ -1281,9 +1270,8 @@ private fun EditExchangeDialog(
   var pullNow by remember { mutableStateOf(existing.sourceType != ExchangeSourceType.LOCAL_FILE) }
   var validationError by remember { mutableStateOf<String?>(null) }
 
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
     title = { Text("Edit ${existing.code} Source", fontWeight = FontWeight.Bold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1296,7 +1284,7 @@ private fun EditExchangeDialog(
           label = { Text("Exchange Code") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("edit_exchange_code_input"),
         )
         OutlinedTextField(
@@ -1307,7 +1295,7 @@ private fun EditExchangeDialog(
           },
           label = { Text("Display Name") },
           singleLine = true,
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("edit_exchange_name_input"),
         )
         if (existing.sourceType != ExchangeSourceType.LOCAL_FILE) {
@@ -1320,7 +1308,7 @@ private fun EditExchangeDialog(
             label = { Text("Feed / Endpoint URL") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.fillMaxWidth().testTag("edit_exchange_url_input"),
           )
           Row(
@@ -1329,7 +1317,7 @@ private fun EditExchangeDialog(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text("Sync source after saving", style = MaterialTheme.typography.bodyMedium)
-            Switch(checked = pullNow, onCheckedChange = { pullNow = it })
+            AppSwitch(checked = pullNow, onCheckedChange = { pullNow = it })
           }
         }
         validationError?.let { err ->
@@ -1342,7 +1330,7 @@ private fun EditExchangeDialog(
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = {
           val result =
             ExchangeSourceValidator.validate(
@@ -1363,14 +1351,13 @@ private fun EditExchangeDialog(
             )
           }
         },
-        shape = RoundedCornerShape(100.dp),
         modifier = Modifier.testTag("confirm_edit_exchange_button"),
       ) {
         Text("Save")
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancel") }
+      AppTextButton(onClick = onDismiss) { Text("Cancel") }
     },
   )
 }
@@ -1395,9 +1382,8 @@ private fun AddManualStockDialog(
   var shareCategory by remember { mutableStateOf(categories.firstOrNull() ?: "A") }
   var priceText by remember { mutableStateOf("") }
 
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
     title = { Text("Add Offline Stock", fontWeight = FontWeight.Bold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1407,7 +1393,7 @@ private fun AddManualStockDialog(
           label = { Text("Exchange / Market (e.g. DSE, CSE)") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -1416,7 +1402,7 @@ private fun AddManualStockDialog(
           label = { Text("Symbol (e.g. GP, AAPL)") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -1424,7 +1410,7 @@ private fun AddManualStockDialog(
           onValueChange = { companyName = it.take(80) },
           label = { Text("Company Name") },
           singleLine = true,
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1433,7 +1419,7 @@ private fun AddManualStockDialog(
             onValueChange = { shareCategory = it.take(16) },
             label = { Text("Category") },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.weight(1f),
           )
           OutlinedTextField(
@@ -1446,14 +1432,14 @@ private fun AddManualStockDialog(
             label = { Text("Last Price") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.weight(1f),
           )
         }
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = {
           onSave(
             exchangeCode.trim().uppercase(),
@@ -1464,13 +1450,12 @@ private fun AddManualStockDialog(
           )
         },
         enabled = exchangeCode.isNotBlank() && symbol.isNotBlank(),
-        shape = RoundedCornerShape(100.dp),
       ) {
         Text("Save Offline")
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Cancel") }
+      AppTextButton(onClick = onDismiss) { Text("Cancel") }
     },
   )
 }

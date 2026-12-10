@@ -11,15 +11,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,9 +39,8 @@ fun StockDetailInspectDialog(
   onBuy: (StockCatalogItem) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
     title = {
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -71,7 +65,7 @@ fun StockDetailInspectDialog(
         MetricDetailRow("Category", item.shareCategory.ifBlank { "Unavailable" })
         MetricDetailRow("Sector", item.sector?.takeIf { it.isNotBlank() } ?: "Unavailable")
         MetricDetailRow("Board", item.board?.takeIf { it.isNotBlank() } ?: "Unavailable")
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
         MetricDetailRow(
           "Last Traded (LTP)",
           item.ltp?.let { FormatUtils.formatCurrency(it, currencySymbol) } ?: "Unavailable",
@@ -117,12 +111,12 @@ fun StockDetailInspectDialog(
           FormatUtils.formatDateTime(item.quoteTimestampMillis ?: item.updatedAtMillis),
         )
 
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
-        FilledTonalButton(
+        AppFilledTonalButton(
           onClick = onFetchDetailsAndHistory,
           enabled = !isLoadingSecurityDetail,
-          shape = RoundedCornerShape(100.dp),
+          materialShape = RoundedCornerShape(100.dp),
           modifier = Modifier.fillMaxWidth().testTag("fetch_security_history_button"),
         ) {
           if (isLoadingSecurityDetail) {
@@ -171,15 +165,14 @@ fun StockDetailInspectDialog(
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = { onBuy(item) },
-        shape = RoundedCornerShape(100.dp),
       ) {
         Text("Buy ${item.symbol}")
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) { Text("Close") }
+      AppTextButton(onClick = onDismiss) { Text("Close") }
     },
   )
 }

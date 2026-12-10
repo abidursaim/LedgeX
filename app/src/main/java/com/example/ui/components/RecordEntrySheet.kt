@@ -33,25 +33,19 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -71,6 +65,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.model.AppThemeStyle
 import com.example.model.BrokerageAccount
 import com.example.model.DEFAULT_ACCOUNT_ID
 import com.example.model.HoldingPosition
@@ -80,6 +75,7 @@ import com.example.model.StockCatalogItem
 import com.example.model.TradeFeeMode
 import com.example.model.UserPortfolioSettings
 import com.example.ui.FormatUtils
+import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.StockFolioThemeTokens
 import com.example.ui.theme.tabularMono
 import java.math.BigDecimal
@@ -405,11 +401,22 @@ fun RecordEntrySheet(
       else -> null
     }
 
+  val tokens = LocalDesignTokens.current
+  val sheetShape =
+    when (tokens.style) {
+      AppThemeStyle.MATERIAL -> RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+      AppThemeStyle.FLUENT -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)
+      AppThemeStyle.KOMI -> RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
+    }
+  val sheetContainerColor =
+    if (tokens.style == AppThemeStyle.MATERIAL) MaterialTheme.colorScheme.surfaceContainerLowest
+    else MaterialTheme.colorScheme.surface
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
-    shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+    shape = sheetShape,
+    containerColor = sheetContainerColor,
   ) {
     Column(
       modifier =
@@ -438,9 +445,9 @@ fun RecordEntrySheet(
             color = MaterialTheme.colorScheme.primary,
           )
         }
-        OutlinedButton(
+        AppOutlinedButton(
           onClick = { showDatePicker = true },
-          shape = RoundedCornerShape(100.dp),
+          materialShape = RoundedCornerShape(100.dp),
         ) {
           Icon(
             imageVector = Icons.Rounded.CalendarMonth,
@@ -468,7 +475,7 @@ fun RecordEntrySheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             accounts.forEach { acc ->
-              FilterChip(
+              AppFilterChip(
                 selected = chosenAccountId == acc.id,
                 onClick = {
                   chosenAccountId = acc.id
@@ -489,7 +496,7 @@ fun RecordEntrySheet(
                     if (acc.defaultFeePercent > 0.0) " (${acc.defaultFeePercent}%)" else ""
                   Text("${acc.name}$suffix", fontWeight = FontWeight.Medium)
                 },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("sheet_account_${acc.id}"),
               )
             }
@@ -555,20 +562,20 @@ fun RecordEntrySheet(
           },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("cash_amount_input"),
         )
 
         if (selectedType == RecordType.WITHDRAWAL && cashBalance > 0.0) {
           Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0.25, 0.5, 1.0).forEach { pct ->
-              FilterChip(
+              AppFilterChip(
                 selected = false,
                 onClick = {
                   cashAmountText = String.format("%.2f", cashBalance * pct)
                 },
                 label = { Text(if (pct == 1.0) "Max" else "${(pct * 100).toInt()}%") },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
               )
             }
           }
@@ -584,7 +591,7 @@ fun RecordEntrySheet(
           label = { Text("Transfer / Bank Fee ($currency, optional)") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("cash_fee_input"),
         )
       } else {
@@ -604,7 +611,7 @@ fun RecordEntrySheet(
                 val isSelected =
                   symbolText.equals(pos.symbol, ignoreCase = true) &&
                     marketText.equals(pos.marketType, ignoreCase = true)
-                FilterChip(
+                AppFilterChip(
                   selected = isSelected,
                   onClick = {
                     symbolText = pos.symbol
@@ -632,7 +639,7 @@ fun RecordEntrySheet(
                       style = MaterialTheme.typography.labelMedium,
                     )
                   },
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("quick_sell_holding_${pos.symbol}"),
                 )
               }
@@ -660,7 +667,7 @@ fun RecordEntrySheet(
             singleLine = true,
             keyboardOptions =
               KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.weight(1f).testTag("share_symbol_input"),
           )
 
@@ -676,7 +683,7 @@ fun RecordEntrySheet(
             singleLine = true,
             keyboardOptions =
               KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.weight(1f).testTag("share_market_input"),
           )
         }
@@ -694,9 +701,11 @@ fun RecordEntrySheet(
             val needsEnrichment =
               (match.exchangeCode == "DSE" || match.exchangeCode == "CSE") &&
                 (!hasFullName || dbPrice == null || dbPrice <= 0.0 || match.shareCategory.isBlank())
-            Surface(
-              color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-              shape = RoundedCornerShape(18.dp),
+            val matchedBg = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+            AppCard(
+              materialContainerColor = matchedBg,
+              materialShape = RoundedCornerShape(18.dp),
+              tintColor = matchedBg,
               modifier = Modifier.fillMaxWidth().testTag("matched_stock_card"),
             ) {
               Row(
@@ -797,9 +806,9 @@ fun RecordEntrySheet(
           enter = fadeIn() + expandVertically(),
           exit = fadeOut() + shrinkVertically(),
         ) {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(16.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().testTag("offline_stock_suggestions"),
           ) {
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
@@ -818,7 +827,7 @@ fun RecordEntrySheet(
                 Row(
                   modifier =
                     Modifier.fillMaxWidth()
-                      .clickable {
+                      .adaptiveClickable {
                         suppressSuggestions = true
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
@@ -908,8 +917,8 @@ fun RecordEntrySheet(
                   )
                 }
                 if (idx < suggestionList.lastIndex) {
-                  HorizontalDivider(
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                  AppHorizontalDivider(
+                    materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     modifier = Modifier.padding(horizontal = 14.dp),
                   )
                 }
@@ -925,11 +934,11 @@ fun RecordEntrySheet(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             quickMarketOptions.forEach { mkt ->
-              FilterChip(
+              AppFilterChip(
                 selected = marketText.equals(mkt, ignoreCase = true),
                 onClick = { marketText = mkt },
                 label = { Text(mkt) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
               )
             }
           }
@@ -956,11 +965,11 @@ fun RecordEntrySheet(
                 settings.marketBoards
               }
             allBoards.forEach { board ->
-              FilterChip(
+              AppFilterChip(
                 selected = boardTypeText.equals(board, ignoreCase = true),
                 onClick = { boardTypeText = board },
                 label = { Text(board, fontWeight = FontWeight.Medium) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.testTag("board_type_${board.lowercase().replace(" ", "_")}"),
               )
             }
@@ -971,7 +980,7 @@ fun RecordEntrySheet(
             label = { Text("Selected / Custom Execution Type") },
             placeholder = { Text("Public, Spot, Block, SME, OTC...") },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.fillMaxWidth().testTag("share_board_type_input"),
           )
         }
@@ -988,7 +997,7 @@ fun RecordEntrySheet(
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(
+            AppTextButton(
               onClick = onOpenCategoryManager,
               modifier = Modifier.testTag("manage_categories_inline_button"),
             ) {
@@ -1014,17 +1023,17 @@ fun RecordEntrySheet(
                 cleanSettingsCats
               }
             allCats.forEach { cat ->
-              FilterChip(
+              AppFilterChip(
                 selected = selectedCategory == cat,
                 onClick = {
                   categoryEditedManually = true
                   selectedCategory = cat
                 },
                 label = { Text(cat, fontWeight = FontWeight.SemiBold) },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
               )
             }
-            FilterChip(
+            AppFilterChip(
               selected = false,
               onClick = onOpenCategoryManager,
               label = { Text("+ New") },
@@ -1035,7 +1044,7 @@ fun RecordEntrySheet(
                   modifier = Modifier.size(16.dp),
                 )
               },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
             )
           }
         }
@@ -1055,7 +1064,7 @@ fun RecordEntrySheet(
             label = { Text("Share Qty") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.weight(1f).testTag("share_quantity_input"),
           )
 
@@ -1081,7 +1090,7 @@ fun RecordEntrySheet(
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.weight(1f).testTag("share_price_input"),
           )
         }
@@ -1103,11 +1112,11 @@ fun RecordEntrySheet(
                 val targetVal =
                   if (pct == 1.0) matchingHeld.sharesHeld else matchingHeld.sharesHeld * pct
                 val formattedTarget = formatPlainNumber(targetVal)
-                FilterChip(
+                AppFilterChip(
                   selected = quantityText == formattedTarget && formattedTarget.isNotEmpty(),
                   onClick = { quantityText = formattedTarget },
                   label = { Text(label, fontWeight = FontWeight.Medium) },
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("sell_pct_${(pct * 100).toInt()}"),
                 )
               }
@@ -1178,7 +1187,7 @@ fun RecordEntrySheet(
               suffix = { Text("%") },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-              shape = RoundedCornerShape(16.dp),
+              shape = adaptiveFieldShape(),
               modifier = Modifier.fillMaxWidth().testTag("share_fee_percent_input"),
             )
             Row(
@@ -1186,11 +1195,11 @@ fun RecordEntrySheet(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               listOf("0.25", "0.40", "0.50", "1.00").forEach { pctPreset ->
-                FilterChip(
+                AppFilterChip(
                   selected = feePercentText == pctPreset,
                   onClick = { feePercentText = pctPreset },
                   label = { Text("$pctPreset%") },
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                 )
               }
             }
@@ -1210,7 +1219,7 @@ fun RecordEntrySheet(
               },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-              shape = RoundedCornerShape(16.dp),
+              shape = adaptiveFieldShape(),
               modifier = Modifier.fillMaxWidth().testTag("share_fee_input"),
             )
           }
@@ -1223,14 +1232,14 @@ fun RecordEntrySheet(
         onValueChange = { noteText = it.take(200) },
         label = { Text("Note (optional)") },
         singleLine = true,
-        shape = RoundedCornerShape(16.dp),
+        shape = adaptiveFieldShape(),
         modifier = Modifier.fillMaxWidth().testTag("record_note_input"),
       )
 
       // Live Calculation Summary Card
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(20.dp),
+      AppCard(
+        materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        materialShape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(
@@ -1295,7 +1304,7 @@ fun RecordEntrySheet(
             }
           }
 
-          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
           Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1346,7 +1355,7 @@ fun RecordEntrySheet(
         }
       }
 
-      Button(
+      AppButton(
         onClick = {
           val record =
             LedgerRecord(
@@ -1371,7 +1380,7 @@ fun RecordEntrySheet(
           onSave(record)
         },
         enabled = canSubmit,
-        shape = RoundedCornerShape(100.dp),
+        materialShape = RoundedCornerShape(100.dp),
         modifier = Modifier.fillMaxWidth().height(54.dp).testTag("save_record_button"),
       ) {
         Text(
@@ -1389,8 +1398,9 @@ fun RecordEntrySheet(
     val datePickerState = rememberDatePickerState(initialSelectedDateMillis = tradeTimestampMillis)
     DatePickerDialog(
       onDismissRequest = { showDatePicker = false },
+      shape = adaptiveShape(28.dp, fluentCorner = 8.dp),
       confirmButton = {
-        TextButton(
+        AppTextButton(
           onClick = {
             datePickerState.selectedDateMillis?.let { tradeTimestampMillis = it }
             showDatePicker = false
@@ -1400,7 +1410,7 @@ fun RecordEntrySheet(
         }
       },
       dismissButton = {
-        TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+        AppTextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
       },
     ) {
       DatePicker(state = datePickerState)

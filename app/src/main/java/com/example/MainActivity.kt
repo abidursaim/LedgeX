@@ -17,6 +17,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.PortfolioRepository
 import com.example.domain.CountrySuggestionsCatalog
+import com.example.launcher.LauncherIconManager
+import com.example.model.AppThemeStyle
 import com.example.model.ColorThemePreset
 import com.example.model.FontPreset
 import com.example.model.NavbarStyle
@@ -24,6 +26,7 @@ import com.example.model.ThemeMode
 import com.example.ui.PortfolioViewModel
 import com.example.ui.StockFolioApp
 import com.example.ui.theme.StockFolioTheme
+import com.example.ui.theme.ThemePreferences
 import com.example.widget.BaseLedgexWidgetProvider
 import com.example.widget.LedgexWidgetsUpdater
 
@@ -52,6 +55,8 @@ class MainActivity : FragmentActivity() {
       )
     val initialHideBarsOnScroll = prefs.getBoolean("hide_bars_on_scroll", false)
     val initialDevUnlocked = prefs.getBoolean("dev_options_unlocked", false)
+    val initialThemeStyle = ThemePreferences.readSelectedTheme(applicationContext)
+    val initialExperimentalUiUnlocked = ThemePreferences.readExperimentalUiUnlocked(applicationContext)
     val initialRegionCode =
       prefs
         .getString("selected_region_code", null)
@@ -67,10 +72,14 @@ class MainActivity : FragmentActivity() {
       var activeThemeMode by remember { mutableStateOf(initialTheme) }
       var activeColorTheme by remember { mutableStateOf(initialColorTheme) }
       var activeFontPreset by remember { mutableStateOf(initialFontPreset) }
+      var activeThemeStyle by remember { mutableStateOf(initialThemeStyle) }
+      var isExperimentalUiUnlocked by remember { mutableStateOf(initialExperimentalUiUnlocked) }
+
       StockFolioTheme(
         themeMode = activeThemeMode,
         colorTheme = activeColorTheme,
         fontPreset = activeFontPreset,
+        themeStyle = activeThemeStyle,
       ) {
         val viewModel: PortfolioViewModel =
           viewModel(
@@ -93,6 +102,28 @@ class MainActivity : FragmentActivity() {
           initialHideBarsOnScroll = initialHideBarsOnScroll,
           initialDevUnlocked = initialDevUnlocked,
           initialRegionCode = initialRegionCode,
+          selectedThemeStyle = activeThemeStyle,
+          isExperimentalUiUnlocked = isExperimentalUiUnlocked,
+          onThemeStyleChange = { style ->
+            activeThemeStyle = style
+            ThemePreferences.writeSelectedTheme(applicationContext, style)
+            val customIcon = prefs.getString("custom_launcher_icon", LauncherIconManager.DEFAULT_ID)
+            val isUserCustomIcon =
+              customIcon == "candlestick" ||
+                customIcon == "bull_surge" ||
+                customIcon == "rocket_growth" ||
+                customIcon == "vault_shield" ||
+                (customIcon?.startsWith("disguise_") == true)
+            if (!isUserCustomIcon) {
+              val targetIcon = if (style == AppThemeStyle.KOMI) "komi_retro" else LauncherIconManager.DEFAULT_ID
+              LauncherIconManager.applyIdentity(applicationContext, targetIcon)
+              prefs.edit().putString("custom_launcher_icon", targetIcon).apply()
+            }
+          },
+          onExperimentalUiUnlockedChange = { unlocked ->
+            isExperimentalUiUnlocked = unlocked
+            ThemePreferences.writeExperimentalUiUnlocked(applicationContext, unlocked)
+          },
           widgetDestination = widgetDestinationState,
           onWidgetDestinationConsumed = { widgetDestinationState = null },
           onThemeResolved = { mode, colorPreset, fontPreset ->

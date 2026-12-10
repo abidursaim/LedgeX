@@ -57,6 +57,8 @@ object GitHubUpdateManager {
     "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
   private const val RELEASES_LIST_API_URL =
     "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases?per_page=10"
+  private const val RELEASES_ATOM_URL =
+    "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases.atom"
 
   private const val PREFS_NAME = "stockfolio_prefs"
   const val PREF_AUTO_UPDATE_ENABLED = "github_auto_update_enabled"
@@ -558,7 +560,8 @@ object GitHubUpdateManager {
         return fetchReleasesList(includePrereleases = false)
       }
       if (response.code == 403 || response.code == 429) {
-        throw IllegalStateException("GitHub API rate limit reached. Open Releases directly or retry later.")
+        return fetchReleasesAtomFallback()
+          ?: throw IllegalStateException("GitHub API rate limit reached. Open Releases directly or retry later.")
       }
       throw IllegalStateException("GitHub returned HTTP ${response.code}")
     }
@@ -575,10 +578,59 @@ object GitHubUpdateManager {
         return null
       }
       if (response.code == 403 || response.code == 429) {
-        throw IllegalStateException("GitHub API rate limit reached. Open Releases directly or retry later.")
+        return fetchReleasesAtomFallback()
+          ?: throw IllegalStateException("GitHub API rate limit reached. Open Releases directly or retry later.")
       }
       throw IllegalStateException("GitHub returned HTTP ${response.code}")
     }
+  }
+
+  private fun fetchReleasesAtomFallback(): GitHubReleaseInfo? {
+    return runCatching {
+      val atomReq =
+        Request.Builder()
+          .url(RELEASES_ATOM_URL)
+          .header("User-Agent", "LedgeX-Android/${BuildConfig.VERSION_NAME}")
+          .get()
+          .build()
+      client.newCall(atomReq).execute().use { response ->
+        if (!response.isSuccessful) return@runCatching null
+        parseReleasesAtom(response.body?.string().orEmpty())
+      }
+    }.getOrNull()
+  }
+
+  fun parseReleasesAtom(atomXml: String): GitHubReleaseInfo? {
+    val entryMatch = Regex("<entry>([\\s\\S]*?)</entry>").find(atomXml) ?: return null
+    val entry = entryMatch.groupValues[1]
+    val linkHref =
+      Regex("<link[^>]*href=\"([^\"]+)\"").find(entry)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    val tagFromUrl = linkHref.substringAfterLast("/tag/", "").trim()
+    val idTag =
+      Regex("<id>[^<]*/([^/<]+)</id>").find(entry)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    val tagName = tagFromUrl.ifBlank { idTag }
+    val versionName = normalizeVersionString(tagName)
+    if (versionName.isBlank()) return null
+
+    val titleRaw =
+      Regex("<title>([\\s\\S]*?)</title>").find(entry)?.groupValues?.getOrNull(1)?.trim().orEmpty()
+    val releaseTitle = titleRaw.ifBlank { "LedgeX $tagName" }
+    val updatedRaw =
+      Regex("<updated>([^<]+)</updated>").find(entry)?.groupValues?.getOrNull(1).orEmpty()
+    val safeHtmlUrl = linkHref.takeIf { isSafeGitHubUrl(it) } ?: RELEASES_PAGE_URL
+
+    return GitHubReleaseInfo(
+      tagName = tagName,
+      versionName = versionName,
+      releaseTitle = releaseTitle,
+      releaseNotes = "",
+      htmlUrl = safeHtmlUrl,
+      apkDownloadUrl = null,
+      apkAssetName = null,
+      apkSizeBytes = 0L,
+      publishedAt = formatPublishedDate(updatedRaw),
+      isPrerelease = versionName.contains('-'),
+    )
   }
 
   private fun buildGitHubRequest(url: String): Request {

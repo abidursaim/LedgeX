@@ -16,16 +16,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +48,8 @@ fun CategoryManagerDialog(
 ) {
   var newCategory by remember { mutableStateOf("") }
 
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
     title = {
       Text(
         text = "Manage Share Categories",
@@ -82,7 +76,7 @@ fun CategoryManagerDialog(
             singleLine = true,
             keyboardOptions =
               KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-            shape = RoundedCornerShape(16.dp),
+            shape = adaptiveFieldShape(),
             modifier = Modifier.weight(1f).testTag("new_category_input"),
           )
           IconButton(
@@ -114,7 +108,7 @@ fun CategoryManagerDialog(
             verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             categories.forEach { cat ->
-              InputChip(
+              AppInputChip(
                 selected = false,
                 onClick = { onRemoveCategory(cat) },
                 label = { Text(cat, fontWeight = FontWeight.SemiBold) },
@@ -125,15 +119,15 @@ fun CategoryManagerDialog(
                     modifier = Modifier.size(16.dp),
                   )
                 },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
               )
             }
           }
         }
 
-        OutlinedButton(
+        AppOutlinedButton(
           onClick = onRestoreDefaults,
-          shape = RoundedCornerShape(100.dp),
+          materialShape = RoundedCornerShape(100.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Icon(
@@ -147,9 +141,8 @@ fun CategoryManagerDialog(
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = onDismiss,
-        shape = RoundedCornerShape(100.dp),
       ) {
         Text("Done")
       }
@@ -172,9 +165,8 @@ fun UpdatePriceDialog(
   val parsedPrice = priceText.toDoubleOrNull()
   val isValid = parsedPrice != null && parsedPrice > 0.0
 
-  AlertDialog(
+  AppAlertDialog(
     onDismissRequest = onDismiss,
-    shape = RoundedCornerShape(28.dp),
     title = {
       Text(
         text = "Update ${holding.symbol} Price",
@@ -201,7 +193,7 @@ fun UpdatePriceDialog(
           label = { Text("Current Market Price ($currencySymbol)") },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-          shape = RoundedCornerShape(16.dp),
+          shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("update_price_input"),
         )
         if (parsedPrice != null && parsedPrice > 0.0) {
@@ -219,17 +211,16 @@ fun UpdatePriceDialog(
       }
     },
     confirmButton = {
-      Button(
+      AppButton(
         onClick = { if (parsedPrice != null && parsedPrice > 0.0) onSavePrice(parsedPrice) },
         enabled = isValid,
-        shape = RoundedCornerShape(100.dp),
         modifier = Modifier.testTag("save_price_button"),
       ) {
         Text("Update Price")
       }
     },
     dismissButton = {
-      TextButton(onClick = onDismiss) {
+      AppTextButton(onClick = onDismiss) {
         Text("Cancel")
       }
     },

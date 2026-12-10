@@ -588,14 +588,14 @@ class StockExchangeParserTest {
   }
 
   @Test
-  fun navbarStyleEnum_roundTripsVerticalPillAndFloatingPill() {
-    assertEquals(
-      com.example.model.NavbarStyle.VERTICAL_PILL,
-      com.example.model.NavbarStyle.fromRaw("VERTICAL_PILL"),
-    )
+  fun navbarStyleEnum_roundTripsSupportedStyles() {
     assertEquals(
       com.example.model.NavbarStyle.FLOATING_PILL,
       com.example.model.NavbarStyle.fromRaw("FLOATING_PILL"),
+    )
+    assertEquals(
+      com.example.model.NavbarStyle.NORMAL,
+      com.example.model.NavbarStyle.fromRaw("NORMAL"),
     )
     assertEquals(
       com.example.model.NavbarStyle.NORMAL,

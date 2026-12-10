@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.stockfolio.kvrxmp"
     minSdk = 24
     targetSdk = 36
-    versionCode = 29
-    versionName = "2.7.2"
+    versionCode = 3
+    versionName = "3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

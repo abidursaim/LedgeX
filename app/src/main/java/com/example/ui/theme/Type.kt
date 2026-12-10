@@ -15,6 +15,8 @@ val SpaceGroteskFamily = FontFamily(Font(R.font.space_grotesk, FontWeight.Normal
 val PlayfairDisplayFamily = FontFamily(Font(R.font.playfair_display, FontWeight.Normal))
 val OutfitFontFamily = FontFamily(Font(R.font.outfit, FontWeight.Normal))
 val JetBrainsMonoFamily = FontFamily(Font(R.font.jetbrains_mono, FontWeight.Normal))
+val PixelifySansFamily = FontFamily(Font(R.font.pixelify_sans, FontWeight.Normal))
+val SpaceMonoFamily = FontFamily(Font(R.font.space_mono, FontWeight.Normal))
 
 fun displayFontForPreset(preset: FontPreset): FontFamily =
   when (preset) {
@@ -148,6 +150,127 @@ fun typographyForPreset(preset: FontPreset): Typography {
       ),
   )
 }
+
+val KomiRetroTypography =
+  Typography(
+    displayLarge =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 42.sp,
+        lineHeight = 48.sp,
+        letterSpacing = 0.4.sp,
+      ),
+    displayMedium =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = 0.3.sp,
+      ),
+    displaySmall =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = 0.2.sp,
+      ),
+    headlineLarge =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = 0.3.sp,
+      ),
+    headlineMedium =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        letterSpacing = 0.3.sp,
+      ),
+    headlineSmall =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.2.sp,
+      ),
+    titleLarge =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.3.sp,
+      ),
+    titleMedium =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 15.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.4.sp,
+      ),
+    titleSmall =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.4.sp,
+      ),
+    bodyLarge =
+      TextStyle(
+        fontFamily = SpaceMonoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 21.sp,
+      ),
+    bodyMedium =
+      TextStyle(
+        fontFamily = SpaceMonoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp,
+        lineHeight = 18.sp,
+      ),
+    bodySmall =
+      TextStyle(
+        fontFamily = SpaceMonoFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 11.sp,
+        lineHeight = 15.sp,
+      ),
+    labelLarge =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.5.sp,
+      ),
+    labelMedium =
+      TextStyle(
+        fontFamily = PixelifySansFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.5.sp,
+      ),
+    labelSmall =
+      TextStyle(
+        fontFamily = SpaceMonoFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.4.sp,
+      ),
+  )
 
 val AppTypography = typographyForPreset(FontPreset.JAKARTA)
 

@@ -25,7 +25,6 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,11 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.MarketTermCategory
 import com.example.domain.MarketTermEntry
 import com.example.domain.MarketTermsCatalog
+import com.example.ui.components.AppCard
+import com.example.ui.components.AppFilterChip
+import com.example.ui.components.adaptiveContainerBorder
+import com.example.ui.components.adaptivePillShape
+import com.example.ui.components.adaptiveShape
 
 @Composable
 fun MarketTermsScreen(
@@ -74,9 +78,9 @@ fun MarketTermsScreen(
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       item {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(26.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          materialShape = RoundedCornerShape(26.dp),
           modifier = Modifier.fillMaxWidth().testTag("market_terms_header_card"),
         ) {
           Column(
@@ -99,7 +103,7 @@ fun MarketTermsScreen(
               }
               Surface(
                 color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(14.dp),
+                shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
                 modifier = Modifier.size(42.dp),
               ) {
                 Box(contentAlignment = Alignment.Center) {
@@ -140,7 +144,7 @@ fun MarketTermsScreen(
                 }
               },
               singleLine = true,
-              shape = RoundedCornerShape(100.dp),
+              shape = adaptivePillShape(),
               modifier = Modifier.fillMaxWidth().testTag("market_terms_search_input"),
             )
 
@@ -149,11 +153,11 @@ fun MarketTermsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               MarketTermCategory.entries.forEach { cat ->
-                FilterChip(
+                AppFilterChip(
                   selected = selectedCategory == cat,
                   onClick = { selectedCategory = cat },
                   label = { Text(cat.label) },
-                  shape = RoundedCornerShape(100.dp),
+                  materialShape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("market_term_cat_${cat.name.lowercase()}"),
                 )
               }
@@ -164,9 +168,9 @@ fun MarketTermsScreen(
 
       if (filteredTerms.isEmpty()) {
         item {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(22.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(22.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
@@ -204,10 +208,10 @@ fun MarketTermsScreen(
 
 @Composable
 private fun MarketTermCard(term: MarketTermEntry) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(22.dp),
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(22.dp),
+    materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
     modifier = Modifier.fillMaxWidth().animateContentSize().testTag("market_term_${term.id}"),
   ) {
     Column(
@@ -221,7 +225,7 @@ private fun MarketTermCard(term: MarketTermEntry) {
       ) {
         Surface(
           color = MaterialTheme.colorScheme.primaryContainer,
-          shape = RoundedCornerShape(10.dp),
+          shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
         ) {
           Text(
             text = term.badge,
@@ -242,7 +246,7 @@ private fun MarketTermCard(term: MarketTermEntry) {
         }
         Surface(
           color = MaterialTheme.colorScheme.secondaryContainer,
-          shape = RoundedCornerShape(100.dp),
+          shape = adaptivePillShape(),
         ) {
           Text(
             text = term.category.label,
@@ -261,7 +265,8 @@ private fun MarketTermCard(term: MarketTermEntry) {
 
       Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = RoundedCornerShape(14.dp),
+        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
+        border = adaptiveContainerBorder(),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Row(

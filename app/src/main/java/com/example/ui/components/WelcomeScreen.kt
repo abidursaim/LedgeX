@@ -47,16 +47,11 @@ import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -157,7 +152,7 @@ fun WelcomeOnboardingOverlay(
             }
           }
 
-          TextButton(
+          AppTextButton(
             onClick = onComplete,
             modifier = Modifier.testTag("welcome_skip_button"),
           ) {
@@ -251,9 +246,9 @@ fun WelcomeOnboardingOverlay(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             if (currentStep > 0) {
-              OutlinedButton(
+              AppOutlinedButton(
                 onClick = { currentStep-- },
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 modifier = Modifier.height(50.dp).testTag("welcome_back_button"),
               ) {
                 Icon(
@@ -266,11 +261,11 @@ fun WelcomeOnboardingOverlay(
               }
             }
 
-            Button(
+            AppButton(
               onClick = {
                 if (currentStep < 2) currentStep++ else onComplete()
               },
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               modifier =
                 Modifier.weight(1f)
                   .height(50.dp)
@@ -310,14 +305,14 @@ private fun WelcomeOverviewStep(
     Box(
       modifier =
         Modifier.fillMaxWidth()
-          .clip(RoundedCornerShape(28.dp))
+          .clip(adaptiveShape(28.dp, fluentCorner = 8.dp))
           .background(Brush.linearGradient(listOf(financial.heroStart, financial.heroEnd)))
           .padding(22.dp)
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(
           color = Color.White.copy(alpha = 0.16f),
-          shape = RoundedCornerShape(100.dp),
+          shape = adaptivePillShape(),
         ) {
           Text(
             text = "WELCOME TO LEDGEX",
@@ -395,7 +390,7 @@ private fun WelcomeRegionalSuggestionsStep(
           fontWeight = FontWeight.Bold,
           modifier = Modifier.weight(1f),
         )
-        TextButton(
+        AppTextButton(
           onClick = onRedetectRegion,
           modifier = Modifier.heightIn(min = 48.dp).testTag("welcome_redetect_region_button"),
         ) {
@@ -414,7 +409,7 @@ private fun WelcomeRegionalSuggestionsStep(
       ) {
         Surface(
           color = MaterialTheme.colorScheme.secondaryContainer,
-          shape = RoundedCornerShape(100.dp),
+          shape = adaptivePillShape(),
         ) {
           Text(
             text = "Source: $regionSourceLabel",
@@ -438,19 +433,19 @@ private fun WelcomeRegionalSuggestionsStep(
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       supportedCountries.forEach { country ->
-        FilterChip(
+        AppFilterChip(
           selected = country.countryCode.equals(selectedCountryCode, ignoreCase = true),
           onClick = { onSelectCountry(country.countryCode) },
           label = { Text("${country.countryName} (${country.currencySymbol})") },
-          shape = RoundedCornerShape(100.dp),
+          materialShape = RoundedCornerShape(100.dp),
           modifier = Modifier.testTag("welcome_country_${country.countryCode.lowercase()}"),
         )
       }
     }
 
-    Surface(
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      shape = RoundedCornerShape(22.dp),
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      materialShape = RoundedCornerShape(22.dp),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -479,10 +474,10 @@ private fun WelcomeRegionalSuggestionsStep(
             )
           }
           if (hasLiveSync) {
-            FilledTonalButton(
+            AppFilledTonalButton(
               onClick = { onPullAllSuggestedExchanges(profile.suggestedExchanges) },
               enabled = syncingExchangeCode == null,
-              shape = RoundedCornerShape(100.dp),
+              materialShape = RoundedCornerShape(100.dp),
               contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
               modifier = Modifier.heightIn(min = 48.dp).testTag("welcome_pull_all_exchanges_button"),
             ) {
@@ -509,9 +504,11 @@ private fun WelcomeRegionalSuggestionsStep(
         }
 
         if (!syncStatusMessage.isNullOrBlank()) {
-          Surface(
-            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
-            shape = RoundedCornerShape(12.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+            materialShape = RoundedCornerShape(12.dp),
+            tintColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
+            fluentCornerRadius = 6.dp,
             modifier = Modifier.fillMaxWidth().testTag("welcome_sync_status_banner"),
           ) {
             Text(
@@ -527,9 +524,10 @@ private fun WelcomeRegionalSuggestionsStep(
           val existing = exchanges.firstOrNull { it.code.equals(ex.code, ignoreCase = true) }
           val isSyncingThis = syncingExchangeCode?.equals(ex.code, ignoreCase = true) == true
           val isSynced = (existing?.stockCount ?: 0) > 0
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            shape = RoundedCornerShape(16.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+            materialShape = RoundedCornerShape(16.dp),
+            fluentCornerRadius = 6.dp,
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
@@ -539,7 +537,7 @@ private fun WelcomeRegionalSuggestionsStep(
             ) {
               Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(10.dp),
+                shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
               ) {
                 Text(
                   text = ex.code,
@@ -571,13 +569,13 @@ private fun WelcomeRegionalSuggestionsStep(
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
-              FilledTonalButton(
+              AppFilledTonalButton(
                 onClick = { onPullSuggestedExchange(ex) },
                 enabled =
                   !isSyncingThis &&
                     (syncingExchangeCode == null) &&
                     (ex.isLiveSyncReady || existing == null),
-                shape = RoundedCornerShape(100.dp),
+                materialShape = RoundedCornerShape(100.dp),
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 modifier = Modifier.heightIn(min = 48.dp).testTag("welcome_pull_exchange_${ex.code}"),
               ) {
@@ -618,9 +616,9 @@ private fun WelcomeRegionalSuggestionsStep(
       }
     }
 
-    Surface(
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      shape = RoundedCornerShape(22.dp),
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      materialShape = RoundedCornerShape(22.dp),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -649,8 +647,11 @@ private fun WelcomeRegionalSuggestionsStep(
           profile.suggestedBrokers.forEach { broker ->
             Surface(
               color = MaterialTheme.colorScheme.surfaceContainer,
-              shape = RoundedCornerShape(100.dp),
-              border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+              shape = adaptivePillShape(),
+              border =
+                adaptiveContainerBorder(
+                  BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                ),
             ) {
               Text(
                 text = broker.name,
@@ -706,10 +707,11 @@ private fun WelcomeSecurityAndTermsStep(
         "Remove any preset or custom exchange database anytime with a single tap, or add new local and remote feeds inside Offline Markets DB.",
     )
 
-    Surface(
-      color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-      shape = RoundedCornerShape(24.dp),
-      border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+      materialShape = RoundedCornerShape(24.dp),
+      materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+      tintColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
       modifier = Modifier.fillMaxWidth(),
     ) {
       Column(
@@ -737,9 +739,9 @@ private fun WelcomeSecurityAndTermsStep(
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        OutlinedButton(
+        AppOutlinedButton(
           onClick = onOpenMarketTerms,
-          shape = RoundedCornerShape(100.dp),
+          materialShape = RoundedCornerShape(100.dp),
           contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
           modifier = Modifier.testTag("welcome_market_terms_button"),
         ) {
@@ -762,9 +764,9 @@ private fun WelcomeFeatureCard(
   title: String,
   description: String,
 ) {
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(22.dp),
+  AppCard(
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(22.dp),
     modifier = Modifier.fillMaxWidth(),
   ) {
     Row(
@@ -774,7 +776,7 @@ private fun WelcomeFeatureCard(
     ) {
       Surface(
         color = MaterialTheme.colorScheme.primaryContainer,
-        shape = RoundedCornerShape(14.dp),
+        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
         modifier = Modifier.size(42.dp),
       ) {
         Box(contentAlignment = Alignment.Center) {

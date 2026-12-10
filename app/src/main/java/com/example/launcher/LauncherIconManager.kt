@@ -73,6 +73,16 @@ object LauncherIconManager {
         backgroundRes = R.drawable.ic_bg_vault,
         isDisguise = false,
       ),
+      LauncherIdentityOption(
+        id = "komi_retro",
+        title = "Komi Retro",
+        subtitle = "16-Bit Arcade",
+        launcherLabel = "LedgeX",
+        aliasClassName = "com.example.LedgeXKomiRetroAlias",
+        foregroundRes = R.drawable.ic_retro_launcher_logo,
+        backgroundRes = null,
+        isDisguise = false,
+      ),
     )
 
   val disguiseOptions: List<LauncherIdentityOption> =
@@ -128,6 +138,7 @@ object LauncherIconManager {
       "rocket", "rocket_growth" -> "rocket_growth"
       "star", "vault", "vault_shield" -> "vault_shield"
       "candlestick" -> "candlestick"
+      "komi", "retro", "komi_retro" -> "komi_retro"
       "disguise_calc" -> "disguise_calc"
       "disguise_notes" -> "disguise_notes"
       "disguise_weather" -> "disguise_weather"

@@ -31,7 +31,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -118,7 +117,7 @@ fun AppLockOverlay(
 
         Surface(
           color = Color.White.copy(alpha = 0.12f),
-          shape = RoundedCornerShape(100.dp),
+          shape = adaptivePillShape(),
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
@@ -162,7 +161,7 @@ fun AppLockOverlay(
         if (!errorMessage.isNullOrBlank()) {
           Surface(
             color = Color(0xFFEF4444).copy(alpha = 0.22f),
-            shape = RoundedCornerShape(14.dp),
+            shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
           ) {
             Text(
               text = errorMessage,
@@ -176,9 +175,9 @@ fun AppLockOverlay(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        Button(
+        AppButton(
           onClick = onRequestUnlock,
-          shape = RoundedCornerShape(100.dp),
+          materialShape = RoundedCornerShape(100.dp),
           colors =
             ButtonDefaults.buttonColors(
               containerColor = Color(0xFFF4C86A),

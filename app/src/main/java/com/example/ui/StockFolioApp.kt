@@ -81,9 +81,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.border
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -112,6 +115,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.AppThemeStyle
 import com.example.model.ColorThemePreset
 import com.example.model.FontPreset
 import com.example.model.HoldingPosition
@@ -124,23 +128,30 @@ import com.example.model.UiState
 import com.example.security.BiometricLockManager
 import com.example.security.BiometricLockManager.findFragmentActivity
 import com.example.ui.components.AppLockOverlay
+import com.example.ui.components.AppNavItem
+import com.example.ui.components.AppNavigationBar
 import com.example.ui.components.AppOpeningSplashOverlay
+import com.example.ui.components.AppTopBar
 import com.example.ui.components.CategoryManagerDialog
+import com.example.ui.components.komiHardShadow
 import com.example.ui.components.RecordEntrySheet
 import com.example.ui.components.RoundStockFolioLogo
 import com.example.ui.components.UpdatePriceDialog
 import com.example.ui.components.WelcomeOnboardingOverlay
+import com.example.ui.components.adaptiveClickable
+import com.example.ui.components.adaptiveFluentRimBrush
+import com.example.ui.components.adaptivePillShape
+import com.example.ui.components.adaptiveShape
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.ExchangesScreen
 import com.example.ui.screens.LedgerScreen
 import com.example.ui.screens.MarketTermsScreen
 import com.example.ui.screens.OverviewScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.StockFolioThemeTokens
 import com.example.update.AppUpdateCheckResult
 import com.example.update.GitHubUpdateManager
-import com.example.easteregg.EasterEggDialog
-import com.example.easteregg.EasterEggManager
 
 enum class AppTab(
   val title: String,
@@ -170,6 +181,10 @@ fun StockFolioApp(
   initialHideBarsOnScroll: Boolean = false,
   initialDevUnlocked: Boolean = false,
   initialRegionCode: String = "BD",
+  selectedThemeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
+  isExperimentalUiUnlocked: Boolean = false,
+  onThemeStyleChange: (AppThemeStyle) -> Unit = {},
+  onExperimentalUiUnlockedChange: (Boolean) -> Unit = {},
   widgetDestination: String? = null,
   onWidgetDestinationConsumed: () -> Unit = {},
   onThemeResolved: (ThemeMode, ColorThemePreset, FontPreset) -> Unit,
@@ -524,9 +539,7 @@ fun StockFolioApp(
       val effectiveBarsVisible = !hideBarsOnScroll || barsVisible || showMarketsDbScreen
       val isFloatingPillNavbar =
         !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.FLOATING_PILL
-      val isRightHorizontalPillNavbar =
-        !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.VERTICAL_PILL
-      val isOverlayNavbar = isFloatingPillNavbar || isRightHorizontalPillNavbar
+      val isOverlayNavbar = isFloatingPillNavbar
       val fabBottomOffset by
         animateDpAsState(
           targetValue = if (isOverlayNavbar && effectiveBarsVisible) 76.dp else 8.dp,
@@ -536,39 +549,63 @@ fun StockFolioApp(
 
       Row(modifier = Modifier.fillMaxSize()) {
         val navBarContainer = StockFolioThemeTokens.financial.navBarContainer
+        val tokens = LocalDesignTokens.current
         if (useNavigationRail && uiState is UiState.Success) {
-          NavigationRail(
-            modifier = Modifier.fillMaxHeight(),
-            containerColor = navBarContainer,
-          ) {
-            Spacer(modifier = Modifier.weight(0.15f))
-            AppTab.entries.forEach { tab ->
-              val selected = !showMarketsDbScreen && selectedTab == tab
-              NavigationRailItem(
-                selected = selected,
-                onClick = {
-                  showMarketsDbScreen = false
-                  selectedTab = tab
-                },
-                icon = {
-                  Icon(
-                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                    contentDescription = tab.title,
-                  )
-                },
-                label = { Text(tab.title) },
-                colors =
-                  NavigationRailItemDefaults.colors(
-                    selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                  ),
-                modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+          val railBg =
+            when (tokens.style) {
+              AppThemeStyle.MATERIAL -> navBarContainer
+              AppThemeStyle.FLUENT, AppThemeStyle.KOMI ->
+                MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha)
+            }
+          Row(modifier = Modifier.fillMaxHeight()) {
+            NavigationRail(
+              modifier = Modifier.fillMaxHeight(),
+              containerColor = railBg,
+            ) {
+              Spacer(modifier = Modifier.weight(0.15f))
+              AppTab.entries.forEach { tab ->
+                val selected = !showMarketsDbScreen && selectedTab == tab
+                NavigationRailItem(
+                  selected = selected,
+                  onClick = {
+                    showMarketsDbScreen = false
+                    selectedTab = tab
+                  },
+                  icon = {
+                    Icon(
+                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                      contentDescription = tab.title,
+                    )
+                  },
+                  label = { Text(tab.title) },
+                  colors =
+                    NavigationRailItemDefaults.colors(
+                      selectedIconColor =
+                        if (tokens.style == AppThemeStyle.MATERIAL)
+                          MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.primary,
+                      selectedTextColor = MaterialTheme.colorScheme.primary,
+                      indicatorColor =
+                        when (tokens.style) {
+                          AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.primaryContainer
+                          AppThemeStyle.FLUENT ->
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                          AppThemeStyle.KOMI -> MaterialTheme.colorScheme.primaryContainer
+                        },
+                      unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                      unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                  modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                )
+              }
+              Spacer(modifier = Modifier.weight(1f))
+            }
+            if (tokens.style != AppThemeStyle.MATERIAL) {
+              VerticalDivider(
+                thickness = tokens.barDividerWidth,
+                color = tokens.barDividerColor,
               )
             }
-            Spacer(modifier = Modifier.weight(1f))
           }
         }
 
@@ -596,12 +633,7 @@ fun StockFolioApp(
                 enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
                 exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeOut(),
               ) {
-                TopAppBar(
-                  windowInsets = WindowInsets.statusBars,
-                  colors =
-                    TopAppBarDefaults.topAppBarColors(
-                      containerColor = MaterialTheme.colorScheme.background
-                    ),
+                AppTopBar(
                   navigationIcon = {
                     if (showMarketsDbScreen) {
                       IconButton(
@@ -696,6 +728,14 @@ fun StockFolioApp(
                   selectedTab != AppTab.SETTINGS
               ) {
                 val isFabExpanded = selectedTab == AppTab.OVERVIEW && !isOverviewScrolled
+                val fabShape =
+                  adaptiveShape(materialCorner = 20.dp, fluentCorner = 8.dp)
+                val fabElevation =
+                  if (tokens.style == AppThemeStyle.MATERIAL) {
+                    FloatingActionButtonDefaults.elevation()
+                  } else {
+                    FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+                  }
                 ExtendedFloatingActionButton(
                   onClick = {
                     editingRecord = null
@@ -705,7 +745,8 @@ fun StockFolioApp(
                     showRecordSheet = true
                   },
                   expanded = isFabExpanded,
-                  shape = RoundedCornerShape(20.dp),
+                  shape = fabShape,
+                  elevation = fabElevation,
                   containerColor = MaterialTheme.colorScheme.primary,
                   contentColor = MaterialTheme.colorScheme.onPrimary,
                   icon = {
@@ -720,7 +761,18 @@ fun StockFolioApp(
                       Modifier.navigationBarsPadding().padding(bottom = fabBottomOffset)
                     } else {
                       Modifier
-                    }).testTag("fab_add_record"),
+                    })
+                      .let { base ->
+                        when (tokens.style) {
+                          AppThemeStyle.FLUENT -> base.border(BorderStroke(1.dp, adaptiveFluentRimBrush()), fabShape)
+                          AppThemeStyle.KOMI ->
+                            base
+                              .komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+                              .border(BorderStroke(1.5.dp, tokens.solidBorderColor), fabShape)
+                          else -> base
+                        }
+                      }
+                      .testTag("fab_add_record"),
                 )
               }
             },
@@ -731,37 +783,24 @@ fun StockFolioApp(
                   enter = slideInVertically { it } + fadeIn(),
                   exit = slideOutVertically { it } + fadeOut(),
                 ) {
-                  NavigationBar(
-                    windowInsets = WindowInsets.navigationBars,
-                    containerColor = navBarContainer,
-                  ) {
-                    AppTab.entries.forEach { tab ->
-                      val selected = selectedTab == tab
-                      NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                          showMarketsDbScreen = false
-                          selectedTab = tab
-                        },
-                        icon = {
-                          Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.title,
-                          )
-                        },
-                        label = { Text(tab.title, maxLines = 1) },
-                        colors =
-                          NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                          ),
-                        modifier = Modifier.testTag("nav_${tab.name.lowercase()}"),
+                  val navItems =
+                    AppTab.entries.map { tab ->
+                      AppNavItem(
+                        label = tab.title,
+                        selectedIcon = tab.selectedIcon,
+                        unselectedIcon = tab.unselectedIcon,
+                        testTag = "nav_${tab.name.lowercase()}",
                       )
                     }
-                  }
+                  AppNavigationBar(
+                    items = navItems,
+                    selectedIndex = AppTab.entries.indexOf(selectedTab).coerceAtLeast(0),
+                    onSelect = { idx ->
+                      showMarketsDbScreen = false
+                      selectedTab = AppTab.entries[idx]
+                    },
+                    containerColor = navBarContainer,
+                  )
                 }
               }
             },
@@ -880,7 +919,6 @@ fun StockFolioApp(
                       onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
                       onHomeLookupQueryChange = { q ->
                         viewModel.updateHomeLookupQuery(q)
-                        EasterEggManager.checkSearchQuery(q)
                       },
                       onHomeLookupExchangeChange = { ex -> viewModel.setHomeLookupExchange(ex) },
                       onInspectSecurity = { exCode, sym, fetchRemote ->
@@ -1206,6 +1244,16 @@ fun StockFolioApp(
                         prefs.edit().putBoolean("dev_options_unlocked", true).apply()
                         viewModel.showMessage("Hidden settings & App Disguise unlocked!")
                       },
+                      selectedThemeStyle = selectedThemeStyle,
+                      isExperimentalUiUnlocked = isExperimentalUiUnlocked,
+                      onThemeStyleChange = onThemeStyleChange,
+                      onUnlockExperimentalUi = {
+                        onExperimentalUiUnlockedChange(true)
+                      },
+                      onHideResetExperimentalUi = {
+                        onThemeStyleChange(AppThemeStyle.MATERIAL)
+                        onExperimentalUiUnlockedChange(false)
+                      },
                       autoUpdateEnabled = autoUpdateEnabled,
                       includePrereleases = includePrereleases,
                       isCheckingUpdate = isCheckingUpdate,
@@ -1357,19 +1405,34 @@ fun StockFolioApp(
           exit = slideOutVertically { it } + fadeOut(),
           modifier = Modifier.align(Alignment.BottomCenter),
         ) {
+          val outerShape =
+            adaptiveShape(materialCorner = 100.dp, fluentCorner = 8.dp)
+          val itemShape = adaptivePillShape()
+          val pillColor =
+            if (tokens.style == AppThemeStyle.MATERIAL)
+              MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+            else MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha)
+          val pillBorder =
+            when (tokens.style) {
+              AppThemeStyle.MATERIAL ->
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+              AppThemeStyle.FLUENT -> BorderStroke(1.dp, adaptiveFluentRimBrush())
+              AppThemeStyle.KOMI -> BorderStroke(1.5.dp, tokens.solidBorderColor)
+            }
           Surface(
-            shape = RoundedCornerShape(100.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-            tonalElevation = 8.dp,
-            shadowElevation = 12.dp,
-            border =
-              BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-              ),
+            shape = outerShape,
+            color = pillColor,
+            tonalElevation = if (tokens.style == AppThemeStyle.MATERIAL) 8.dp else 0.dp,
+            shadowElevation = if (tokens.style == AppThemeStyle.MATERIAL) 12.dp else 0.dp,
+            border = pillBorder,
             modifier =
               Modifier.navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
+                .let { base ->
+                  if (tokens.style == AppThemeStyle.KOMI) {
+                    base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+                  } else base
+                }
                 .testTag("floating_pill_navbar"),
           ) {
             Row(
@@ -1395,15 +1458,15 @@ fun StockFolioApp(
                   )
                 Surface(
                   color = itemBg,
-                  shape = RoundedCornerShape(100.dp),
+                  shape = itemShape,
                   modifier =
                     Modifier.height(48.dp)
                       .sizeIn(minWidth = 52.dp)
                       .animateContentSize(
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                       )
-                      .clip(RoundedCornerShape(100.dp))
-                      .clickable {
+                      .clip(itemShape)
+                      .adaptiveClickable {
                         showMarketsDbScreen = false
                         selectedTab = tab
                       }
@@ -1435,78 +1498,9 @@ fun StockFolioApp(
             }
           }
         }
-
-        // Bottom-right horizontal floating pill navbar
-        androidx.compose.animation.AnimatedVisibility(
-          visible = isRightHorizontalPillNavbar && effectiveBarsVisible,
-          enter = slideInVertically { it } + fadeIn(),
-          exit = slideOutVertically { it } + fadeOut(),
-          modifier = Modifier.align(Alignment.BottomEnd),
-        ) {
-          Surface(
-            shape = RoundedCornerShape(100.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
-            border =
-              BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f),
-              ),
-            modifier =
-              Modifier.navigationBarsPadding()
-                .padding(end = 14.dp, bottom = 14.dp)
-                .testTag("vertical_pill_navbar"),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              AppTab.entries.forEach { tab ->
-                val selected = selectedTab == tab
-                val itemBg by
-                  animateColorAsState(
-                    targetValue =
-                      if (selected) MaterialTheme.colorScheme.primaryContainer
-                      else Color.Transparent,
-                    label = "rightPillBg",
-                  )
-                val itemFg by
-                  animateColorAsState(
-                    targetValue =
-                      if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
-                    label = "rightPillFg",
-                  )
-                Surface(
-                  color = itemBg,
-                  shape = CircleShape,
-                  modifier =
-                    Modifier.size(48.dp)
-                      .clip(CircleShape)
-                      .clickable {
-                        showMarketsDbScreen = false
-                        selectedTab = tab
-                      }
-                      .testTag("nav_${tab.name.lowercase()}"),
-                ) {
-                  Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                      contentDescription = tab.title,
-                      tint = itemFg,
-                      modifier = Modifier.size(22.dp),
-                    )
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
       }
     }
+  }
 
     AnimatedVisibility(
       visible = !showOpeningSplash && !isLocked && showWelcomeOverlay,
@@ -1564,11 +1558,6 @@ fun StockFolioApp(
       onFinished = { showOpeningSplash = false },
       iconPreset = selectedLauncherIcon,
       appName = customAppName,
-    )
-
-    EasterEggDialog(
-      egg = EasterEggManager.activeEgg,
-      onDismiss = { EasterEggManager.dismiss() },
     )
   }
 }

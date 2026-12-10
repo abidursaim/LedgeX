@@ -348,7 +348,8 @@ fun AllocationDonutChart(
         val color = palette[idx % palette.size]
         Surface(
           color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(14.dp),
+          shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
+          border = adaptiveContainerBorder(),
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),

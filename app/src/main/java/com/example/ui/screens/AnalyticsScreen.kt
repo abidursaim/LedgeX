@@ -55,10 +55,14 @@ import com.example.model.RecordType
 import com.example.ui.FormatUtils
 import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.AllocationDonutChart
+import com.example.ui.components.AppCard
+import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppHorizontalDivider
 import com.example.ui.components.BrokerageAccountFilterStrip
 import com.example.ui.components.CashVsInvestedBar
 import com.example.ui.components.DonutSlice
 import com.example.ui.components.EquityCurveChart
+import com.example.ui.components.adaptivePillShape
 import com.example.ui.theme.StockFolioThemeTokens
 import com.example.ui.theme.tabularMono
 import kotlin.math.abs
@@ -274,9 +278,9 @@ fun AnalyticsScreen(
 
       // 1. Equity, Balance & Buying Power Card
       item {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(26.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          materialShape = RoundedCornerShape(26.dp),
           modifier = Modifier.fillMaxWidth().testTag("analytics_equity_card"),
         ) {
           Column(
@@ -346,9 +350,9 @@ fun AnalyticsScreen(
 
       // 2. Profit / Loss & Fees Deep Breakdown
       item {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(26.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          materialShape = RoundedCornerShape(26.dp),
           modifier = Modifier.fillMaxWidth().testTag("analytics_pnl_card"),
         ) {
           Column(
@@ -362,10 +366,14 @@ fun AnalyticsScreen(
             )
 
             val netPositive = analytics.totalNetPnL >= 0.0
-            Surface(
-              color =
-                if (netPositive) financial.gainContainer else financial.lossContainer,
-              shape = RoundedCornerShape(18.dp),
+            val bannerBg = if (netPositive) financial.gainContainer else financial.lossContainer
+            val bannerFg = if (netPositive) financial.onGainContainer else financial.onLossContainer
+            AppCard(
+              materialContainerColor = bannerBg,
+              materialContentColor = bannerFg,
+              materialShape = RoundedCornerShape(18.dp),
+              tintColor = bannerBg,
+              fluentCornerRadius = 6.dp,
               modifier = Modifier.fillMaxWidth(),
             ) {
               Row(
@@ -438,9 +446,9 @@ fun AnalyticsScreen(
 
       // 3. Equity Curve vs Net Deposits
       item {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(26.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          materialShape = RoundedCornerShape(26.dp),
           modifier = Modifier.fillMaxWidth().testTag("analytics_curve_card"),
         ) {
           Column(
@@ -472,9 +480,9 @@ fun AnalyticsScreen(
 
       // 4. Allocation Donut Chart (Category / Market / Cash vs Stock)
       item {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(26.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          materialShape = RoundedCornerShape(26.dp),
           modifier = Modifier.fillMaxWidth().testTag("analytics_allocation_card"),
         ) {
           Column(
@@ -515,9 +523,9 @@ fun AnalyticsScreen(
 
       // 5. Capital Flows & Trading Volume
       item {
-        Surface(
-          color = MaterialTheme.colorScheme.surfaceContainerLow,
-          shape = RoundedCornerShape(26.dp),
+        AppCard(
+          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+          materialShape = RoundedCornerShape(26.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
@@ -543,7 +551,7 @@ fun AnalyticsScreen(
               label = "Net Capital Contributed",
               value = FormatUtils.formatCurrency(analytics.netDeposits, currency),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
             AnalyticsLineRow(
               label = "Total Share Buy Volume",
               value = FormatUtils.formatCurrency(analytics.totalBuyVolume, currency),
@@ -573,9 +581,9 @@ fun AnalyticsScreen(
               top1SharePct >= 30.0 -> financial.feeAccent
               else -> financial.gain
             }
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(26.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(26.dp),
             modifier = Modifier.fillMaxWidth().testTag("analytics_health_card"),
           ) {
             Column(
@@ -605,7 +613,7 @@ fun AnalyticsScreen(
                 }
                 Surface(
                   color = concentrationColor.copy(alpha = 0.14f),
-                  shape = RoundedCornerShape(100.dp),
+                  shape = adaptivePillShape(),
                 ) {
                   Text(
                     text = concentrationLabel,
@@ -673,9 +681,9 @@ fun AnalyticsScreen(
       // 5C. Equity Weight & Return Contribution Breakdown
       if (sortedHoldingsByVal.isNotEmpty() && analytics.currentHoldingsValue > 0.0) {
         item {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(26.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(26.dp),
             modifier = Modifier.fillMaxWidth().testTag("analytics_weights_card"),
           ) {
             Column(
@@ -754,9 +762,9 @@ fun AnalyticsScreen(
       // 5D. Trading & Execution Scorecard
       if (buyRecords.isNotEmpty() || sellRecords.isNotEmpty()) {
         item {
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(26.dp),
+          AppCard(
+            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            materialShape = RoundedCornerShape(26.dp),
             modifier = Modifier.fillMaxWidth().testTag("analytics_execution_scorecard"),
           ) {
             Column(
@@ -797,7 +805,7 @@ fun AnalyticsScreen(
                   else "—",
               )
               if (sellRecords.isNotEmpty()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
                 AnalyticsLineRow(
                   label = "Realized Profit Factor",
                   value =
@@ -844,11 +852,10 @@ fun AnalyticsScreen(
                 fontWeight = FontWeight.Bold,
               )
               if (analytics.holdings.isNotEmpty()) {
-                FilterChip(
+                AppFilterChip(
                   selected = sortHoldingsByReturnPct,
                   onClick = { sortHoldingsByReturnPct = !sortHoldingsByReturnPct },
                   label = { Text(if (sortHoldingsByReturnPct) "Sort: Return %" else "Sort: Value") },
-                  shape = RoundedCornerShape(100.dp),
                 )
               }
             }
@@ -893,14 +900,13 @@ fun AnalyticsScreen(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                FilterChip(
+                AppFilterChip(
                   selected = holdingPnLFilter == HoldingPnLFilter.ALL,
                   onClick = { holdingPnLFilter = HoldingPnLFilter.ALL },
                   label = { Text("All (${analytics.holdings.size})") },
-                  shape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("analytics_holding_filter_all"),
                 )
-                FilterChip(
+                AppFilterChip(
                   selected = holdingPnLFilter == HoldingPnLFilter.PROFIT,
                   onClick = {
                     holdingPnLFilter =
@@ -908,10 +914,9 @@ fun AnalyticsScreen(
                       else HoldingPnLFilter.PROFIT
                   },
                   label = { Text("In Profit (${profitHoldings.size})") },
-                  shape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("analytics_holding_filter_profit"),
                 )
-                FilterChip(
+                AppFilterChip(
                   selected = holdingPnLFilter == HoldingPnLFilter.LOSS,
                   onClick = {
                     holdingPnLFilter =
@@ -919,7 +924,6 @@ fun AnalyticsScreen(
                       else HoldingPnLFilter.LOSS
                   },
                   label = { Text("In Loss (${lossHoldings.size})") },
-                  shape = RoundedCornerShape(100.dp),
                   modifier = Modifier.testTag("analytics_holding_filter_loss"),
                 )
               }
@@ -1060,11 +1064,11 @@ private fun PositionPerformanceCard(
       else -> MaterialTheme.colorScheme.onSurface
     }
 
-  Surface(
-    color = MaterialTheme.colorScheme.surfaceContainerLow,
-    shape = RoundedCornerShape(20.dp),
-    onClick = onClick,
+  AppCard(
+    onClick = if (!isClosed) onClick else null,
     enabled = !isClosed,
+    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    materialShape = RoundedCornerShape(20.dp),
     modifier = Modifier.fillMaxWidth().testTag("analytics_position_${position.symbol}"),
   ) {
     Column(
@@ -1088,7 +1092,7 @@ private fun PositionPerformanceCard(
           )
           Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
-            shape = RoundedCornerShape(100.dp),
+            shape = adaptivePillShape(),
           ) {
             Text(
               text = "${position.marketType} • ${position.shareCategory}",
@@ -1099,7 +1103,7 @@ private fun PositionPerformanceCard(
           }
           Surface(
             color = statusBg,
-            shape = RoundedCornerShape(100.dp),
+            shape = adaptivePillShape(),
           ) {
             Text(
               text = if (isClosed) "CLOSED" else statusText,

@@ -1,1 +1,1 @@
-Offline-first stock portfolio tracker and personal investment ledger.
+Offline-first stock portfolio tracker and personal investment ledger

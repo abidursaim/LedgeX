@@ -159,11 +159,11 @@ Additional customization:
 
 | Dashboard | Holdings |
 |:---:|:---:|
-| <!-- Add dashboard screenshot --> | <!-- Add holdings screenshot --> |
+| <img src="screenshots/dashboard.png" alt="dashboard" />| <img src="screenshots/portfolio.png" alt="portfolio" /> |
 
 | Analytics | Settings |
 |:---:|:---:|
-| <!-- Add analytics screenshot --> | <!-- Add settings screenshot --> |
+| <img src="screenshots/analytics.png" alt="analytics" /> | <img src="screenshots/settings.png" alt="settings" /> |
 
 </div>
 

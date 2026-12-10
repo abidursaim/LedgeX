@@ -1,0 +1,54 @@
+
+LedgeX is an offline-first personal stock portfolio tracker and investment
+ledger for Android.
+
+Take control of your investment records with a privacy-focused app that
+keeps your core financial data stored locally on your device.
+
+FEATURES
+
+• Portfolio Management
+  Track holdings, quantities, average costs, market values, and portfolio
+  performance across multiple accounts.
+
+• Investment Ledger
+  Record Buy, Sell, Deposit, Withdraw, and Dividend transactions.
+  Manage transaction fees and maintain account-wise records.
+
+• Portfolio Analytics
+  Understand your investments with realized and unrealized profit/loss,
+  weighted average cost, win rate, profit factor, cash flow, equity curves,
+  and asset allocation.
+
+• Market Data
+  Retrieve optional market quotes and synchronize supported exchanges:
+  DSE, CSE (Public, SME, and ATB), NASDAQ, and NYSE.
+  Import data using local CSV and JSON files.
+
+• Multiple Themes
+  Choose the default Material 3 interface, Windows 11-inspired Fluent
+  Acrylic, or Komi Retro Store. Customize fonts and navigation appearance.
+
+• Privacy and Security
+  Keep your core financial records on your device.
+  Use biometric app locking, screen capture protection, and optional
+  privacy features.
+
+• Backup and Restore
+  Create local backups and restore your records.
+  Optional Google Drive backup and synchronization are also available.
+
+• Home Screen Widgets
+  View selected portfolio information through privacy-conscious widgets.
+
+• Additional Features
+  Country-aware onboarding and financial terminology, notifications,
+  and GitHub Releases update support.
+
+YOUR DATA, YOUR CONTROL
+
+LedgeX is designed as a personal investment record-keeping tool.
+It is not a brokerage platform and does not execute stock trades.
+Market data availability depends on the supported data sources.
+
+Open source under the MIT License.

@@ -45,14 +45,14 @@
   </tr>
   <tr>
     <td align="center" width="50%">
-      <strong>Transactions</strong>
-      <br><br>
-      <img src="./screenshots/transactions.png" width="220" alt="Transactions">
-    </td>
-    <td align="center" width="50%">
       <strong>Analytics</strong>
       <br><br>
-      <img src="./screenshots/analytics.png" width="220" alt="Analytics">
+      <img src="./screenshots/analytics.png" width="220" alt="Transactions">
+    </td>
+    <td align="center" width="50%">
+      <strong>Settings</strong>
+      <br><br>
+      <img src="./screenshots/settings.png" width="220" alt="Analytics">
     </td>
   </tr>
 </table>

@@ -1,360 +1,426 @@
-LedgeX
 
-Your Investments. Your Records. Your Control.
+<div align="center">
 
-An open-source, offline-first Android investment ledger and personal stock portfolio manager. Track, organize, and analyze your investments while keeping control of your financial records.
+# LedgeX
 
-""License: MIT" (https://img.shields.io/badge/License-MIT-blue.svg)" (LICENSE)
-""Android" (https://img.shields.io/badge/Platform-Android-green.svg)" (https://developer.android.com/)
-""Kotlin" (https://img.shields.io/badge/Language-Kotlin-purple.svg)" (https://kotlinlang.org/)
-""Version" (https://img.shields.io/badge/Version-3.0-orange.svg)" (https://github.com/abidursaim/LedgeX/releases)
+### Your Investments. Your Records. Your Control.
 
-"Download Latest Release" (https://github.com/abidursaim/LedgeX/releases) · "Source Code" (https://github.com/abidursaim/LedgeX) · "Report a Bug" (https://github.com/abidursaim/LedgeX/issues) · "Request a Feature" (https://github.com/abidursaim/LedgeX/issues)
+**An offline-first investment ledger and personal stock portfolio manager for Android.**
+
+Track your investments. Understand your portfolio. Keep control of your financial records.
+
+<br/>
+
+[![Version](https://img.shields.io/badge/version-3.0-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX/releases)
+[![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-Android-orange?style=for-the-badge)](https://developer.android.com/)
+[![Language](https://img.shields.io/badge/language-Kotlin-purple?style=for-the-badge)](https://kotlinlang.org/)
+
+<br/>
+
+<a href="https://github.com/abidursaim/LedgeX/releases">
+  <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-2563EB?style=for-the-badge" alt="Download Latest Release"/>
+</a>
+
+<br/><br/>
+
+[Features](#-features) · [Privacy](#-privacy-first) · [Technology](#-technology-stack) · [Installation](#-installation) · [Contributing](#-contributing)
+
+</div>
 
 ---
 
-Overview
+## Overview
 
-LedgeX is a personal investment ledger designed for Android users who want complete control over their portfolio records.
+LedgeX is an open-source, offline-first Android application designed to help investors maintain, organize, and analyze their personal stock portfolios.
 
-Unlike cloud-dependent investment trackers, LedgeX follows an offline-first architecture. Your core financial records are stored locally on your device using Room Database, without requiring a mandatory account, subscription, or cloud service.
+Unlike cloud-dependent portfolio trackers, LedgeX stores your core financial records locally on your device. No mandatory account, subscription, or cloud service is required.
 
-LedgeX can optionally retrieve live and day-end market data from:
+Market data can optionally be synchronized from:
 
-- DSE — Dhaka Stock Exchange
-- CSE — Chittagong Stock Exchange
-- NASDAQ — US stock market
-- NYSE — New York Stock Exchange
-- Local Files — Custom CSV and JSON imports
+| Market | Data Source |
+|---|---|
+| Bangladesh | Dhaka Stock Exchange (DSE) |
+| Bangladesh | Chittagong Stock Exchange (CSE) |
+| United States | NASDAQ |
+| United States | NYSE |
+| Custom | CSV / JSON files |
 
 Whether you invest in Bangladesh or international markets, LedgeX provides a unified place to maintain your investment records.
 
-Screenshots
-
-Screenshots of the actual application will be added here.
-
-Recommended screenshots:
-
-- Dashboard and portfolio overview
-- Investment ledger and holdings
-- Portfolio analytics
-- Exchange management
-- Settings and customization
-- Home-screen widgets
-
 ---
 
-Key Features
+## ✨ Features
 
-1. Personal Investment Ledger
+### 📒 Investment Ledger
 
-Maintain a detailed investment history across multiple brokerage accounts.
+Manage your investments across multiple brokerage accounts.
 
-- Multiple brokerage account support.
-- Buy and Sell transaction recording.
-- Deposit and Withdraw tracking.
-- Dividend recording.
-- Configurable trading fee percentages for individual accounts.
+- Buy and Sell transactions.
+- Deposits and Withdrawals.
+- Dividend tracking.
+- Multiple brokerage accounts.
+- Configurable per-account trading fees.
 - Transaction history and activity tracking.
-- Search and sorting across Activity and Holdings.
+- Shared search and sorting across Activity and Holdings.
 
-2. Multi-Exchange Market Data
+### 📈 Multi-Exchange Market Data
 
-Track investments across different exchanges and data sources.
+Monitor different stock markets from one application.
 
-Supported markets:
-
-- Dhaka Stock Exchange (DSE).
-- Chittagong Stock Exchange (CSE).
-- NASDAQ.
-- NYSE.
-
-Bangladesh exchange support:
-
-- Public Board.
-- SME Board.
-- ATB Board.
-
-Additional capabilities:
-
+- DSE and CSE synchronization.
+- Public, SME and ATB board support.
+- NASDAQ and NYSE support.
 - Company directory synchronization.
-- Live and day-end quote retrieval.
+- Live and day-end market quotes.
 - Historical market snapshots.
-- Exchange-specific symbol isolation to prevent conflicts between companies with identical symbols.
-- Custom CSV and JSON data imports.
+- Exchange-specific symbol isolation.
+- Custom CSV and JSON imports.
 
-3. Advanced Portfolio Analytics
+### 📊 Portfolio Analytics
 
-Understand your portfolio with detailed financial calculations.
+Understand your investment performance through detailed calculations.
 
-- Realized Profit/Loss.
-- Unrealized Profit/Loss.
-- Weighted Average Cost Basis.
-- Win Rate.
-- Profit Factor.
-- Cash Flow Breakdown.
-- Portfolio Equity Curves.
-- Market Allocation.
-- Category Allocation.
-- Individual Holding Performance.
+| Metric | Description |
+|---|---|
+| Realized P/L | Profit or loss from completed trades |
+| Unrealized P/L | Potential profit or loss on current holdings |
+| Average Cost | Weighted average acquisition cost |
+| Win Rate | Percentage of profitable completed trades |
+| Profit Factor | Ratio of gross profits to gross losses |
+| Cash Flow | Investment deposits, withdrawals and other flows |
+| Equity Curve | Portfolio value over time |
+| Allocation | Market and category distribution |
 
-4. Country-Aware Experience
+### 🔐 Privacy & Security
 
-LedgeX includes regional information to make investment management more accessible.
+Your financial records should remain under your control.
+
+- On-device Room Database storage.
+- Biometric application lock.
+- Screen capture protection.
+- Launcher icon and application title disguise.
+- Masked portfolio balances in home-screen widgets.
+- Optional Google Drive backup.
+
+### 🎨 Customizable Interface
+
+Choose from three distinct visual experiences.
+
+| Theme | Experience |
+|---|---|
+| Material 3 | Modern Material You design and dynamic colors |
+| Windows 11 Fluent | Acrylic-inspired surfaces and Windows-style controls |
+| Komi Retro Store | Pixel typography, retro colors and sharp cards |
+
+Additional customization:
+
+- Custom font presets.
+- Navigation bar styles.
+- Dynamic system colors.
+- Light and dark appearance.
+
+### 📱 Home-Screen Widgets
+
+- 1×2 portfolio widget.
+- 2×2 portfolio widget.
+- System light and dark mode support.
+- Dynamic Material You colors.
+- Masked balances by default.
+- Tap-to-reveal balance controls.
+
+### ☁️ Backup & Recovery
+
+- Local backup and restore.
+- Custom backup codec.
+- Optional Google Drive backup and synchronization.
+
+### 🔄 Updates & Notifications
+
+- GitHub Releases update checker.
+- Atom feed fallback for API rate limits.
+- Direct release links.
+- Retry controls.
+- Scheduled portfolio performance notifications.
+
+### 🌍 Country-Aware Experience
 
 - Regional exchange database.
 - Country-aware onboarding.
 - Brokerage suggestions.
 - Currency catalog.
-- Searchable Stock Market Terms glossary.
-- Market terminology and educational references.
-
-5. Privacy and Security
-
-Your financial records should remain under your control.
-
-- Offline-First Storage: Core portfolio records are maintained locally using Room Database.
-- Biometric App Lock: Protect access using device biometric authentication.
-- Screen Protection: Prevent screen capture in protected application windows.
-- Launcher Disguise: Change the application icon and title using Android activity aliases.
-- Masked Widgets: Hide portfolio balances by default on home-screen widgets.
-- Privacy Controls: Reveal masked widget balances through the eye control when needed.
-
-6. Home-Screen Widgets
-
-Access portfolio information directly from your Android home screen.
-
-- 1×2 widget.
-- 2×2 widget.
-- System light and dark mode adaptation.
-- Dynamic Material You colors.
-- Masked balances by default.
-- Tap-to-reveal balance controls.
-
-7. Backup and Recovery
-
-Keep your investment records recoverable.
-
-- Local backup and restore.
-- Custom backup codec.
-- Optional Google Drive backup and synchronization.
-- Google account authentication through Android credentials and Google authentication libraries.
-
-8. Multiple Visual Experiences
-
-LedgeX includes three distinct interface styles.
-
-Material 3 — Default
-
-- Modern Material You interface.
-- Dynamic color support.
-- Expressive typography.
-- Docked and centered pill navigation styles.
-
-Windows 11 — Fluent
-
-- Acrylic-inspired translucent surfaces.
-- Gradient rim borders.
-- Windows-inspired switches.
-- Accent indicators.
-
-Komi — Retro Store
-
-- Pixel-inspired interface.
-- Pixelify Sans and Space Mono typography.
-- Retro cartridge-paper and CRT-inspired palettes.
-- Sharp corners and offset shadows.
-- Unlockable theme.
-
-Additional customization includes font presets and navigation bar styles.
-
-9. Updates and Notifications
-
-- GitHub Releases update checker.
-- Automatic release discovery.
-- Atom feed fallback when GitHub API requests are rate-limited.
-- Direct release links and retry controls.
-- Scheduled portfolio performance notifications.
+- Searchable stock market terminology glossary.
 
 ---
 
-Privacy Philosophy
+## 🖼️ Screenshots
 
-LedgeX is designed around local ownership of financial information.
+<div align="center">
+
+| Dashboard | Holdings |
+|:---:|:---:|
+| <!-- Add dashboard screenshot --> | <!-- Add holdings screenshot --> |
+
+| Analytics | Settings |
+|:---:|:---:|
+| <!-- Add analytics screenshot --> | <!-- Add settings screenshot --> |
+
+</div>
+
+*Screenshots will be updated with actual application captures.*
+
+---
+
+## 🔒 Privacy First
+
+LedgeX follows an offline-first architecture.
+
+**Your financial records belong to you.**
 
 - No mandatory cloud account.
 - No mandatory subscription.
-- Core financial records remain on-device.
+- Core financial records remain on your device.
 - Market synchronization is optional.
 - Google Drive backup is optional.
-- Users retain control over their investment records.
+- You control your investment records.
 
-Important: Enabling Google Drive backup sends backup data to the connected Google Drive account. Exchange synchronization also requires network access.
+> Enabling Google Drive backup transfers backup data to your connected Google account. Market synchronization also requires an internet connection.
 
 ---
 
-Technology Stack
+## 🛠️ Technology Stack
 
-Component| Technology
-Programming Language| Kotlin
-UI Framework| Jetpack Compose
-Design System| Material 3
-Database| Room
-Preferences| SharedPreferences
-Networking| OkHttp
-Background Tasks| WorkManager
-Asynchronous Operations| Kotlin Coroutines
-Dependency Processing| KSP
-Image Loading| Coil Compose
-Authentication| Android Credentials, Google ID
-Biometric Security| AndroidX Biometric
-Cloud Backup| Google Drive integration
-Automated Testing| JUnit, Robolectric, Espresso, Compose UI Tests
+| Component | Technology |
+|---|---|
+| Language | Kotlin |
+| UI | Jetpack Compose |
+| Design | Material 3 |
+| Database | Room |
+| Preferences | SharedPreferences |
+| Networking | OkHttp |
+| Background Tasks | WorkManager |
+| Asynchronous Operations | Kotlin Coroutines |
+| Dependency Processing | KSP |
+| Image Loading | Coil Compose |
+| Authentication | Android Credentials, Google ID |
+| Security | AndroidX Biometric |
+| Cloud Backup | Google Drive integration |
+| Testing | JUnit, Robolectric, Espresso, Compose UI Tests |
 
-Build Configuration
+<details>
+<summary><strong>Build Configuration</strong></summary>
 
 - Kotlin: 2.4.21
 - Android Gradle Plugin: 9.1.1
 - KSP: 2.3.14
 - Java Target: 11
-- Minimum Android SDK: 24
+- Minimum SDK: 24
 - Compile SDK: 36
 - Target SDK: 36
 
+</details>
+
 ---
 
-Installation
+## 📦 Installation
 
-Download the APK
+### Download
 
-1. Visit the "LedgeX GitHub Releases" (https://github.com/abidursaim/LedgeX/releases) page.
-2. Open the latest stable release.
+1. Visit the [LedgeX Releases](https://github.com/abidursaim/LedgeX/releases) page.
+2. Select the latest stable release.
 3. Download the available APK.
 4. Install it on your Android device.
 
-You may need to allow installation from unknown sources in Android settings.
+You may need to enable installation from unknown sources.
 
-Build from Source
+### Build from Source
 
-Requirements:
+**Requirements**
 
 - Android Studio.
-- Java 11-compatible build environment.
 - Android SDK.
+- Java 11-compatible build environment.
 - Git.
 
-1. Clone the repository
+**1. Clone the repository**
 
+```bash
 git clone https://github.com/abidursaim/LedgeX.git
 cd LedgeX
+```
 
-2. Open the project
+**2. Open the project**
 
 Open the project in Android Studio and allow Gradle synchronization to finish.
 
-3. Build the debug APK
+**3. Build the debug APK**
 
 Linux / macOS:
 
+```bash
 ./gradlew assembleDebug
+```
 
 Windows:
 
+```bat
 gradlew.bat assembleDebug
+```
 
-4. Locate the generated APK
+**4. Find the APK**
 
+```text
 app/build/outputs/apk/debug/app-debug.apk
+```
 
 ---
 
-Development and Testing
+## 🧪 Testing
 
-LedgeX uses automated and local testing to help maintain application reliability.
+LedgeX uses automated tests to improve reliability.
 
-Testing technologies include:
+Testing frameworks include:
 
 - JUnit 4.
 - Robolectric.
 - Espresso.
-- Jetpack Compose UI Testing.
+- Compose UI Testing.
 - Kotlin Coroutines Test.
 
-The project includes tests covering areas such as adaptive themes, exchange source validation, and GitHub update management.
+Run unit tests:
 
-Run unit tests using:
-
+```bash
 ./gradlew test
+```
 
 ---
 
-Known Limitations and Technical Debt
+## ⚠️ Known Limitations & Technical Debt
 
 LedgeX is actively developed. The following are known engineering limitations and areas for improvement.
 
-1. Large Core Source Files
+<details>
+<summary><strong>1. Large Core Source Files</strong></summary>
 
-Some core components contain substantial amounts of logic in individual files:
+Some components contain substantial amounts of logic in individual files:
 
-- "StockExchangeSyncService.kt" — approximately 3,452 lines.
-- "PortfolioRepository.kt" — approximately 1,331 lines.
+- `StockExchangeSyncService.kt` — approximately 3,452 lines.
+- `PortfolioRepository.kt` — approximately 1,331 lines.
 
-Further modularization would improve maintainability, readability, and testability.
+Modularization would improve maintainability, readability and testability.
 
-2. Exchange Synchronization Reliability
+</details>
 
-Market data retrieval currently relies on direct HTTP requests and exchange endpoints rather than official brokerage APIs.
+<details>
+<summary><strong>2. Exchange Synchronization Reliability</strong></summary>
 
-Changes to exchange server infrastructure, response formats, or website structures may interrupt synchronization and require code updates.
+Market synchronization relies on direct HTTP requests and exchange endpoints rather than official brokerage APIs.
 
-3. Release Optimization
+Changes to exchange infrastructure or response formats may interrupt synchronization and require code updates.
+
+</details>
+
+<details>
+<summary><strong>3. Release Optimization</strong></summary>
 
 R8 code shrinking and obfuscation are currently disabled in the release build configuration.
 
-Release build optimization remains an area for improvement.
+</details>
 
-4. Legacy Project Structure
+<details>
+<summary><strong>4. Legacy Project Files</strong></summary>
 
-Some unused template-related files, commented-out dependencies, and legacy internal identifiers remain in the repository.
+Some unused AI Studio and Firebase template files, commented-out dependencies and legacy internal identifiers remain in the repository.
 
-These include leftover AI Studio and Firebase-related configuration files and references.
+These are candidates for future cleanup.
 
-Cleaning up these components is part of ongoing maintenance.
+</details>
 
-5. Platform Support
+<details>
+<summary><strong>5. Platform Support</strong></summary>
 
-LedgeX is currently an Android-only application.
+LedgeX currently supports Android only, with a minimum supported version of Android 7.0 (API 24).
 
-The minimum supported Android version is Android 7.0 (API 24).
+</details>
 
-6. Development Scope
+<details>
+<summary><strong>6. Independent Development</strong></summary>
 
-LedgeX is currently maintained by an independent developer. Feature development, testing, maintenance, and exchange compatibility updates depend on available development resources.
+LedgeX is maintained by an independent developer. Development, maintenance and exchange compatibility updates depend on available development resources.
 
----
-
-Roadmap
-
-Potential areas for future improvement include:
-
-- Modularizing large networking and repository components.
-- Improving exchange synchronization resilience.
-- Expanding automated test coverage.
-- Optimizing release builds.
-- Cleaning up legacy project files and dependencies.
-- Improving documentation.
-- Expanding international market support.
-- Exploring additional distribution channels.
+</details>
 
 ---
 
-Contributing
+## 🗺️ Roadmap
 
-Contributions, bug reports, and feature suggestions are welcome.
+Potential areas for future improvement:
 
-If you are interested in improving LedgeX:
+- [ ] Modularize large networking and repository components.
+- [ ] Improve exchange synchronization resilience.
+- [ ] Expand automated test coverage.
+- [ ] Enable and validate release optimization.
+- [ ] Clean up legacy project files and dependencies.
+- [ ] Improve documentation.
+- [ ] Expand international market support.
+- [ ] Explore additional distribution channels.
 
-1. Fork the repository.
+---
+
+## 🤝 Contributing
+
+Contributions, bug reports and feature suggestions are welcome!
+
+To contribute:
+
+1. Fork this repository.
+2. Create a feature branch.
+3. Implement your changes.
+4. Run the available tests.
+5. Submit a Pull Request.
+
+For bugs and feature requests, visit [GitHub Issues](https://github.com/abidursaim/LedgeX/issues).
+
+---
+
+## ⚖️ Disclaimer
+
+LedgeX is a personal investment record-keeping and portfolio management application.
+
+It is not a brokerage platform, financial advisor, or investment recommendation service.
+
+Market prices and financial calculations may depend on user-entered records and external data sources. Data availability and accuracy are not guaranteed.
+
+Always independently verify your financial records and market information before making investment decisions.
+
+---
+
+## 📄 License
+
+LedgeX is licensed under the **MIT License**.
+
+You are free to use, modify, distribute and reuse the software under the terms of the license.
+
+See the [LICENSE](LICENSE) file for details.
+
+---
+
+<div align="center">
+
+### Built with care by Abidur Saim
+
+**Made in Bangladesh 🇧🇩**
+
+[GitHub](https://github.com/abidursaim) · [Repository](https://github.com/abidursaim/LedgeX) · [Releases](https://github.com/abidursaim/LedgeX/releases)
+
+<br/>
+
+**LedgeX**
+
+*Your Investments. Your Records. Your Control.*
+
+</div>
+he repository.
 2. Create a feature branch.
 3. Implement your changes.
 4. Run the available tests.

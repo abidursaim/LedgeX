@@ -13,6 +13,7 @@ object LedgexWidgetsUpdater {
       UnrealizedPnLWidgetProvider::class.java,
       TotalEquityWidgetProvider::class.java,
       HoldingsListWidgetProvider::class.java,
+      PortfolioChartWidgetProvider::class.java,
     )
 
   fun refreshAllWidgets(context: Context, notifyListData: Boolean = true) {

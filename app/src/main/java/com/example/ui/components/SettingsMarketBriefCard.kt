@@ -39,9 +39,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
@@ -248,44 +245,30 @@ fun SettingsMarketBriefCard(
       AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
       // Schedule Mode Toggle: Manual Clock Times vs Hourly Interval
-      SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        SegmentedButton(
-          selected = customMode,
-          onClick = {
-            pushScheduleUpdate(marketBriefEnabled, currentTimes, true, currentInterval)
-            statusMessage = "Manual brief times active. Tap any slot to pick on clock."
-          },
-          shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-          icon = {
-            Icon(
-              imageVector = Icons.Rounded.AccessTime,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-          },
-          modifier = Modifier.testTag("brief_mode_custom_times"),
-        ) {
-          Text("Manual Times", maxLines = 1)
-        }
-        SegmentedButton(
-          selected = !customMode,
-          onClick = {
-            pushScheduleUpdate(marketBriefEnabled, currentTimes, false, currentInterval)
-            statusMessage = "Hourly interval active (${currentInterval}h)."
-          },
-          shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-          icon = {
-            Icon(
-              imageVector = Icons.Rounded.Repeat,
-              contentDescription = null,
-              modifier = Modifier.size(16.dp),
-            )
-          },
-          modifier = Modifier.testTag("brief_mode_interval"),
-        ) {
-          Text("Hourly Interval", maxLines = 1)
-        }
-      }
+      AppSegmentedButtonRow(
+        options =
+          listOf(
+            AppSegmentedOption(
+              value = true,
+              label = "Manual Times",
+              icon = Icons.Rounded.AccessTime,
+              testTag = "brief_mode_custom_times",
+            ),
+            AppSegmentedOption(
+              value = false,
+              label = "Hourly Interval",
+              icon = Icons.Rounded.Repeat,
+              testTag = "brief_mode_interval",
+            ),
+          ),
+        selectedValue = customMode,
+        onSelect = { isCustom ->
+          pushScheduleUpdate(marketBriefEnabled, currentTimes, isCustom, currentInterval)
+          statusMessage =
+            if (isCustom) "Manual brief times active. Tap any slot to pick on clock."
+            else "Hourly interval active (${currentInterval}h)."
+        },
+      )
 
       if (customMode) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -621,7 +604,7 @@ fun SettingsMarketBriefCard(
   }
 
   pickerTarget?.let { target ->
-    GoogleClockTimePickerDialog(
+    MarketBriefClockTimePickerDialog(
       title = target.title,
       initialHour = target.initialHour,
       initialMinute = target.initialMinute,
@@ -649,7 +632,7 @@ fun SettingsMarketBriefCard(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GoogleClockTimePickerDialog(
+private fun MarketBriefClockTimePickerDialog(
   title: String,
   initialHour: Int,
   initialMinute: Int,

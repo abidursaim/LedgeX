@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.AppThemeStyle
@@ -39,7 +40,6 @@ val LocalDesignTokens = staticCompositionLocalOf { AppDesignTokens() }
 object ThemePreferences {
   private const val PREFS_NAME = "stockfolio_prefs"
   private const val KEY_SELECTED_THEME = "selected_theme_style"
-  private const val KEY_EXPERIMENTAL_UI_UNLOCKED = "experimental_ui_unlocked"
 
   fun readSelectedTheme(context: Context): AppThemeStyle {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -53,19 +53,6 @@ object ThemePreferences {
       .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
       .edit()
       .putString(KEY_SELECTED_THEME, style.name)
-      .apply()
-  }
-
-  fun readExperimentalUiUnlocked(context: Context): Boolean {
-    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    return prefs.getBoolean(KEY_EXPERIMENTAL_UI_UNLOCKED, false)
-  }
-
-  fun writeExperimentalUiUnlocked(context: Context, unlocked: Boolean) {
-    context
-      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-      .edit()
-      .putBoolean(KEY_EXPERIMENTAL_UI_UNLOCKED, unlocked)
       .apply()
   }
 }
@@ -220,7 +207,11 @@ private val KomiShapes =
     extraLarge = RoundedCornerShape(2.dp),
   )
 
-fun designTokensFor(style: AppThemeStyle, darkTheme: Boolean): AppDesignTokens =
+fun designTokensFor(
+  style: AppThemeStyle,
+  darkTheme: Boolean,
+  accentColor: Color = Color(0xFF00E5FF),
+): AppDesignTokens =
   when (style) {
     AppThemeStyle.MATERIAL ->
       AppDesignTokens(
@@ -243,7 +234,10 @@ fun designTokensFor(style: AppThemeStyle, darkTheme: Boolean): AppDesignTokens =
         barDividerWidth = 1.dp,
         barDividerColor = if (darkTheme) Color(0x14FFFFFF) else Color(0x14000000),
       )
-    AppThemeStyle.KOMI ->
+    AppThemeStyle.KOMI -> {
+      val resolvedDarkShadow =
+        if (accentColor == Color(0xFF00E5FF)) Color(0xFF0091A8)
+        else lerp(accentColor, Color(0xFF080A0F), 0.38f)
       AppDesignTokens(
         style = AppThemeStyle.KOMI,
         isDark = darkTheme,
@@ -253,12 +247,13 @@ fun designTokensFor(style: AppThemeStyle, darkTheme: Boolean): AppDesignTokens =
         cardBorderGradientColors = emptyList(),
         solidBorderColor = if (darkTheme) Color(0xFFE2E8F0) else Color(0xFF14120F),
         hardShadowOffsetDp = 3.dp,
-        hardShadowColor = if (darkTheme) Color(0xFF0091A8) else Color(0xFF14120F),
+        hardShadowColor = if (darkTheme) resolvedDarkShadow else Color(0xFF14120F),
         cardSurfaceAlpha = 1f,
         barSurfaceAlpha = 1f,
         barDividerWidth = 2.dp,
         barDividerColor = if (darkTheme) Color(0xFFE2E8F0) else Color(0xFF14120F),
       )
+    }
   }
 
 @Composable
@@ -270,7 +265,12 @@ fun AdaptiveAppTheme(
   materialShapes: Shapes = MaterialTheme.shapes,
   content: @Composable () -> Unit,
 ) {
-  val tokens = designTokensFor(style = style, darkTheme = darkTheme)
+  val tokens =
+    designTokensFor(
+      style = style,
+      darkTheme = darkTheme,
+      accentColor = materialColorScheme.primary,
+    )
 
   when (style) {
     AppThemeStyle.MATERIAL -> {
@@ -284,7 +284,24 @@ fun AdaptiveAppTheme(
       }
     }
     AppThemeStyle.FLUENT -> {
-      val fluentScheme = if (darkTheme) FluentDarkColorScheme else FluentLightColorScheme
+      val baseFluent = if (darkTheme) FluentDarkColorScheme else FluentLightColorScheme
+      val fluentScheme =
+        baseFluent.copy(
+          primary = materialColorScheme.primary,
+          onPrimary = materialColorScheme.onPrimary,
+          primaryContainer = materialColorScheme.primaryContainer,
+          onPrimaryContainer = materialColorScheme.onPrimaryContainer,
+          secondary = materialColorScheme.secondary,
+          onSecondary = materialColorScheme.onSecondary,
+          secondaryContainer = materialColorScheme.secondaryContainer,
+          onSecondaryContainer = materialColorScheme.onSecondaryContainer,
+          tertiary = materialColorScheme.tertiary,
+          onTertiary = materialColorScheme.onTertiary,
+          tertiaryContainer = materialColorScheme.tertiaryContainer,
+          onTertiaryContainer = materialColorScheme.onTertiaryContainer,
+          background = lerp(baseFluent.background, materialColorScheme.background, 0.14f),
+          surfaceContainerLow = lerp(baseFluent.surfaceContainerLow, materialColorScheme.surfaceContainerLow, 0.12f),
+        )
       CompositionLocalProvider(LocalDesignTokens provides tokens) {
         MaterialTheme(
           colorScheme = fluentScheme,
@@ -295,7 +312,25 @@ fun AdaptiveAppTheme(
       }
     }
     AppThemeStyle.KOMI -> {
-      val komiScheme = if (darkTheme) KomiDarkColorScheme else KomiLightColorScheme
+      val baseKomi = if (darkTheme) KomiDarkColorScheme else KomiLightColorScheme
+      val komiScheme =
+        baseKomi.copy(
+          primary = materialColorScheme.primary,
+          onPrimary = materialColorScheme.onPrimary,
+          primaryContainer = materialColorScheme.primaryContainer,
+          onPrimaryContainer = materialColorScheme.onPrimaryContainer,
+          secondary = materialColorScheme.secondary,
+          onSecondary = materialColorScheme.onSecondary,
+          secondaryContainer = materialColorScheme.secondaryContainer,
+          onSecondaryContainer = materialColorScheme.onSecondaryContainer,
+          tertiary = materialColorScheme.tertiary,
+          onTertiary = materialColorScheme.onTertiary,
+          tertiaryContainer = materialColorScheme.tertiaryContainer,
+          onTertiaryContainer = materialColorScheme.onTertiaryContainer,
+          background = lerp(baseKomi.background, materialColorScheme.background, 0.08f),
+          surfaceContainerLow = lerp(baseKomi.surfaceContainerLow, materialColorScheme.surfaceContainerLow, 0.06f),
+          surfaceContainer = lerp(baseKomi.surfaceContainer, materialColorScheme.surfaceContainer, 0.06f),
+        )
       CompositionLocalProvider(LocalDesignTokens provides tokens) {
         MaterialTheme(
           colorScheme = komiScheme,

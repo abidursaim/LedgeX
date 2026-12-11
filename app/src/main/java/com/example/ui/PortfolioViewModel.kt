@@ -1,8 +1,6 @@
 package com.example.ui
 
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,8 +8,6 @@ import com.example.data.PortfolioRepository
 import com.example.data.backup.LocalAutoBackupManager
 import com.example.data.backup.RemoteBackupSyncManager
 import com.example.data.backup.SecureBackupCredentialStore
-import com.example.data.drive.DriveTokenOutcome
-import com.example.data.drive.GoogleDriveSyncManager
 import com.example.domain.PortfolioCalculator
 import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
@@ -73,15 +69,9 @@ private data class AccountScopedInputs(
   val selectedAccountId: String,
 )
 
-enum class PendingDriveOperation {
-  BACKUP,
-  RESTORE,
-}
-
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class PortfolioViewModel(
   val repository: PortfolioRepository,
-  private val driveSyncManager: GoogleDriveSyncManager = GoogleDriveSyncManager(),
   private val remoteSyncManager: RemoteBackupSyncManager = RemoteBackupSyncManager(),
 ) : ViewModel() {
 
@@ -97,16 +87,8 @@ class PortfolioViewModel(
   private val _isRefreshingQuotes = MutableStateFlow(false)
   val isRefreshingQuotes: StateFlow<Boolean> = _isRefreshingQuotes.asStateFlow()
 
-  private val _isDriveBusy = MutableStateFlow(false)
-  val isDriveBusy: StateFlow<Boolean> = _isDriveBusy.asStateFlow()
-
   private val _isRemoteBusy = MutableStateFlow(false)
   val isRemoteBusy: StateFlow<Boolean> = _isRemoteBusy.asStateFlow()
-
-  private val _pendingDriveConsent = MutableStateFlow<PendingIntent?>(null)
-  val pendingDriveConsent: StateFlow<PendingIntent?> = _pendingDriveConsent.asStateFlow()
-
-  private var pendingDriveOp: PendingDriveOperation? = null
 
   private val _catalogSearchQuery = MutableStateFlow("")
   val catalogSearchQuery: StateFlow<String> = _catalogSearchQuery.asStateFlow()
@@ -999,123 +981,6 @@ class PortfolioViewModel(
     }
   }
 
-  fun setAutoDriveSync(enabled: Boolean) {
-    viewModelScope.launch { repository.updateSettings(autoDriveSync = enabled) }
-  }
-
-  fun connectGoogleForDrive(context: Context) {
-    viewModelScope.launch {
-      _isDriveBusy.value = true
-      driveSyncManager
-        .signInWithGoogle(context)
-        .onSuccess { profile ->
-          repository.updateSettings(
-            googleEmail = profile.email,
-            googleDisplayName = profile.displayName,
-          )
-          _bannerMessage.value = "Signed in as ${profile.email}. Ready for Google Drive sync."
-        }
-        .onFailure { e ->
-          _bannerMessage.value =
-            e.localizedMessage ?: "Google Sign-In cancelled; staying in local offline mode."
-        }
-      _isDriveBusy.value = false
-    }
-  }
-
-  fun disconnectGoogle(context: Context) {
-    viewModelScope.launch {
-      _isDriveBusy.value = true
-      driveSyncManager.signOutGoogle(context)
-      repository.updateSettings(autoDriveSync = false, clearGoogleAccount = true)
-      _bannerMessage.value = "Disconnected Google account. Local offline data preserved."
-      _isDriveBusy.value = false
-    }
-  }
-
-  fun backupToGoogleDrive(context: Context) {
-    runDriveOperation(context, PendingDriveOperation.BACKUP)
-  }
-
-  fun restoreFromGoogleDrive(context: Context) {
-    runDriveOperation(context, PendingDriveOperation.RESTORE)
-  }
-
-  fun onDriveConsentResult(context: Context, data: Intent?) {
-    _pendingDriveConsent.value = null
-    val op = pendingDriveOp ?: return
-    pendingDriveOp = null
-    viewModelScope.launch {
-      _isDriveBusy.value = true
-      driveSyncManager
-        .extractAccessTokenFromResult(context, data)
-        .onSuccess { token -> executeDriveWithToken(token, op) }
-        .onFailure { e ->
-          _bannerMessage.value = e.localizedMessage ?: "Drive permission not granted"
-        }
-      _isDriveBusy.value = false
-    }
-  }
-
-  fun dismissPendingDriveConsent() {
-    _pendingDriveConsent.value = null
-    pendingDriveOp = null
-  }
-
-  private fun runDriveOperation(context: Context, op: PendingDriveOperation) {
-    viewModelScope.launch {
-      _isDriveBusy.value = true
-      when (val outcome = driveSyncManager.authorizeDriveAccess(context)) {
-        is DriveTokenOutcome.Token -> executeDriveWithToken(outcome.accessToken, op)
-        is DriveTokenOutcome.NeedsConsent -> {
-          pendingDriveOp = op
-          _pendingDriveConsent.value = outcome.pendingIntent
-        }
-        is DriveTokenOutcome.Failure -> _bannerMessage.value = outcome.message
-      }
-      _isDriveBusy.value = false
-    }
-  }
-
-  private suspend fun executeDriveWithToken(token: String, op: PendingDriveOperation) {
-    when (op) {
-      PendingDriveOperation.BACKUP -> {
-        val json = repository.exportPortfolioBackupJson()
-        driveSyncManager
-          .uploadBackup(token, json)
-          .onSuccess { ts ->
-            repository.updateSettings(lastDriveSyncMillis = ts)
-            _bannerMessage.value = "Portfolio backed up to Google Drive"
-          }
-          .onFailure { e ->
-            _bannerMessage.value = e.localizedMessage ?: "Google Drive backup failed"
-          }
-      }
-      PendingDriveOperation.RESTORE -> {
-        driveSyncManager
-          .downloadBackup(token)
-          .onSuccess { json ->
-            if (json.isNullOrBlank()) {
-              _bannerMessage.value = "No existing backup found in Google Drive"
-            } else {
-              repository
-                .importPortfolioBackupJson(json)
-                .onSuccess { count ->
-                  repository.updateSettings(lastDriveSyncMillis = System.currentTimeMillis())
-                  _bannerMessage.value = "Restored $count records from Google Drive"
-                }
-                .onFailure { e ->
-                  _bannerMessage.value = e.localizedMessage ?: "Restore failed"
-                }
-            }
-          }
-          .onFailure { e ->
-            _bannerMessage.value = e.localizedMessage ?: "Google Drive restore failed"
-          }
-      }
-    }
-  }
-
   fun setBackupProvider(provider: BackupProviderType) {
     viewModelScope.launch {
       repository.updateSettings(activeBackupProvider = provider)
@@ -1300,9 +1165,6 @@ class PortfolioViewModel(
     ) {
       trySilentLocalAutoBackup(context, settings.localAutoBackupUri)
     }
-    if (settings.autoDriveSync && settings.isGoogleConnected) {
-      trySilentAutoBackup(context)
-    }
     val provider = settings.resolvedBackupProvider
     if (
       settings.autoRemoteSync &&
@@ -1343,20 +1205,6 @@ class PortfolioViewModel(
         .onSuccess { ts ->
           repository.updateSettings(lastRemoteSyncMillis = ts)
         }
-    }
-  }
-
-  private fun trySilentAutoBackup(context: Context) {
-    viewModelScope.launch {
-      when (val outcome = driveSyncManager.authorizeDriveAccess(context)) {
-        is DriveTokenOutcome.Token -> {
-          val json = repository.exportPortfolioBackupJson()
-          driveSyncManager.uploadBackup(outcome.accessToken, json).onSuccess { ts ->
-            repository.updateSettings(lastDriveSyncMillis = ts)
-          }
-        }
-        else -> Unit // Silently stay offline if not online or consent required
-      }
     }
   }
 

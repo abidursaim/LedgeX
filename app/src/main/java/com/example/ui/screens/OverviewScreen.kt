@@ -31,7 +31,6 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Refresh
@@ -318,7 +317,7 @@ fun OverviewScreen(
         }
       }
 
-      // Offline / Drive / Markets / Terms Quick Status Strip
+      // Offline / Markets / Terms Quick Status Strip
       item {
         Row(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -385,18 +384,6 @@ fun OverviewScreen(
                 )
               },
               modifier = Modifier.testTag("overview_refresh_quotes_chip"),
-            )
-          } else if (state.settings.isGoogleConnected) {
-            AppAssistChip(
-              onClick = {},
-              leadingIcon = {
-                Icon(
-                  imageVector = Icons.Rounded.CloudDone,
-                  contentDescription = null,
-                  modifier = Modifier.size(16.dp),
-                )
-              },
-              label = { Text("Drive Connected", style = MaterialTheme.typography.labelMedium) },
             )
           }
         }

@@ -97,57 +97,21 @@ fun StockFolioTheme(
   val baseFinancial = financialColorsForPreset(colorTheme, isDark, targetScheme)
   val targetFinancial =
     if (themeStyle == AppThemeStyle.KOMI) {
-      if (isDark) {
-        baseFinancial.copy(
-          gain = Color(0xFF4ADE80),
-          onGain = Color(0xFF042410),
-          gainContainer = Color(0xFF0E3B20),
-          onGainContainer = Color(0xFFC7F9D7),
-          loss = Color(0xFFFF5C5C),
-          onLoss = Color(0xFF2B0202),
-          lossContainer = Color(0xFF4F0A0A),
-          onLossContainer = Color(0xFFFFD6D6),
-          feeAccent = Color(0xFFFFB703),
-          heroStart = Color(0xFF0C1829),
-          heroEnd = Color(0xFF112942),
-          navBarContainer = Color(0xFF151923),
-          chartPalette =
-            listOf(
-              Color(0xFF00E5FF),
-              Color(0xFF4ADE80),
-              Color(0xFFFFB703),
-              Color(0xFFFF5C5C),
-              Color(0xFFA78BFA),
-              Color(0xFF38BDF8),
-              Color(0xFFF472B6),
-            ),
-        )
-      } else {
-        baseFinancial.copy(
-          gain = Color(0xFF15803D),
-          onGain = Color(0xFFFFFDF6),
-          gainContainer = Color(0xFFD4F7DE),
-          onGainContainer = Color(0xFF053315),
-          loss = Color(0xFFC92A2A),
-          onLoss = Color(0xFFFFFDF6),
-          lossContainer = Color(0xFFFFE3E3),
-          onLossContainer = Color(0xFF520808),
-          feeAccent = Color(0xFFD9480F),
-          heroStart = Color(0xFF003B99),
-          heroEnd = Color(0xFF0048BA),
-          navBarContainer = Color(0xFFFFFDF6),
-          chartPalette =
-            listOf(
-              Color(0xFF0048BA),
-              Color(0xFF15803D),
-              Color(0xFFD9480F),
-              Color(0xFF7E22CE),
-              Color(0xFF0E7490),
-              Color(0xFFB45309),
-              Color(0xFFBE185D),
-            ),
-        )
-      }
+      baseFinancial.copy(
+        heroStart = baseFinancial.heroStart,
+        heroEnd = baseFinancial.heroEnd,
+        navBarContainer = if (isDark) Color(0xFF151923) else Color(0xFFFFFDF6),
+        chartPalette =
+          listOf(
+            targetScheme.primary,
+            targetScheme.secondary,
+            targetScheme.tertiary,
+            baseFinancial.gain,
+            baseFinancial.loss,
+            baseFinancial.feeAccent,
+            targetScheme.primary.copy(alpha = 0.72f),
+          ),
+      )
     } else {
       baseFinancial
     }

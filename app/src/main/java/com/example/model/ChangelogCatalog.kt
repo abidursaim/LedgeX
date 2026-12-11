@@ -44,37 +44,57 @@ object ChangelogCatalog {
     get() = BuildConfig.VERSION_CODE
 
   val majorReleaseSummary: String =
-    "Introducing the Multi-Theme Engine with Windows 11 (Fluent) and Komi (Retro Store) themes, plus sharper UI components and core stability upgrades."
+    "LedgeX v3.1 delivers stronger offline-first privacy defaults, upgraded Komi Retro typography & Right Side Pill navigation, and streamlined release packaging."
 
   fun entries(activeVersion: String = currentVersion): List<ChangelogEntry> =
     listOf(
       ChangelogEntry(
         version = activeVersion,
-        title = "Adaptive Multi-Theme Engine & Release Spotlight",
-        badge = "MAJOR RELEASE",
+        title = "Offline-First Hardening & Komi Retro Polish",
+        badge = "LATEST RELEASE",
         summary = majorReleaseSummary,
         isMajorRelease = true,
         highlights =
           listOf(
             ChangelogHighlight(
-              category = ChangelogCategory.THEMES,
+              category = ChangelogCategory.PERFORMANCE,
               description =
-                "Added switchable Windows 11 (Fluent) Acrylic and Komi (Retro Store) pixel-font retro themes with auto-syncing retro launcher icon alongside the default Material 3 theme.",
+                "Strengthened privacy defaults: GitHub release checks are strictly opt-in, Android cloud Auto Backup is disabled (allowBackup=false), and all legacy Google Drive dependencies are removed.",
             ),
             ChangelogHighlight(
-              category = ChangelogCategory.EXPERIMENTAL,
+              category = ChangelogCategory.THEMES,
               description =
-                "Added a 7-tap developer-style unlock on the About App Version row to reveal Experimental UI Themes.",
+                "Completed Komi Retro typography with Chakra Petch and IBM Plex Mono fonts, retro-styled controls, and added the horizontal floating Right Pill navigation bar.",
             ),
             ChangelogHighlight(
               category = ChangelogCategory.ARCHITECTURE,
               description =
-                "Rebuilt cards, toggles, top bars, docked bar / centered floating pill navigation, chips, buttons, and dialogs with AppCard & LocalDesignTokens to dynamically morph shapes, borders, ripples, and typography per theme.",
+                "Added Portfolio Graph (3×2) widget and gated Interface Themes, Icon Themes, Right Pill navigation, and App Disguise behind secret 4-tap / 7-tap App Version unlock.",
             ),
             ChangelogHighlight(
-              category = ChangelogCategory.PERFORMANCE,
+              category = ChangelogCategory.EXPERIMENTAL,
               description =
-                "Added the Major Release Spotlight & Full Changelog viewer in Settings -> About, cleaner collapsed Settings sections on startup, and refined contrast across every screen.",
+                "Streamlined versioned APK release naming (LedgeX-v3.1.apk), restored the 7-tap App Version unlock for App Disguise, and added complete open-source documentation.",
+            ),
+          ),
+      ),
+      ChangelogEntry(
+        version = "3.0",
+        title = "Adaptive Multi-Theme Engine & Release Spotlight",
+        badge = "MAJOR RELEASE",
+        summary =
+          "Introducing the Multi-Theme Engine with Windows 11 (Fluent) and Komi (Retro Store) themes, plus sharper UI components and core stability upgrades.",
+        highlights =
+          listOf(
+            ChangelogHighlight(
+              category = ChangelogCategory.THEMES,
+              description =
+                "Added switchable Windows 11 (Fluent) Acrylic and Komi (Retro Store) retro themes with auto-syncing retro launcher icon alongside the default Material 3 theme.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.ARCHITECTURE,
+              description =
+                "Rebuilt cards, toggles, top bars, navigation styles, chips, buttons, and dialogs with AppCard & LocalDesignTokens to dynamically morph per theme.",
             ),
           ),
       ),

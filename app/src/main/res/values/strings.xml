@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">LedgeX</string>
-    <string name="sign_in_with_google">Sign in with Google</string>
     <string name="disguise_name_calc">CalcPro</string>
     <string name="disguise_name_notes">QuickNotes</string>
     <string name="disguise_name_weather">SkyCast</string>
@@ -13,4 +12,6 @@
     <string name="widget_holdings_list_desc">Scrollable summary of your held stocks, quantities, prices, and P/L.</string>
     <string name="widget_total_equity_name">Total Equity</string>
     <string name="widget_total_equity_desc">Displays combined current market value of your portfolio.</string>
+    <string name="widget_portfolio_chart_name">Portfolio Graph</string>
+    <string name="widget_portfolio_chart_desc">Displays portfolio equity performance trend graph with return sparkline.</string>
 </resources>

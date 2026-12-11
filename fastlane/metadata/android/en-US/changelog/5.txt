@@ -1,0 +1,7 @@
+LedgeX v3.1
+
+• Made GitHub release update checks strictly opt-in (disabled by default) and disabled Android Auto Backup (allowBackup="false") with explicit database/SharedPreferences exclusion rules.
+• Removed legacy Google Drive dependencies and updated remote backup options to focus strictly on Nextcloud, WebDAV, and Custom HTTP alongside local JSON/CSV/TSV/ZIP exports.
+• Completed Komi Retro Store typography with Chakra Petch and IBM Plex Mono fonts, Right Side Pill navigation, and theme-matched home-screen widgets with auto-cover masking.
+• Updated CI release APK packaging to upload LedgeX-v3.1.apk cleanly without "-debug" in the filename.
+• Updated open-source documentation (README, CHANGELOG, PRIVACY, NOTICE, THIRD_PARTY_LICENSES, CONTRIBUTING, SECURITY).

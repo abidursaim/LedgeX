@@ -68,7 +68,6 @@ enum class FontPreset(val label: String, val tagline: String) {
 
 enum class BackupProviderType(val label: String, val subtitle: String) {
   LOCAL_FILE("Device / File", "Export or restore JSON via device or any cloud app"),
-  GOOGLE_DRIVE("Google Drive", "Private App Folder sync"),
   NEXTCLOUD("Nextcloud", "Self-hosted Nextcloud WebDAV"),
   WEBDAV("WebDAV", "ownCloud, Synology, Koofr, NAS"),
   CUSTOM_HTTP("Custom URL", "REST / Webhook JSON endpoint");
@@ -201,11 +200,7 @@ data class UserPortfolioSettings(
   val localAutoBackupFolderName: String = "",
   val localAutoBackupFrequency: String = LocalBackupFrequency.OFF.name,
   val lastLocalBackupMillis: Long = 0L,
-  val autoDriveSync: Boolean = false,
-  val lastDriveSyncMillis: Long = 0L,
-  val googleEmail: String? = null,
-  val googleDisplayName: String? = null,
-  val activeBackupProvider: String = BackupProviderType.GOOGLE_DRIVE.name,
+  val activeBackupProvider: String = BackupProviderType.LOCAL_FILE.name,
   val remoteServerUrl: String = "",
   val remoteUsername: String = "",
   val remoteFolder: String = "LedgeX",
@@ -237,16 +232,14 @@ data class UserPortfolioSettings(
   val resolvedNavbarStyle: NavbarStyle
     get() = NavbarStyle.fromRaw(navbarStyle)
 
-  val isGoogleConnected: Boolean
-    get() = !googleEmail.isNullOrBlank()
-
   val isRemoteConfigured: Boolean
     get() = remoteServerUrl.isNotBlank()
 }
 
 enum class NavbarStyle(val label: String) {
   NORMAL("Normal"),
-  FLOATING_PILL("Modern Floating Pill (Google Photos Style)");
+  FLOATING_PILL("Modern Floating Pill"),
+  VERTICAL_PILL("Right Side Pill");
 
   companion object {
     fun fromRaw(raw: String?): NavbarStyle {

@@ -23,11 +23,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +53,9 @@ import com.example.ui.components.AllocationDonutChart
 import com.example.ui.components.AppCard
 import com.example.ui.components.AppFilterChip
 import com.example.ui.components.AppHorizontalDivider
+import com.example.ui.components.AppLinearProgressIndicator
+import com.example.ui.components.AppSegmentedButtonRow
+import com.example.ui.components.AppSegmentedOption
 import com.example.ui.components.BrokerageAccountFilterStrip
 import com.example.ui.components.CashVsInvestedBar
 import com.example.ui.components.DonutSlice
@@ -495,21 +493,14 @@ fun AnalyticsScreen(
               fontWeight = FontWeight.Bold,
             )
 
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-              AllocationBreakdownMode.entries.forEachIndexed { idx, mode ->
-                SegmentedButton(
-                  selected = allocationMode == mode,
-                  onClick = { allocationMode = mode },
-                  shape =
-                    SegmentedButtonDefaults.itemShape(
-                      index = idx,
-                      count = AllocationBreakdownMode.entries.size,
-                    ),
-                ) {
-                  Text(mode.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                }
-              }
-            }
+            AppSegmentedButtonRow(
+              options =
+                AllocationBreakdownMode.entries.map { mode ->
+                  AppSegmentedOption(value = mode, label = mode.label)
+                },
+              selectedValue = allocationMode,
+              onSelect = { allocationMode = it },
+            )
 
             AllocationDonutChart(
               slices = donutSlices,
@@ -641,12 +632,11 @@ fun AnalyticsScreen(
                     fontWeight = FontWeight.SemiBold,
                   )
                 }
-                LinearProgressIndicator(
+                AppLinearProgressIndicator(
                   progress = { (deploymentPct / 100.0).toFloat().coerceIn(0f, 1f) },
                   color = MaterialTheme.colorScheme.primary,
                   trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                  strokeCap = StrokeCap.Round,
-                  modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(100.dp)),
+                  modifier = Modifier.fillMaxWidth().height(9.dp).clip(RoundedCornerShape(100.dp)),
                 )
               }
 
@@ -745,12 +735,11 @@ fun AnalyticsScreen(
                       color = contribColor,
                     )
                   }
-                  LinearProgressIndicator(
+                  AppLinearProgressIndicator(
                     progress = { (weightPct / 100.0).toFloat() },
                     color = barColor,
                     trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    strokeCap = StrokeCap.Round,
-                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(100.dp)),
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(100.dp)),
                   )
                 }
               }

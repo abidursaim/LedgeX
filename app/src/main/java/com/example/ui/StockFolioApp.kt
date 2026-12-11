@@ -1,11 +1,7 @@
 package com.example.ui
 
-import android.app.Activity
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -182,9 +178,7 @@ fun StockFolioApp(
   initialDevUnlocked: Boolean = false,
   initialRegionCode: String = "BD",
   selectedThemeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
-  isExperimentalUiUnlocked: Boolean = false,
   onThemeStyleChange: (AppThemeStyle) -> Unit = {},
-  onExperimentalUiUnlockedChange: (Boolean) -> Unit = {},
   widgetDestination: String? = null,
   onWidgetDestinationConsumed: () -> Unit = {},
   onThemeResolved: (ThemeMode, ColorThemePreset, FontPreset) -> Unit,
@@ -199,9 +193,7 @@ fun StockFolioApp(
   val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
   val syncingExchangeCode by viewModel.syncingExchangeCode.collectAsStateWithLifecycle()
   val isRefreshingQuotes by viewModel.isRefreshingQuotes.collectAsStateWithLifecycle()
-  val isDriveBusy by viewModel.isDriveBusy.collectAsStateWithLifecycle()
   val isRemoteBusy by viewModel.isRemoteBusy.collectAsStateWithLifecycle()
-  val pendingDriveConsent by viewModel.pendingDriveConsent.collectAsStateWithLifecycle()
   val catalogResults by viewModel.catalogSearchResults.collectAsStateWithLifecycle()
   val sheetCatalogResults by viewModel.sheetCatalogResults.collectAsStateWithLifecycle()
   val isEnrichingCatalogSecurity by
@@ -382,24 +374,6 @@ fun StockFolioApp(
     }
   }
 
-  val driveConsentLauncher =
-    rememberLauncherForActivityResult(
-      contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { result ->
-      suppressNextBackgroundLock = false
-      if (result.resultCode == Activity.RESULT_OK) {
-        viewModel.onDriveConsentResult(context, result.data)
-      } else {
-        viewModel.dismissPendingDriveConsent()
-      }
-    }
-
-  LaunchedEffect(pendingDriveConsent) {
-    val pendingIntent = pendingDriveConsent ?: return@LaunchedEffect
-    suppressNextBackgroundLock = true
-    driveConsentLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
-  }
-
   LaunchedEffect(Unit) {
     viewModel.checkOverdueLocalAutoBackup(context)
     GitHubUpdateManager.ensureScheduledIfEnabled(context)
@@ -539,6 +513,8 @@ fun StockFolioApp(
       val effectiveBarsVisible = !hideBarsOnScroll || barsVisible || showMarketsDbScreen
       val isFloatingPillNavbar =
         !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.FLOATING_PILL
+      val isVerticalPillNavbar =
+        !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.VERTICAL_PILL
       val isOverlayNavbar = isFloatingPillNavbar
       val fabBottomOffset by
         animateDpAsState(
@@ -1009,7 +985,6 @@ fun StockFolioApp(
                   ActiveViewKey.SETTINGS ->
                     SettingsScreen(
                       state = dashboard,
-                      isDriveBusy = isDriveBusy,
                       isRemoteBusy = isRemoteBusy,
                       selectedRegionCode = selectedRegionCode,
                       onRegionChange = { regionCode ->
@@ -1060,14 +1035,6 @@ fun StockFolioApp(
                       },
                       onOpenMarketsDb = { showMarketsDbScreen = true },
                       onSelectBackupProvider = { provider -> viewModel.setBackupProvider(provider) },
-                      onConnectGoogle = {
-                        suppressNextBackgroundLock = true
-                        viewModel.connectGoogleForDrive(context)
-                      },
-                      onDisconnectGoogle = { viewModel.disconnectGoogle(context) },
-                      onBackupToDrive = { viewModel.backupToGoogleDrive(context) },
-                      onRestoreFromDrive = { viewModel.restoreFromGoogleDrive(context) },
-                      onAutoDriveSyncChange = { enabled -> viewModel.setAutoDriveSync(enabled) },
                       onSaveAndTestRemote = { provider, url, user, secret, folder ->
                         viewModel.saveAndTestRemoteBackup(context, provider, url, user, secret, folder)
                       },
@@ -1245,14 +1212,14 @@ fun StockFolioApp(
                         viewModel.showMessage("Hidden settings & App Disguise unlocked!")
                       },
                       selectedThemeStyle = selectedThemeStyle,
-                      isExperimentalUiUnlocked = isExperimentalUiUnlocked,
-                      onThemeStyleChange = onThemeStyleChange,
-                      onUnlockExperimentalUi = {
-                        onExperimentalUiUnlockedChange(true)
-                      },
-                      onHideResetExperimentalUi = {
-                        onThemeStyleChange(AppThemeStyle.MATERIAL)
-                        onExperimentalUiUnlockedChange(false)
+                      onThemeStyleChange = { style ->
+                        onThemeStyleChange(style)
+                        if (selectedLauncherIcon == LauncherIconManager.DEFAULT_ID ||
+                            selectedLauncherIcon == "komi_retro") {
+                          selectedLauncherIcon =
+                            if (style == AppThemeStyle.KOMI) "komi_retro"
+                            else LauncherIconManager.DEFAULT_ID
+                        }
                       },
                       autoUpdateEnabled = autoUpdateEnabled,
                       includePrereleases = includePrereleases,
@@ -1398,7 +1365,7 @@ fun StockFolioApp(
           }
         }
 
-        // Google Photos style transparent floating capsule navbar rendered over content
+        // Transparent floating capsule navbar rendered over content
         androidx.compose.animation.AnimatedVisibility(
           visible = isFloatingPillNavbar && effectiveBarsVisible,
           enter = slideInVertically { it } + fadeIn(),
@@ -1492,6 +1459,90 @@ fun StockFolioApp(
                         maxLines = 1,
                       )
                     }
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        // Right-edge horizontal floating pill navbar rendered over content
+        androidx.compose.animation.AnimatedVisibility(
+          visible = isVerticalPillNavbar && effectiveBarsVisible,
+          enter = slideInHorizontally { it } + fadeIn(),
+          exit = slideOutHorizontally { it } + fadeOut(),
+          modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 24.dp),
+        ) {
+          val outerShape =
+            adaptiveShape(materialCorner = 28.dp, fluentCorner = 8.dp)
+          val itemShape = adaptivePillShape()
+          val pillColor =
+            if (tokens.style == AppThemeStyle.MATERIAL)
+              MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
+            else MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha)
+          val pillBorder =
+            when (tokens.style) {
+              AppThemeStyle.MATERIAL ->
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+              AppThemeStyle.FLUENT -> BorderStroke(1.dp, adaptiveFluentRimBrush())
+              AppThemeStyle.KOMI -> BorderStroke(1.5.dp, tokens.solidBorderColor)
+            }
+          Surface(
+            shape = outerShape,
+            color = pillColor,
+            tonalElevation = if (tokens.style == AppThemeStyle.MATERIAL) 8.dp else 0.dp,
+            shadowElevation = if (tokens.style == AppThemeStyle.MATERIAL) 12.dp else 0.dp,
+            border = pillBorder,
+            modifier =
+              Modifier.statusBarsPadding()
+                .navigationBarsPadding()
+                .let { base ->
+                  if (tokens.style == AppThemeStyle.KOMI) {
+                    base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+                  } else base
+                }
+                .testTag("right_pill_navbar"),
+          ) {
+            Row(
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              AppTab.entries.forEach { tab ->
+                val selected = selectedTab == tab
+                val itemBg by
+                  animateColorAsState(
+                    targetValue =
+                      if (selected) MaterialTheme.colorScheme.primaryContainer
+                      else Color.Transparent,
+                    label = "verticalPillBg",
+                  )
+                val itemFg by
+                  animateColorAsState(
+                    targetValue =
+                      if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                    label = "verticalPillFg",
+                  )
+                Surface(
+                  color = itemBg,
+                  shape = itemShape,
+                  modifier =
+                    Modifier.size(48.dp)
+                      .clip(itemShape)
+                      .adaptiveClickable {
+                        showMarketsDbScreen = false
+                        selectedTab = tab
+                      }
+                      .testTag("nav_${tab.name.lowercase()}"),
+                ) {
+                  Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                      contentDescription = tab.title,
+                      tint = itemFg,
+                      modifier = Modifier.size(22.dp),
+                    )
                   }
                 }
               }

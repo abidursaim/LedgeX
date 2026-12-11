@@ -828,7 +828,7 @@ fun LedgerScreen(
             Modifier.align(Alignment.BottomEnd)
               .navigationBarsPadding()
               .padding(end = 16.dp, bottom = 144.dp)
-          NavbarStyle.NORMAL ->
+          NavbarStyle.NORMAL, NavbarStyle.VERTICAL_PILL ->
             Modifier.align(Alignment.BottomEnd)
               .padding(end = 16.dp, bottom = if (isFloatingNavbar) 144.dp else 84.dp)
         },

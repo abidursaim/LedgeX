@@ -56,14 +56,15 @@ class AdaptiveThemeTest {
 
   @Test
   fun changelogCatalog_listsCurrentMajorReleaseFirst() {
-    val entries = ChangelogCatalog.entries("3.0")
+    val entries = ChangelogCatalog.entries("3.1")
     assertTrue(entries.isNotEmpty())
-    assertEquals(4, entries.size)
-    assertEquals("3.0", entries[0].version)
+    assertEquals(5, entries.size)
+    assertEquals("3.1", entries[0].version)
     assertTrue(entries[0].isMajorRelease)
     assertTrue(entries[0].highlights.size >= 4)
-    assertEquals("2.9.0", entries[1].version)
-    assertEquals("2.0.0", entries[2].version)
-    assertEquals("1.0.0", entries[3].version)
+    assertEquals("3.0", entries[1].version)
+    assertEquals("2.9.0", entries[2].version)
+    assertEquals("2.0.0", entries[3].version)
+    assertEquals("1.0.0", entries[4].version)
   }
 }

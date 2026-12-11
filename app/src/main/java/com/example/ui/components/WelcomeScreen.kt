@@ -697,7 +697,7 @@ private fun WelcomeSecurityAndTermsStep(
       icon = Icons.Rounded.Fingerprint,
       title = "Biometric App Lock & Local Backups",
       description =
-        "Lock your portfolio with Fingerprint or Face Unlock, schedule automated local folder backups, or sync privately with Google Drive & WebDAV.",
+        "Lock your portfolio with Fingerprint or Face Unlock, schedule automated local folder backups, or sync privately with Nextcloud & WebDAV.",
     )
 
     WelcomeFeatureCard(

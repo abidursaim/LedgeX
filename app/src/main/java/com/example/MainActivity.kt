@@ -56,7 +56,6 @@ class MainActivity : FragmentActivity() {
     val initialHideBarsOnScroll = prefs.getBoolean("hide_bars_on_scroll", false)
     val initialDevUnlocked = prefs.getBoolean("dev_options_unlocked", false)
     val initialThemeStyle = ThemePreferences.readSelectedTheme(applicationContext)
-    val initialExperimentalUiUnlocked = ThemePreferences.readExperimentalUiUnlocked(applicationContext)
     val initialRegionCode =
       prefs
         .getString("selected_region_code", null)
@@ -73,7 +72,6 @@ class MainActivity : FragmentActivity() {
       var activeColorTheme by remember { mutableStateOf(initialColorTheme) }
       var activeFontPreset by remember { mutableStateOf(initialFontPreset) }
       var activeThemeStyle by remember { mutableStateOf(initialThemeStyle) }
-      var isExperimentalUiUnlocked by remember { mutableStateOf(initialExperimentalUiUnlocked) }
 
       StockFolioTheme(
         themeMode = activeThemeMode,
@@ -103,7 +101,6 @@ class MainActivity : FragmentActivity() {
           initialDevUnlocked = initialDevUnlocked,
           initialRegionCode = initialRegionCode,
           selectedThemeStyle = activeThemeStyle,
-          isExperimentalUiUnlocked = isExperimentalUiUnlocked,
           onThemeStyleChange = { style ->
             activeThemeStyle = style
             ThemePreferences.writeSelectedTheme(applicationContext, style)
@@ -119,10 +116,6 @@ class MainActivity : FragmentActivity() {
               LauncherIconManager.applyIdentity(applicationContext, targetIcon)
               prefs.edit().putString("custom_launcher_icon", targetIcon).apply()
             }
-          },
-          onExperimentalUiUnlockedChange = { unlocked ->
-            isExperimentalUiUnlocked = unlocked
-            ThemePreferences.writeExperimentalUiUnlocked(applicationContext, unlocked)
           },
           widgetDestination = widgetDestinationState,
           onWidgetDestinationConsumed = { widgetDestinationState = null },

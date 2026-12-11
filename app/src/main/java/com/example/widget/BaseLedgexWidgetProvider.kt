@@ -9,10 +9,8 @@ import android.widget.RemoteViews
 import androidx.annotation.LayoutRes
 import com.example.MainActivity
 import com.example.R
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 abstract class BaseLedgexWidgetProvider : AppWidgetProvider() {
 
@@ -65,55 +63,32 @@ abstract class BaseLedgexWidgetProvider : AppWidgetProvider() {
     appWidgetIds: IntArray,
   ) {
     val globalLocked = WidgetPrivacyManager.isGlobalPrivacyEnabled(context)
-    val revealedIds = mutableListOf<Int>()
 
     appWidgetIds.forEach { widgetId ->
       val revealed = WidgetPrivacyManager.isWidgetRevealed(context, widgetId)
+      val views = createBaseRemoteViews(context, widgetId, revealed = revealed)
+
       if (!revealed) {
-        // Always push masked RemoteViews synchronously so no value ever leaks transiently.
-        val maskedViews = createBaseRemoteViews(context, widgetId, revealed = false)
-        bindMaskedState(context, maskedViews, widgetId, globalLocked)
-        appWidgetManager.updateAppWidget(widgetId, maskedViews)
+        bindMaskedState(context, views, widgetId, globalLocked)
+        appWidgetManager.updateAppWidget(widgetId, views)
       } else {
-        revealedIds += widgetId
-      }
-    }
-
-    if (revealedIds.isEmpty()) return
-
-    val pendingResult = goAsync()
-    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-      try {
-        val snapshot = WidgetDataProvider.loadSnapshot(context)
-        revealedIds.forEach { widgetId ->
-          // Re-verify privacy state right before binding in case user locked during load.
+        try {
+          val snapshot = runBlocking(Dispatchers.IO) {
+            runCatching { WidgetDataProvider.loadSnapshot(context) }.getOrElse {
+              WidgetSnapshot(com.example.model.PortfolioAnalytics(), com.example.model.UserPortfolioSettings(), "৳", true)
+            }
+          }
           val stillRevealed = WidgetPrivacyManager.isWidgetRevealed(context, widgetId)
-          val views = createBaseRemoteViews(context, widgetId, revealed = stillRevealed)
           if (stillRevealed) {
             bindRevealedState(context, views, widgetId, snapshot)
           } else {
-            bindMaskedState(
-              context = context,
-              views = views,
-              appWidgetId = widgetId,
-              globalLocked = WidgetPrivacyManager.isGlobalPrivacyEnabled(context),
-            )
+            bindMaskedState(context, views, widgetId, globalLocked)
           }
           appWidgetManager.updateAppWidget(widgetId, views)
+        } catch (_: Exception) {
+          bindMaskedState(context, views, widgetId, globalLocked)
+          appWidgetManager.updateAppWidget(widgetId, views)
         }
-      } catch (_: Exception) {
-        revealedIds.forEach { widgetId ->
-          val fallbackViews = createBaseRemoteViews(context, widgetId, revealed = false)
-          bindMaskedState(
-            context = context,
-            views = fallbackViews,
-            appWidgetId = widgetId,
-            globalLocked = WidgetPrivacyManager.isGlobalPrivacyEnabled(context),
-          )
-          appWidgetManager.updateAppWidget(widgetId, fallbackViews)
-        }
-      } finally {
-        pendingResult.finish()
       }
     }
   }

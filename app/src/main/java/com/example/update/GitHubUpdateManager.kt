@@ -222,6 +222,13 @@ object GitHubUpdateManager {
           ?: apkAssets.firstOrNull { (name, _, _) ->
             name.lowercase(Locale.US).contains("release")
           }
+          ?: apkAssets.firstOrNull { (name, _, _) ->
+            val lower = name.lowercase(Locale.US)
+            lower.contains("ledgex") && !lower.contains("debug")
+          }
+          ?: apkAssets.firstOrNull { (name, _, _) ->
+            !name.lowercase(Locale.US).contains("debug")
+          }
           ?: apkAssets.firstOrNull()
 
       if (preferred != null) {
@@ -410,7 +417,7 @@ object GitHubUpdateManager {
 
   fun isAutoUpdateEnabled(context: Context): Boolean {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    return prefs.getBoolean(PREF_AUTO_UPDATE_ENABLED, true)
+    return prefs.getBoolean(PREF_AUTO_UPDATE_ENABLED, false)
   }
 
   fun readIncludePrereleases(context: Context): Boolean {

@@ -59,10 +59,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -143,7 +141,6 @@ private enum class SettingsAccordionSection {
 @Composable
 fun SettingsScreen(
   state: PortfolioDashboardState,
-  isDriveBusy: Boolean,
   isRemoteBusy: Boolean,
   selectedRegionCode: String = "BD",
   onRegionChange: (String) -> Unit = {},
@@ -162,11 +159,6 @@ fun SettingsScreen(
   onRestoreDefaultMarketBoards: () -> Unit,
   onOpenMarketsDb: () -> Unit,
   onSelectBackupProvider: (BackupProviderType) -> Unit,
-  onConnectGoogle: () -> Unit,
-  onDisconnectGoogle: () -> Unit,
-  onBackupToDrive: () -> Unit,
-  onRestoreFromDrive: () -> Unit,
-  onAutoDriveSyncChange: (Boolean) -> Unit,
   onSaveAndTestRemote: (BackupProviderType, String, String, String, String) -> Unit,
   onBackupToRemote: (BackupProviderType, String, String, String, String) -> Unit,
   onRestoreFromRemote: (BackupProviderType, String, String, String, String) -> Unit,
@@ -204,10 +196,7 @@ fun SettingsScreen(
   onLockHiddenSettings: () -> Unit = {},
   onDevUnlocked: () -> Unit = {},
   selectedThemeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
-  isExperimentalUiUnlocked: Boolean = false,
   onThemeStyleChange: (AppThemeStyle) -> Unit = {},
-  onUnlockExperimentalUi: () -> Unit = {},
-  onHideResetExperimentalUi: () -> Unit = {},
   autoUpdateEnabled: Boolean = true,
   includePrereleases: Boolean = false,
   isCheckingUpdate: Boolean = false,
@@ -233,13 +222,6 @@ fun SettingsScreen(
       expandedSection = SettingsAccordionSection.ABOUT
       runCatching { listState.animateScrollToItem(6) }
     }
-  }
-  var previousExperimentalUiUnlocked by remember { mutableStateOf(isExperimentalUiUnlocked) }
-  LaunchedEffect(isExperimentalUiUnlocked) {
-    if (isExperimentalUiUnlocked && !previousExperimentalUiUnlocked) {
-      runCatching { listState.animateScrollToItem(3) }
-    }
-    previousExperimentalUiUnlocked = isExperimentalUiUnlocked
   }
 
   LaunchedEffect(listState) {
@@ -912,7 +894,7 @@ fun SettingsScreen(
         SettingsAccordionCard(
           title = "Appearance & Navigation",
           subtitle =
-            "${settings.resolvedThemeMode.label} • ${settings.resolvedNavbarStyle.label} • Theme & Icons",
+            "${selectedThemeStyle.label.substringBefore(" (")} • ${settings.resolvedThemeMode.label} • ${settings.resolvedNavbarStyle.label}",
           icon = Icons.Rounded.Palette,
           expanded = expandedSection == SettingsAccordionSection.APPEARANCE_LAUNCHER,
           onToggle = { toggleSection(SettingsAccordionSection.APPEARANCE_LAUNCHER) },
@@ -921,36 +903,27 @@ fun SettingsScreen(
           Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SettingsAppearanceCard(
               settings = settings,
-              selectedLauncherIcon = selectedLauncherIcon,
-              customAppName = customAppName,
-              onApplyLauncherIcon = onApplyLauncherIcon,
               hideBarsOnScroll = hideBarsOnScroll,
               onHideBarsOnScrollChange = onHideBarsOnScrollChange,
               onThemeModeChange = onThemeModeChange,
               onColorThemeChange = onColorThemeChange,
               onFontPresetChange = onFontPresetChange,
-              onNavbarStyleChange = onNavbarStyleChange,
             )
             if (showDevOptions) {
               SettingsHiddenOptionsCard(
-                selectedIdentityId = selectedLauncherIcon,
+                selectedThemeStyle = selectedThemeStyle,
+                onThemeStyleChange = onThemeStyleChange,
+                settings = settings,
+                onNavbarStyleChange = onNavbarStyleChange,
+                selectedLauncherIcon = selectedLauncherIcon,
                 customAppName = customAppName,
+                onApplyLauncherIcon = onApplyLauncherIcon,
                 onApplyIdentity = onApplyDisguiseIdentity,
                 onRestoreOriginal = onRestoreOriginalIdentity,
                 onLockHiddenSettings = onLockHiddenSettings,
               )
             }
           }
-        }
-      }
-
-      if (isExperimentalUiUnlocked) {
-        item(key = "experimental_ui_themes_card") {
-          ExperimentalUiThemesCard(
-            selectedTheme = selectedThemeStyle,
-            onSelectTheme = onThemeStyleChange,
-            onHideReset = onHideResetExperimentalUi,
-          )
         }
       }
 
@@ -1115,7 +1088,7 @@ fun SettingsScreen(
       item(key = "accordion_backup") {
         SettingsAccordionCard(
           title = "Backup & Cloud Sync",
-          subtitle = "Google Drive, WebDAV, Nextcloud & Local JSON/CSV",
+          subtitle = "Nextcloud, WebDAV, Custom HTTP & Local JSON/CSV",
           icon = Icons.Rounded.CloudDone,
           expanded = expandedSection == SettingsAccordionSection.BACKUP,
           onToggle = { toggleSection(SettingsAccordionSection.BACKUP) },
@@ -1123,14 +1096,8 @@ fun SettingsScreen(
         ) {
           SettingsBackupCard(
             settings = settings,
-            isDriveBusy = isDriveBusy,
             isRemoteBusy = isRemoteBusy,
             onSelectBackupProvider = onSelectBackupProvider,
-            onConnectGoogle = onConnectGoogle,
-            onDisconnectGoogle = onDisconnectGoogle,
-            onBackupToDrive = onBackupToDrive,
-            onRestoreFromDrive = onRestoreFromDrive,
-            onAutoDriveSyncChange = onAutoDriveSyncChange,
             onSaveAndTestRemote = onSaveAndTestRemote,
             onBackupToRemote = onBackupToRemote,
             onRestoreFromRemote = onRestoreFromRemote,
@@ -1155,7 +1122,7 @@ fun SettingsScreen(
           when {
             updateResult?.isUpdateAvailable == true && updateResult.release != null ->
               "Update available: v${updateResult.release.versionName}"
-            isExperimentalUiUnlocked -> "UI themes unlocked • Version & updates"
+            showDevOptions -> "App Disguise unlocked • Version & updates"
             else -> "Version info, GitHub updates & guides"
           }
         SettingsAccordionCard(
@@ -1169,8 +1136,8 @@ fun SettingsScreen(
           AboutDeveloperCreditsCard(
             onOpenWelcomeGuide = onOpenWelcomeGuide,
             onOpenMarketTerms = onOpenMarketTerms,
-            isExperimentalUiUnlocked = isExperimentalUiUnlocked,
-            onUnlockExperimentalUi = onUnlockExperimentalUi,
+            onDevUnlocked = onDevUnlocked,
+            isDevUnlocked = showDevOptions,
             autoUpdateEnabled = autoUpdateEnabled,
             includePrereleases = includePrereleases,
             isCheckingUpdate = isCheckingUpdate,
@@ -1298,118 +1265,6 @@ private fun SettingsAccordionCard(
           AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
           content()
         }
-      }
-    }
-  }
-}
-
-@Composable
-private fun ExperimentalUiThemesCard(
-  selectedTheme: AppThemeStyle,
-  onSelectTheme: (AppThemeStyle) -> Unit,
-  onHideReset: () -> Unit,
-) {
-  AppCard(
-    materialShape = RoundedCornerShape(24.dp),
-    materialColors =
-      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-    materialBorder =
-      BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-    modifier = Modifier.fillMaxWidth().testTag("experimental_ui_themes_card"),
-  ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Surface(
-          color = MaterialTheme.colorScheme.primaryContainer,
-          shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
-          modifier = Modifier.size(38.dp),
-        ) {
-          Box(contentAlignment = Alignment.Center) {
-            Icon(
-              imageVector = Icons.Rounded.AutoAwesome,
-              contentDescription = null,
-              tint = MaterialTheme.colorScheme.onPrimaryContainer,
-              modifier = Modifier.size(20.dp),
-            )
-          }
-        }
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = "Experimental UI Themes",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-          )
-          Text(
-            text = "Switch between Material 3, Windows 11 Fluent, and Komi Retro Store styling",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
-
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AppThemeStyle.entries.forEach { style ->
-          val isSelected = selectedTheme == style
-          val optionTint =
-            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.surfaceContainer
-          AppCard(
-            onClick = { onSelectTheme(style) },
-            selected = isSelected,
-            materialContainerColor = optionTint,
-            materialShape = RoundedCornerShape(16.dp),
-            materialBorder =
-              BorderStroke(
-                width = if (isSelected) 1.5.dp else 1.dp,
-                color =
-                  if (isSelected) MaterialTheme.colorScheme.primary
-                  else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-              ),
-            tintColor = optionTint,
-            fluentCornerRadius = 6.dp,
-            modifier =
-              Modifier.fillMaxWidth()
-                .testTag("experimental_theme_option_${style.name.lowercase()}"),
-          ) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              RadioButton(
-                selected = isSelected,
-                onClick = { onSelectTheme(style) },
-              )
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = style.label,
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                )
-                Text(
-                  text = style.subtitle,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-            }
-          }
-        }
-      }
-
-      AppOutlinedButton(
-        onClick = onHideReset,
-        materialShape = RoundedCornerShape(100.dp),
-        modifier = Modifier.fillMaxWidth().testTag("experimental_ui_hide_reset_button"),
-      ) {
-        Text("Hide / Reset", fontWeight = FontWeight.SemiBold)
       }
     }
   }

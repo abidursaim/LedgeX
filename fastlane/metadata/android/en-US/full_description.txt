@@ -35,11 +35,12 @@ FEATURES
   privacy features.
 
 • Backup and Restore
-  Create local backups and restore your records.
-  Optional Google Drive backup and synchronization are also available.
+  Create local JSON/CSV/TSV/ZIP backups and restore your records.
+  Optional Nextcloud, WebDAV, and custom endpoint sync are also available.
 
 • Home Screen Widgets
-  View selected portfolio information through privacy-conscious widgets.
+  Theme-matched portfolio widgets with privacy masking and protective
+  auto-cover timeouts.
 
 • Additional Features
   Country-aware onboarding and financial terminology, notifications,

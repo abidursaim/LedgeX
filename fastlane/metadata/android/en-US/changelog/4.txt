@@ -1,0 +1,7 @@
+LedgeX v3.0.1
+
+• Removed all Google Drive and legacy Google account dependencies for a cleaner offline-first architecture.
+• Styled all 4 home-screen widgets to match Material 3, Windows 11 Fluent, and Komi Retro Store themes with dynamic color adaptation.
+• Added a protective auto-cover timeout so revealed home-screen widgets automatically mask themselves again.
+• Upgraded Komi Retro typography (Chakra Petch & IBM Plex Mono) and retro-styled buttons, switches, segmented controls, and progress bars.
+• Consolidated UI Theme & Appearance controls and added 4-tap secret unlock for Launcher Icons, Right Side Pill navigation, and App Disguise.

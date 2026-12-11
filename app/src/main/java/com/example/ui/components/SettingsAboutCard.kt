@@ -89,9 +89,9 @@ import com.example.R
 import com.example.model.AppThemeStyle
 import com.example.model.ChangelogCatalog
 import com.example.model.ChangelogEntry
+import com.example.ui.theme.KomiDisplayFontFamily
+import com.example.ui.theme.KomiMonoFontFamily
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.PixelifySansFamily
-import com.example.ui.theme.SpaceMonoFamily
 import com.example.update.AppUpdateCheckResult
 
 @Composable
@@ -143,9 +143,7 @@ fun AboutDeveloperCreditsCard(
   onOpenMarketTerms: () -> Unit = {},
   onDevUnlocked: () -> Unit = {},
   isDevUnlocked: Boolean = false,
-  isExperimentalUiUnlocked: Boolean = false,
-  onUnlockExperimentalUi: () -> Unit = {},
-  autoUpdateEnabled: Boolean = true,
+  autoUpdateEnabled: Boolean = false,
   includePrereleases: Boolean = false,
   isCheckingUpdate: Boolean = false,
   updateResult: AppUpdateCheckResult? = null,
@@ -354,25 +352,20 @@ fun AboutDeveloperCreditsCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
 
-          // App Version Row (7-tap Easter egg unlock for Experimental UI Themes)
+          // App Version Row (7-tap Easter egg unlock for App Disguise options)
           AppCard(
             onClick = {
-              if (!isExperimentalUiUnlocked) {
+              if (!isDevUnlocked) {
                 versionTapCount++
                 if (versionTapCount in 4..6) {
                   Toast.makeText(
                     context,
-                    "Tap ${7 - versionTapCount} more times to unlock UI themes",
+                    "Tap ${7 - versionTapCount} more times to unlock App Disguise",
                     Toast.LENGTH_SHORT,
                   ).show()
                 } else if (versionTapCount >= 7) {
                   versionTapCount = 0
-                  onUnlockExperimentalUi()
-                  Toast.makeText(
-                    context,
-                    "Experimental UI themes unlocked",
-                    Toast.LENGTH_SHORT,
-                  ).show()
+                  onDevUnlocked()
                 }
               }
             },
@@ -407,13 +400,13 @@ fun AboutDeveloperCreditsCard(
                   overflow = TextOverflow.Ellipsis,
                 )
               }
-              if (isExperimentalUiUnlocked) {
+              if (isDevUnlocked) {
                 Surface(
                   color = MaterialTheme.colorScheme.primaryContainer,
                   shape = adaptivePillShape(),
                 ) {
                   Text(
-                    text = "Themes Unlocked",
+                    text = "Disguise Unlocked",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -544,10 +537,10 @@ fun AboutDeveloperCreditsCard(
                 ) {
                   Text(
                     text =
-                      "• Full-app Adaptive Theme Engine: Material 3 (Default), Windows 11 Fluent Acrylic, & Komi Retro Store\n" +
-                        "• Major Release Spotlight & structured Changelog viewer in About\n" +
-                        "• System-themed Material You widgets matching light/dark & dynamic accents\n" +
-                        "• Unified Activity & Holdings search/sort bar & Appearance Disguise controls",
+                      "• Full-app Adaptive Theme Engine: Material 3 (Default), Windows 11 Fluent Acrylic, & Komi Retro (Chakra Petch & IBM Plex Mono)\n" +
+                        "• Offline-first Room DB with zero proprietary cloud/analytics SDKs & opt-in GitHub update checks\n" +
+                        "• Theme-matched home-screen widgets with protective auto-cover masking & Right Side Pill nav\n" +
+                        "• Local JSON/CSV/TSV/ZIP Storage Access Framework export & optional Nextcloud/WebDAV sync",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -561,7 +554,7 @@ fun AboutDeveloperCreditsCard(
                       "Room Offline DB",
                       "DSE & CSE Sync",
                       "Biometric Lock",
-                      "Google Drive / WebDAV",
+                      "Nextcloud / WebDAV",
                     ).forEach { chip ->
                       Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -734,10 +727,10 @@ private fun MajorReleaseSpotlightBanner(
               modifier = Modifier.size(13.dp),
             )
             Text(
-              text = "MAJOR RELEASE • v$versionName",
+              text = "RELEASE • v$versionName",
               style =
                 MaterialTheme.typography.labelSmall.copy(
-                  fontFamily = if (isKomi) PixelifySansFamily else FontFamily.Monospace,
+                  fontFamily = if (isKomi) KomiDisplayFontFamily else FontFamily.Monospace,
                   fontWeight = FontWeight.Bold,
                 ),
               color = MaterialTheme.colorScheme.onPrimary,
@@ -855,7 +848,7 @@ private fun FullChangelogDialog(
             Text(
               text = "Release Notes & Changelog",
               style =
-                if (isKomi) MaterialTheme.typography.titleLarge.copy(fontFamily = PixelifySansFamily)
+                if (isKomi) MaterialTheme.typography.titleLarge.copy(fontFamily = KomiDisplayFontFamily)
                 else MaterialTheme.typography.titleLarge,
               fontWeight = FontWeight.Bold,
             )
@@ -863,7 +856,7 @@ private fun FullChangelogDialog(
               text = "LedgeX v${ChangelogCatalog.currentVersion} (Build ${ChangelogCatalog.currentVersionCode})",
               style =
                 MaterialTheme.typography.bodySmall.copy(
-                  fontFamily = if (isKomi) SpaceMonoFamily else FontFamily.Monospace
+                  fontFamily = if (isKomi) KomiMonoFontFamily else FontFamily.Monospace
                 ),
               color = MaterialTheme.colorScheme.primary,
               fontWeight = FontWeight.SemiBold,
@@ -930,7 +923,7 @@ private fun FullChangelogDialog(
                       text = "v${entry.version}",
                       style =
                         MaterialTheme.typography.labelSmall.copy(
-                          fontFamily = if (isKomi) PixelifySansFamily else FontFamily.Monospace,
+                          fontFamily = if (isKomi) KomiDisplayFontFamily else FontFamily.Monospace,
                           fontWeight = FontWeight.Bold,
                         ),
                       color =

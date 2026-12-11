@@ -94,10 +94,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.graphics.StrokeCap
 import com.example.model.AppThemeStyle
+import com.example.ui.theme.KomiDisplayFontFamily
+import com.example.ui.theme.KomiMonoFontFamily
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.PixelifySansFamily
-import com.example.ui.theme.SpaceMonoFamily
 import com.example.ui.theme.StockFolioThemeTokens
 
 @Immutable
@@ -238,7 +246,9 @@ fun AppCard(
       if (materialContainerColor != null) {
         val resolvedContentColor =
           if (materialContentColor != Color.Unspecified) materialContentColor
-          else contentColorFor(materialContainerColor)
+          else contentColorFor(materialContainerColor).let {
+            if (it != Color.Unspecified) it else LocalContentColor.current
+          }
         if (onClick != null) {
           Surface(
             onClick = onClick,
@@ -290,11 +300,17 @@ fun AppCard(
     AppThemeStyle.FLUENT -> {
       val shape = RoundedCornerShape(fluentCornerRadius)
       val rimBrush = adaptiveFluentRimBrush()
-      val baseColor = tintColor ?: MaterialTheme.colorScheme.surface
+      val baseColor =
+        tintColor
+          ?: materialContainerColor
+          ?: materialColors.containerColor.takeIf { it != Color.Unspecified }
+          ?: MaterialTheme.colorScheme.surface
+      val autoContent =
+        contentColorFor(baseColor).let {
+          if (it != Color.Unspecified) it else MaterialTheme.colorScheme.onSurface
+        }
       val resolvedContentColor =
-        if (materialContentColor != Color.Unspecified && tintColor != null) materialContentColor
-        else if (tintColor != null) contentColorFor(tintColor)
-        else MaterialTheme.colorScheme.onSurface
+        if (materialContentColor != Color.Unspecified) materialContentColor else autoContent
       val resolvedBorder =
         if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
         else BorderStroke(1.dp, rimBrush)
@@ -317,11 +333,17 @@ fun AppCard(
 
     AppThemeStyle.KOMI -> {
       val shape = RoundedCornerShape(2.dp)
-      val baseColor = tintColor ?: MaterialTheme.colorScheme.surface
+      val baseColor =
+        tintColor
+          ?: materialContainerColor
+          ?: materialColors.containerColor.takeIf { it != Color.Unspecified }
+          ?: MaterialTheme.colorScheme.surface
+      val autoContent =
+        contentColorFor(baseColor).let {
+          if (it != Color.Unspecified) it else MaterialTheme.colorScheme.onSurface
+        }
       val resolvedContentColor =
-        if (materialContentColor != Color.Unspecified && tintColor != null) materialContentColor
-        else if (tintColor != null) contentColorFor(tintColor)
-        else MaterialTheme.colorScheme.onSurface
+        if (materialContentColor != Color.Unspecified) materialContentColor else autoContent
       val resolvedBorder =
         BorderStroke(
           width = if (selected) 2.dp else 1.5.dp,
@@ -446,12 +468,11 @@ fun AppSwitch(
         )
       val thumbOffset by
         animateDpAsState(
-          targetValue = if (checked) 23.dp else 3.dp,
+          targetValue = if (checked) 24.dp else 3.dp,
           animationSpec = spring(stiffness = 780f),
           label = "komiSwitchThumb",
         )
-      val thumbColor =
-        if (checked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.surface
+      val thumbColor = MaterialTheme.colorScheme.surface
 
       val containerModifier =
         modifier
@@ -474,20 +495,45 @@ fun AppSwitch(
         Box(
           modifier =
             Modifier.komiHardShadow(offsetDp = 2.dp, cornerRadius = 2.dp)
-              .width(44.dp)
-              .height(22.dp)
+              .width(48.dp)
+              .height(24.dp)
               .clip(RoundedCornerShape(2.dp))
               .background(trackColor)
-              .border(width = 1.5.dp, color = tokens.solidBorderColor, shape = RoundedCornerShape(2.dp)),
+              .border(width = 2.dp, color = tokens.solidBorderColor, shape = RoundedCornerShape(2.dp)),
           contentAlignment = Alignment.CenterStart,
         ) {
+          Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Box(
+              modifier =
+                Modifier.width(2.dp)
+                  .height(8.dp)
+                  .background(
+                    if (checked) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                    else Color.Transparent
+                  )
+            )
+            Box(
+              modifier =
+                Modifier.size(7.dp)
+                  .border(
+                    1.5.dp,
+                    if (!checked) MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    else Color.Transparent,
+                    RoundedCornerShape(1.dp),
+                  )
+            )
+          }
           Box(
             modifier =
               Modifier.offset(x = thumbOffset)
-                .size(15.dp)
-                .clip(RoundedCornerShape(1.dp))
+                .size(16.dp)
+                .clip(RoundedCornerShape(2.dp))
                 .background(thumbColor)
-                .border(width = 1.5.dp, color = tokens.solidBorderColor, shape = RoundedCornerShape(1.dp))
+                .border(width = 1.5.dp, color = tokens.solidBorderColor, shape = RoundedCornerShape(2.dp))
           )
         }
       }
@@ -577,7 +623,7 @@ fun AppTopBar(
             ProvideTextStyle(
               value =
                 MaterialTheme.typography.titleLarge.copy(
-                  fontFamily = PixelifySansFamily,
+                  fontFamily = KomiDisplayFontFamily,
                   fontSize = 20.sp,
                   fontWeight = FontWeight.Bold,
                   letterSpacing = 0.4.sp,
@@ -750,8 +796,8 @@ fun AppNavigationBar(
               Spacer(modifier = Modifier.height(2.dp))
               Text(
                 text = item.label,
-                fontFamily = if (selected) PixelifySansFamily else SpaceMonoFamily,
-                fontSize = if (selected) 11.sp else 10.sp,
+                fontFamily = if (selected) KomiDisplayFontFamily else KomiMonoFontFamily,
+                fontSize = if (selected) 11.5.sp else 10.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 color = fgColor,
                 maxLines = 1,
@@ -820,16 +866,19 @@ fun AppButton(
     AppThemeStyle.KOMI -> {
       Button(
         onClick = onClick,
-        modifier = modifier.komiHardShadow(offsetDp = 2.dp, cornerRadius = 2.dp),
+        modifier =
+          modifier.let { base ->
+            if (enabled) base.komiHardShadow(offsetDp = 3.dp, cornerRadius = 2.dp) else base
+          },
         enabled = enabled,
         shape = RoundedCornerShape(2.dp),
         colors = colors,
-        border = BorderStroke(1.5.dp, tokens.solidBorderColor),
+        border = BorderStroke(2.dp, tokens.solidBorderColor.copy(alpha = if (enabled) 1f else 0.4f)),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         contentPadding = contentPadding,
       ) {
         ProvideTextStyle(
-          value = MaterialTheme.typography.labelLarge.copy(fontFamily = PixelifySansFamily, fontWeight = FontWeight.Bold)
+          value = MaterialTheme.typography.labelLarge.copy(fontFamily = KomiDisplayFontFamily, fontWeight = FontWeight.Bold)
         ) {
           content()
         }
@@ -880,17 +929,31 @@ fun AppOutlinedButton(
       )
     }
     AppThemeStyle.KOMI -> {
+      val opaqueKomiColors =
+        ButtonDefaults.outlinedButtonColors(
+          containerColor =
+            if (colors.containerColor == Color.Transparent) MaterialTheme.colorScheme.surface
+            else colors.containerColor,
+          contentColor =
+            if (colors.contentColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface
+            else colors.contentColor,
+          disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+          disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+        )
       OutlinedButton(
         onClick = onClick,
-        modifier = modifier.komiHardShadow(offsetDp = 2.dp, cornerRadius = 2.dp),
+        modifier =
+          modifier.let { base ->
+            if (enabled) base.komiHardShadow(offsetDp = 3.dp, cornerRadius = 2.dp) else base
+          },
         enabled = enabled,
         shape = RoundedCornerShape(2.dp),
-        colors = colors,
-        border = BorderStroke(1.5.dp, tokens.solidBorderColor),
+        colors = opaqueKomiColors,
+        border = BorderStroke(2.dp, tokens.solidBorderColor.copy(alpha = if (enabled) 1f else 0.4f)),
         contentPadding = contentPadding,
       ) {
         ProvideTextStyle(
-          value = MaterialTheme.typography.labelLarge.copy(fontFamily = PixelifySansFamily, fontWeight = FontWeight.Bold)
+          value = MaterialTheme.typography.labelLarge.copy(fontFamily = KomiDisplayFontFamily, fontWeight = FontWeight.Bold)
         ) {
           content()
         }
@@ -937,16 +1000,19 @@ fun AppFilledTonalButton(
     AppThemeStyle.KOMI -> {
       FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.komiHardShadow(offsetDp = 2.dp, cornerRadius = 2.dp),
+        modifier =
+          modifier.let { base ->
+            if (enabled) base.komiHardShadow(offsetDp = 3.dp, cornerRadius = 2.dp) else base
+          },
         enabled = enabled,
         shape = RoundedCornerShape(2.dp),
         colors = colors,
-        border = BorderStroke(1.5.dp, tokens.solidBorderColor),
+        border = BorderStroke(2.dp, tokens.solidBorderColor.copy(alpha = if (enabled) 1f else 0.4f)),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp),
         contentPadding = contentPadding,
       ) {
         ProvideTextStyle(
-          value = MaterialTheme.typography.labelLarge.copy(fontFamily = PixelifySansFamily, fontWeight = FontWeight.Bold)
+          value = MaterialTheme.typography.labelLarge.copy(fontFamily = KomiDisplayFontFamily, fontWeight = FontWeight.Bold)
         ) {
           content()
         }
@@ -997,7 +1063,7 @@ fun AppTextButton(
         contentPadding = contentPadding,
       ) {
         ProvideTextStyle(
-          value = MaterialTheme.typography.labelLarge.copy(fontFamily = PixelifySansFamily, fontWeight = FontWeight.Bold)
+          value = MaterialTheme.typography.labelLarge.copy(fontFamily = KomiDisplayFontFamily, fontWeight = FontWeight.Bold)
         ) {
           content()
         }
@@ -1363,7 +1429,7 @@ fun AppAlertDialog(
                     ProvideTextStyle(
                       value =
                         MaterialTheme.typography.titleLarge.copy(
-                          fontFamily = PixelifySansFamily,
+                          fontFamily = KomiDisplayFontFamily,
                           fontSize = 20.sp,
                           fontWeight = FontWeight.Bold,
                           color = MaterialTheme.colorScheme.onSurface,
@@ -1380,7 +1446,7 @@ fun AppAlertDialog(
                 ProvideTextStyle(
                   value =
                     MaterialTheme.typography.bodyMedium.copy(
-                      fontFamily = SpaceMonoFamily,
+                      fontFamily = KomiMonoFontFamily,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 ) {
@@ -1399,6 +1465,254 @@ fun AppAlertDialog(
             }
           }
         }
+      }
+    }
+  }
+}
+
+@Immutable
+data class AppSegmentedOption<T>(
+  val value: T,
+  val label: String,
+  val icon: ImageVector? = null,
+  val testTag: String? = null,
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> AppSegmentedButtonRow(
+  options: List<AppSegmentedOption<T>>,
+  selectedValue: T,
+  onSelect: (T) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val tokens = LocalDesignTokens.current
+  when (tokens.style) {
+    AppThemeStyle.MATERIAL -> {
+      SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        options.forEachIndexed { idx, option ->
+          SegmentedButton(
+            selected = selectedValue == option.value,
+            onClick = { onSelect(option.value) },
+            shape = SegmentedButtonDefaults.itemShape(index = idx, count = options.size),
+            icon =
+              if (option.icon != null) {
+                {
+                  Icon(
+                    imageVector = option.icon,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else {
+                { SegmentedButtonDefaults.Icon(active = selectedValue == option.value) }
+              },
+            modifier = if (option.testTag != null) Modifier.testTag(option.testTag) else Modifier,
+          ) {
+            Text(
+              text = option.label,
+              style = MaterialTheme.typography.labelMedium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
+      }
+    }
+
+    AppThemeStyle.FLUENT -> {
+      Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, adaptiveFluentRimBrush()),
+        modifier = modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(3.dp),
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          options.forEach { option ->
+            val selected = selectedValue == option.value
+            val bg by
+              animateColorAsState(
+                targetValue =
+                  if (selected) MaterialTheme.colorScheme.primaryContainer
+                  else Color.Transparent,
+                animationSpec = tween(140),
+                label = "fluentSegBg",
+              )
+            val fg =
+              if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+              else MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+              modifier =
+                Modifier.weight(1f)
+                  .heightIn(min = 42.dp)
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(bg)
+                  .let {
+                    if (selected) it.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                    else it
+                  }
+                  .clickable { onSelect(option.value) }
+                  .padding(horizontal = 8.dp, vertical = 6.dp)
+                  .let { if (option.testTag != null) it.testTag(option.testTag) else it },
+              horizontalArrangement = Arrangement.Center,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              if (option.icon != null) {
+                Icon(
+                  imageVector = option.icon,
+                  contentDescription = null,
+                  tint = fg,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+              }
+              Text(
+                text = option.label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+      }
+    }
+
+    AppThemeStyle.KOMI -> {
+      Surface(
+        shape = RoundedCornerShape(2.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(2.dp, tokens.solidBorderColor),
+        modifier =
+          modifier
+            .fillMaxWidth()
+            .komiHardShadow(offsetDp = 2.dp, cornerRadius = 2.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          options.forEachIndexed { idx, option ->
+            val selected = selectedValue == option.value
+            val bg by
+              animateColorAsState(
+                targetValue =
+                  if (selected) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.surface,
+                animationSpec = tween(120),
+                label = "komiSegBg",
+              )
+            val fg =
+              if (selected) MaterialTheme.colorScheme.onPrimary
+              else MaterialTheme.colorScheme.onSurface
+            if (idx > 0) {
+              Box(
+                modifier =
+                  Modifier.width(2.dp)
+                    .height(46.dp)
+                    .background(tokens.solidBorderColor)
+              )
+            }
+            Row(
+              modifier =
+                Modifier.weight(1f)
+                  .heightIn(min = 46.dp)
+                  .background(bg)
+                  .clickable { onSelect(option.value) }
+                  .padding(horizontal = 8.dp, vertical = 8.dp)
+                  .let { if (option.testTag != null) it.testTag(option.testTag) else it },
+              horizontalArrangement = Arrangement.Center,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              if (option.icon != null) {
+                Icon(
+                  imageVector = option.icon,
+                  contentDescription = null,
+                  tint = fg,
+                  modifier = Modifier.size(15.dp),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+              }
+              Text(
+                text = option.label,
+                style =
+                  MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = KomiDisplayFontFamily,
+                    fontWeight = FontWeight.Bold,
+                  ),
+                color = fg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun AppLinearProgressIndicator(
+  progress: () -> Float,
+  modifier: Modifier = Modifier,
+  color: Color = MaterialTheme.colorScheme.primary,
+  trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+) {
+  val tokens = LocalDesignTokens.current
+  val fraction = progress().coerceIn(0f, 1f)
+  when (tokens.style) {
+    AppThemeStyle.MATERIAL -> {
+      LinearProgressIndicator(
+        progress = { fraction },
+        color = color,
+        trackColor = trackColor,
+        strokeCap = StrokeCap.Round,
+        modifier = modifier,
+      )
+    }
+
+    AppThemeStyle.FLUENT -> {
+      Box(
+        modifier =
+          modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(trackColor)
+            .border(0.75.dp, adaptiveFluentRimBrush(), RoundedCornerShape(4.dp))
+      ) {
+        Box(
+          modifier =
+            Modifier.fillMaxHeight()
+              .fillMaxWidth(fraction)
+              .clip(RoundedCornerShape(4.dp))
+              .background(color)
+        )
+      }
+    }
+
+    AppThemeStyle.KOMI -> {
+      Box(
+        modifier =
+          modifier
+            .heightIn(min = 12.dp)
+            .komiHardShadow(offsetDp = 1.5.dp, cornerRadius = 1.dp)
+            .clip(RoundedCornerShape(2.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.5.dp, tokens.solidBorderColor, RoundedCornerShape(2.dp))
+            .padding(2.dp)
+      ) {
+        Box(
+          modifier =
+            Modifier.fillMaxHeight()
+              .fillMaxWidth(fraction)
+              .background(color)
+        )
       }
     }
   }

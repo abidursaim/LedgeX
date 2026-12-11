@@ -1,0 +1,86 @@
+LedgeX
+Copyright (c) 2026 Abidur Saim
+Licensed under the MIT License (see LICENSE).
+
+================================================================================
+THIRD-PARTY NOTICES AND ATTRIBUTIONS
+================================================================================
+
+This project incorporates third-party open-source components and fonts. Their
+respective copyright notices and license conditions are preserved below. See
+THIRD_PARTY_LICENSES.md for the full dependency inventory.
+
+--------------------------------------------------------------------------------
+1. Apache License, Version 2.0 Components
+--------------------------------------------------------------------------------
+The following components used in LedgeX are licensed under the Apache License,
+Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0):
+
+* Android Jetpack / AndroidX Libraries (Activity, AppCompat, Biometric,
+  Compose UI/Material3/Icons, Core, Lifecycle, Room, SQLite, WorkManager, etc.)
+  Copyright (c) The Android Open Source Project
+
+* Kotlin Standard Library & Kotlinx Coroutines
+  Copyright (c) JetBrains s.r.o. and Kotlin Contributors
+
+* OkHttp & Okio
+  Copyright (c) Square, Inc.
+
+* Coil & Coil Compose
+  Copyright (c) Coil Contributors
+
+* Accompanist DrawablePainter
+  Copyright (c) Google LLC / Accompanist Contributors
+
+* JetBrains Java Annotations
+  Copyright (c) JetBrains s.r.o.
+
+* JSpecify
+  Copyright (c) JSpecify Contributors
+
+--------------------------------------------------------------------------------
+2. SIL Open Font License, Version 1.1 (OFL-1.1) Fonts
+--------------------------------------------------------------------------------
+The following font files in app/src/main/res/font/ are licensed under the
+SIL Open Font License, Version 1.1 (https://scripts.sil.org/OFL):
+
+* Chakra Petch (chakra_petch.ttf)
+  Copyright 2018 The Chakra Petch Project Authors
+  https://github.com/m4rc1e/Chakra-Petch.git
+
+* IBM Plex Mono (ibm_plex_mono.ttf)
+  Copyright 2017 IBM Corp. All rights reserved.
+
+* JetBrains Mono (jetbrains_mono.ttf)
+  Copyright 2020 The JetBrains Mono Project Authors
+  https://github.com/JetBrains/JetBrainsMono
+
+* Outfit (outfit.ttf)
+  Copyright 2021 The Outfit Project Authors
+  https://github.com/Outfitio/Outfit-Fonts
+
+* Pixelify Sans (pixelify_sans.ttf)
+  Copyright 2021 The Pixelify Sans Project Authors
+  https://github.com/eifetx/Pixelify-Sans
+
+* Playfair Display (playfair_display.ttf)
+  Copyright 2017 The Playfair Display Project Authors
+  https://github.com/clauseggers/Playfair-Display
+  This Font Software is licensed under the SIL Open Font License, Version 1.1
+  with Reserved Font Name "Playfair Display".
+
+* Plus Jakarta Sans (plus_jakarta_sans.ttf)
+  Copyright 2020 The Plus Jakarta Sans Project Authors
+  https://github.com/tokotype/PlusJakartaSans
+
+* Space Grotesk (space_grotesk.ttf)
+  Copyright 2020 The Space Grotesk Project Authors
+  https://github.com/floriankarsten/space-grotesk
+
+* Space Mono (space_mono.ttf)
+  Copyright 2016 The Space Mono Project Authors
+  https://github.com/googlefonts/spacemono
+
+* Syne (syne.ttf)
+  Copyright 2019 The Syne Project Authors
+  https://gitlab.com/bonjour-monde/fonderie/syne-typeface

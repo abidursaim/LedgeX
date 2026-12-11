@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -43,6 +41,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.launcher.LauncherIconManager
+import com.example.model.AppThemeStyle
+import com.example.ui.theme.LocalDesignTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -54,13 +54,17 @@ fun RoundStockFolioLogo(
   modifier: Modifier = Modifier,
 ) {
   val colorScheme = MaterialTheme.colorScheme
+  val tokens = LocalDesignTokens.current
   val option = remember(iconPreset) { LauncherIconManager.findOption(iconPreset) }
+  val resolvedBorder =
+    if (tokens.style == AppThemeStyle.KOMI) BorderStroke(1.5.dp, tokens.solidBorderColor)
+    else BorderStroke(1.25.dp, borderColor)
 
   Surface(
     shape = CircleShape,
     color = colorScheme.primaryContainer,
-    border = BorderStroke(1.25.dp, borderColor),
-    shadowElevation = 3.dp,
+    border = resolvedBorder,
+    shadowElevation = if (tokens.style == AppThemeStyle.MATERIAL) 3.dp else 0.dp,
     modifier = modifier.size(size),
   ) {
     Box(
@@ -238,12 +242,11 @@ fun AppOpeningSplashOverlay(
           )
           Spacer(modifier = Modifier.height(24.dp))
 
-          LinearProgressIndicator(
+          AppLinearProgressIndicator(
             progress = { progressAnim.value },
             color = colorScheme.primary,
             trackColor = colorScheme.surfaceContainerHighest,
-            strokeCap = StrokeCap.Round,
-            modifier = Modifier.width(156.dp).height(6.dp),
+            modifier = Modifier.width(156.dp).height(8.dp),
           )
         }
       }

@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.OfflinePin
@@ -63,14 +62,8 @@ import com.example.ui.FormatUtils
 @Composable
 fun SettingsBackupCard(
   settings: UserPortfolioSettings,
-  isDriveBusy: Boolean,
   isRemoteBusy: Boolean,
   onSelectBackupProvider: (BackupProviderType) -> Unit,
-  onConnectGoogle: () -> Unit,
-  onDisconnectGoogle: () -> Unit,
-  onBackupToDrive: () -> Unit,
-  onRestoreFromDrive: () -> Unit,
-  onAutoDriveSyncChange: (Boolean) -> Unit,
   onSaveAndTestRemote: (BackupProviderType, String, String, String, String) -> Unit,
   onBackupToRemote: (BackupProviderType, String, String, String, String) -> Unit,
   onRestoreFromRemote: (BackupProviderType, String, String, String, String) -> Unit,
@@ -133,19 +126,17 @@ fun SettingsBackupCard(
     }
 
   val activeProvider = settings.resolvedBackupProvider
-  val isBackupBusy = isDriveBusy || isRemoteBusy
+  val isBackupBusy = isRemoteBusy
   val providerOrder =
     listOf(
-      BackupProviderType.GOOGLE_DRIVE,
+      BackupProviderType.LOCAL_FILE,
       BackupProviderType.NEXTCLOUD,
       BackupProviderType.WEBDAV,
       BackupProviderType.CUSTOM_HTTP,
-      BackupProviderType.LOCAL_FILE,
     )
 
   val isCloudConnected =
     when (activeProvider) {
-      BackupProviderType.GOOGLE_DRIVE -> settings.isGoogleConnected
       BackupProviderType.NEXTCLOUD,
       BackupProviderType.WEBDAV,
       BackupProviderType.CUSTOM_HTTP -> settings.isRemoteConfigured
@@ -185,10 +176,6 @@ fun SettingsBackupCard(
             )
             val statusText =
               when (activeProvider) {
-                BackupProviderType.GOOGLE_DRIVE ->
-                  if (settings.isGoogleConnected)
-                    "Google Drive • ${settings.googleEmail}"
-                  else "Anonymous Local Mode • Drive optional"
                 BackupProviderType.NEXTCLOUD,
                 BackupProviderType.WEBDAV,
                 BackupProviderType.CUSTOM_HTTP ->
@@ -196,7 +183,7 @@ fun SettingsBackupCard(
                     "${activeProvider.label} • Configured"
                   else "${activeProvider.label} • Not configured"
                 BackupProviderType.LOCAL_FILE ->
-                  "Device & External Cloud Document Export"
+                  "Device & External Document Export"
               }
             Text(
               text = statusText,
@@ -237,110 +224,6 @@ fun SettingsBackupCard(
       }
 
       when (activeProvider) {
-        BackupProviderType.GOOGLE_DRIVE -> {
-          if (!settings.isGoogleConnected) {
-            Text(
-              text =
-                "Your ledger, quotes, and exchange databases stay local on your device. Optionally sign in with Google for encrypted App Folder sync.",
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AppButton(
-              onClick = onConnectGoogle,
-              enabled = !isBackupBusy,
-              materialShape = RoundedCornerShape(100.dp),
-              modifier = Modifier.fillMaxWidth().testTag("connect_google_drive_button"),
-            ) {
-              Text("Connect Google for Drive Sync")
-            }
-          } else {
-            Text(
-              text =
-                if (settings.lastDriveSyncMillis > 0L)
-                  "Last Drive backup: ${FormatUtils.formatDateTime(settings.lastDriveSyncMillis)}"
-                else "Connected • No Drive backup uploaded yet",
-              style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              AppFilledTonalButton(
-                onClick = onBackupToDrive,
-                enabled = !isBackupBusy,
-                materialShape = RoundedCornerShape(100.dp),
-                modifier = Modifier.weight(1f).testTag("drive_backup_now_button"),
-              ) {
-                Icon(
-                  Icons.Rounded.CloudUpload,
-                  contentDescription = null,
-                  modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.size(6.dp))
-                Text("Backup Now")
-              }
-
-              AppOutlinedButton(
-                onClick = onRestoreFromDrive,
-                enabled = !isBackupBusy,
-                materialShape = RoundedCornerShape(100.dp),
-                modifier = Modifier.weight(1f).testTag("drive_restore_button"),
-              ) {
-                Icon(
-                  Icons.Rounded.CloudDownload,
-                  contentDescription = null,
-                  modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.size(6.dp))
-                Text("Restore")
-              }
-            }
-
-            AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "Auto-sync changes to Drive",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = FontWeight.Medium,
-                )
-                Text(
-                  text = "Quietly backs up when online after saving records",
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              AppSwitch(
-                checked = settings.autoDriveSync,
-                onCheckedChange = onAutoDriveSyncChange,
-                modifier = Modifier.testTag("auto_drive_sync_switch"),
-              )
-            }
-
-            AppOutlinedButton(
-              onClick = onDisconnectGoogle,
-              enabled = !isBackupBusy,
-              materialShape = RoundedCornerShape(100.dp),
-              modifier = Modifier.testTag("disconnect_google_button"),
-            ) {
-              Icon(
-                Icons.Rounded.LinkOff,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-              )
-              Spacer(modifier = Modifier.size(6.dp))
-              Text("Disconnect Google (Keep Local Data)")
-            }
-          }
-        }
-
         BackupProviderType.NEXTCLOUD,
         BackupProviderType.WEBDAV,
         BackupProviderType.CUSTOM_HTTP -> {

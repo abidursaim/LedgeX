@@ -245,11 +245,6 @@ class PortfolioRepository(
     localAutoBackupFrequency: LocalBackupFrequency? = null,
     lastLocalBackupMillis: Long? = null,
     clearLocalAutoBackupFolder: Boolean = false,
-    autoDriveSync: Boolean? = null,
-    lastDriveSyncMillis: Long? = null,
-    googleEmail: String? = null,
-    googleDisplayName: String? = null,
-    clearGoogleAccount: Boolean = false,
     activeBackupProvider: BackupProviderType? = null,
     remoteServerUrl: String? = null,
     remoteUsername: String? = null,
@@ -309,11 +304,6 @@ class PortfolioRepository(
             lastLocalBackupMillis =
               if (clearLocalAutoBackupFolder) 0L
               else (lastLocalBackupMillis ?: current.lastLocalBackupMillis),
-            autoDriveSync = autoDriveSync ?: current.autoDriveSync,
-            lastDriveSyncMillis = lastDriveSyncMillis ?: current.lastDriveSyncMillis,
-            googleEmail = if (clearGoogleAccount) null else (googleEmail ?: current.googleEmail),
-            googleDisplayName =
-              if (clearGoogleAccount) null else (googleDisplayName ?: current.googleDisplayName),
             activeBackupProvider = activeBackupProvider?.name ?: current.activeBackupProvider,
             remoteServerUrl =
               if (clearRemoteConfig) "" else (remoteServerUrl?.trim() ?: current.remoteServerUrl),
@@ -1206,10 +1196,6 @@ class PortfolioRepository(
       localAutoBackupFolderName = localAutoBackupFolderName,
       localAutoBackupFrequency = localAutoBackupFrequency,
       lastLocalBackupMillis = lastLocalBackupMillis,
-      autoDriveSync = autoDriveSync,
-      lastDriveSyncMillis = lastDriveSyncMillis,
-      googleEmail = googleEmail,
-      googleDisplayName = googleDisplayName,
       activeBackupProvider = activeBackupProvider,
       remoteServerUrl = remoteServerUrl,
       remoteUsername = remoteUsername,

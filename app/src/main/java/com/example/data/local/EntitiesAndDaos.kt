@@ -30,7 +30,7 @@ data class PortfolioSettingsEntity(
   val lastDriveSyncMillis: Long = 0L,
   val googleEmail: String? = null,
   val googleDisplayName: String? = null,
-  val activeBackupProvider: String = "GOOGLE_DRIVE",
+  val activeBackupProvider: String = "LOCAL_FILE",
   val remoteServerUrl: String = "",
   val remoteUsername: String = "",
   val remoteFolder: String = "LedgeX",

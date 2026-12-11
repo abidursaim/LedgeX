@@ -44,13 +44,15 @@ object WidgetPrivacyManager {
   }
 
   fun isWidgetIndividuallyRevealed(context: Context, appWidgetId: Int): Boolean {
-    return prefs(context).getBoolean("$KEY_PREFIX_REVEALED$appWidgetId", false)
+    val p = prefs(context)
+    // Default to true so widgets show values immediately upon placement rather than appearing broken/blank.
+    return p.getBoolean("$KEY_PREFIX_REVEALED$appWidgetId", true)
   }
 
   fun isWidgetRevealed(context: Context, appWidgetId: Int): Boolean {
     val p = prefs(context)
     val globalLocked = p.getBoolean(KEY_GLOBAL_PRIVACY, false)
-    val individual = p.getBoolean("$KEY_PREFIX_REVEALED$appWidgetId", false)
+    val individual = p.getBoolean("$KEY_PREFIX_REVEALED$appWidgetId", true)
     return WidgetPrivacyPolicy.shouldRevealValues(globalLocked, individual)
   }
 
@@ -65,7 +67,9 @@ object WidgetPrivacyManager {
       p.edit().putBoolean("$KEY_PREFIX_REVEALED$appWidgetId", false).commit()
       return false
     }
-    val nextRevealed = !p.getBoolean("$KEY_PREFIX_REVEALED$appWidgetId", false)
+    // If currently true (default), toggle to false (masked). If false, toggle to true (revealed).
+    val current = p.getBoolean("$KEY_PREFIX_REVEALED$appWidgetId", true)
+    val nextRevealed = !current
     p.edit().putBoolean("$KEY_PREFIX_REVEALED$appWidgetId", nextRevealed).commit()
     return nextRevealed
   }

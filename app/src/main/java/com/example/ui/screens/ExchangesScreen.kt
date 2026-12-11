@@ -45,9 +45,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.example.ui.components.AppAlertDialog
@@ -56,6 +53,8 @@ import com.example.ui.components.AppCard
 import com.example.ui.components.AppFilledTonalButton
 import com.example.ui.components.AppFilterChip
 import com.example.ui.components.AppOutlinedButton
+import com.example.ui.components.AppSegmentedButtonRow
+import com.example.ui.components.AppSegmentedOption
 import com.example.ui.components.AppSwitch
 import com.example.ui.components.AppTextButton
 import com.example.ui.components.adaptiveFieldShape
@@ -1121,28 +1120,18 @@ private fun AddExchangeDialog(
     title = { Text("Add Market Database", fontWeight = FontWeight.Bold) },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-          SegmentedButton(
-            selected = isUrlMode,
-            onClick = {
-              isUrlMode = true
-              validationError = null
-            },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-          ) {
-            Text("Market URL", maxLines = 1)
-          }
-          SegmentedButton(
-            selected = !isUrlMode,
-            onClick = {
-              isUrlMode = false
-              validationError = null
-            },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-          ) {
-            Text("Local File", maxLines = 1)
-          }
-        }
+        AppSegmentedButtonRow(
+          options =
+            listOf(
+              AppSegmentedOption(value = true, label = "Market URL"),
+              AppSegmentedOption(value = false, label = "Local File"),
+            ),
+          selectedValue = isUrlMode,
+          onSelect = { urlSelected ->
+            isUrlMode = urlSelected
+            validationError = null
+          },
+        )
 
         if (isUrlMode) {
           OutlinedTextField(

@@ -42,9 +42,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -505,46 +502,42 @@ fun RecordEntrySheet(
       }
 
       // Expressive Type Switcher
-      SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        RecordType.entries.forEachIndexed { index, type ->
-          SegmentedButton(
-            selected = selectedType == type,
-            onClick = {
-              selectedType = type
-              if (editingRecord == null) {
-                lastAutoPulledSignature = ""
-                if (type == RecordType.SELL) {
-                  val matched =
-                    holdings.firstOrNull { h ->
-                      h.symbol.equals(symbolText.trim(), ignoreCase = true) &&
-                        (marketText.isBlank() || h.marketType.equals(marketText.trim(), ignoreCase = true))
-                    }
-                  if (matched != null && matched.sharesHeld > 0.0) {
-                    if (marketText.isBlank()) marketText = matched.marketType
-                    if (matched.shareCategory.isNotBlank()) selectedCategory = matched.shareCategory
-                    quantityText = formatPlainNumber(matched.sharesHeld)
-                  }
-                  val latestSellPrice =
-                    exactCatalogMatch?.resolvedPrice?.takeIf { it > 0.0 }
-                      ?: matched?.effectivePrice?.takeIf { it > 0.0 }
-                  priceEditedForCatalogId = null
-                  priceText = latestSellPrice?.let { formatPlainNumber(it) } ?: ""
-                } else if (type == RecordType.BUY && priceEditedForCatalogId == null) {
-                  priceText = ""
-                }
-              }
-            },
-            shape = SegmentedButtonDefaults.itemShape(index = index, count = RecordType.entries.size),
-            modifier = Modifier.testTag("record_type_${type.name.lowercase()}"),
-          ) {
-            Text(
-              text = type.label,
-              style = MaterialTheme.typography.labelMedium,
-              maxLines = 1,
+      AppSegmentedButtonRow(
+        options =
+          RecordType.entries.map { type ->
+            AppSegmentedOption(
+              value = type,
+              label = type.label,
+              testTag = "record_type_${type.name.lowercase()}",
             )
+          },
+        selectedValue = selectedType,
+        onSelect = { type ->
+          selectedType = type
+          if (editingRecord == null) {
+            lastAutoPulledSignature = ""
+            if (type == RecordType.SELL) {
+              val matched =
+                holdings.firstOrNull { h ->
+                  h.symbol.equals(symbolText.trim(), ignoreCase = true) &&
+                    (marketText.isBlank() || h.marketType.equals(marketText.trim(), ignoreCase = true))
+                }
+              if (matched != null && matched.sharesHeld > 0.0) {
+                if (marketText.isBlank()) marketText = matched.marketType
+                if (matched.shareCategory.isNotBlank()) selectedCategory = matched.shareCategory
+                quantityText = formatPlainNumber(matched.sharesHeld)
+              }
+              val latestSellPrice =
+                exactCatalogMatch?.resolvedPrice?.takeIf { it > 0.0 }
+                  ?: matched?.effectivePrice?.takeIf { it > 0.0 }
+              priceEditedForCatalogId = null
+              priceText = latestSellPrice?.let { formatPlainNumber(it) } ?: ""
+            } else if (type == RecordType.BUY && priceEditedForCatalogId == null) {
+              priceText = ""
+            }
           }
-        }
-      }
+        },
+      )
 
       if (isCashEntry) {
         OutlinedTextField(
@@ -1148,26 +1141,18 @@ fun RecordEntrySheet(
             }
           }
 
-          SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            TradeFeeMode.entries.forEachIndexed { index, mode ->
-              SegmentedButton(
-                selected = feeMode == mode,
-                onClick = { feeMode = mode },
-                shape =
-                  SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = TradeFeeMode.entries.size,
-                  ),
-                modifier = Modifier.testTag("fee_mode_${mode.name.lowercase()}"),
-              ) {
-                Text(
-                  text = if (mode == TradeFeeMode.FIXED) "Fixed ($currency)" else "Percent (%)",
-                  style = MaterialTheme.typography.labelMedium,
-                  maxLines = 1,
+          AppSegmentedButtonRow(
+            options =
+              TradeFeeMode.entries.map { mode ->
+                AppSegmentedOption(
+                  value = mode,
+                  label = if (mode == TradeFeeMode.FIXED) "Fixed ($currency)" else "Percent (%)",
+                  testTag = "fee_mode_${mode.name.lowercase()}",
                 )
-              }
-            }
-          }
+              },
+            selectedValue = feeMode,
+            onSelect = { feeMode = it },
+          )
 
           if (feeMode == TradeFeeMode.PERCENTAGE) {
             OutlinedTextField(

@@ -49,21 +49,26 @@ android {
   }
 
   
+  
   buildTypes {
     release {
       isCrunchPngs = false
       isMinifyEnabled = false
-      proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
-    }
-    debug {
-      
-if (hasReleaseSigning) {
-    signingConfig = signingConfigs.getByName("release")
-}
+      proguardFiles(
+        getDefaultProguardFile("proguard-android-optimize.txt"),
+        "proguard-rules.pro"
+      )
 
+      if (hasReleaseSigning) {
+        signingConfig = signingConfigs.getByName("release")
+      }
+    }
+
+    debug {
+      signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+
 
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

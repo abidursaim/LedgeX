@@ -30,16 +30,27 @@ android {
   }
 
   
-  // Configure signing credentials through environment variables.
+  
+  // Configure release signing only when credentials are available.
+  val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
+  val releaseStorePassword = System.getenv("STORE_PASSWORD")
+  val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+
+  val hasReleaseSigning =
+      !releaseKeystorePath.isNullOrBlank() &&
+      !releaseStorePassword.isNullOrBlank() &&
+      !releaseKeyPassword.isNullOrBlank()
+
   signingConfigs {
-    create("release") {
-      if (hasReleaseSigning) {
+    if (hasReleaseSigning) {
+      create("release") {
         storeFile = file(releaseKeystorePath!!)
         storePassword = releaseStorePassword!!
         keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
         keyPassword = releaseKeyPassword!!
       }
     }
+
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
       storePassword = "android"
@@ -48,8 +59,6 @@ android {
     }
   }
 
-  
-  
   buildTypes {
     release {
       isCrunchPngs = false
@@ -68,6 +77,7 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
+
 
 
   compileOptions {

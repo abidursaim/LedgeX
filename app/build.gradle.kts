@@ -5,16 +5,6 @@ plugins {
 }
 
 
-val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
-val releaseStorePassword = System.getenv("STORE_PASSWORD")
-val releaseKeyPassword = System.getenv("KEY_PASSWORD")
-
-val hasReleaseSigning =
-    !releaseKeystorePath.isNullOrBlank() &&
-    !releaseStorePassword.isNullOrBlank() &&
-    !releaseKeyPassword.isNullOrBlank()
-
-
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -29,30 +19,33 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
-  
-  
-  // Configure release signing only when credentials are available.
-  val releaseKeystorePath = System.getenv("KEYSTORE_PATH")
+  // Configure release signing using upload keystore env vars when provided,
+  // or fall back to debug.keystore so local/CI builds remain installable.
+  val releaseKeystorePath =
+    System.getenv("KEYSTORE_PATH")?.takeIf { it.isNotBlank() } ?: "${rootDir}/my-upload-key.jks"
   val releaseStorePassword = System.getenv("STORE_PASSWORD")
   val releaseKeyPassword = System.getenv("KEY_PASSWORD")
+  val releaseKeystoreFile = file(releaseKeystorePath)
 
   val hasReleaseSigning =
-      !releaseKeystorePath.isNullOrBlank() &&
+    releaseKeystoreFile.exists() &&
       !releaseStorePassword.isNullOrBlank() &&
       !releaseKeyPassword.isNullOrBlank()
+
+  val debugKeystoreFile = file("${rootDir}/debug.keystore")
 
   signingConfigs {
     if (hasReleaseSigning) {
       create("release") {
-        storeFile = file(releaseKeystorePath!!)
+        storeFile = releaseKeystoreFile
         storePassword = releaseStorePassword!!
-        keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
+        keyAlias = System.getenv("KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "upload"
         keyPassword = releaseKeyPassword!!
       }
     }
 
     create("debugConfig") {
-      storeFile = file("${rootDir}/debug.keystore")
+      storeFile = debugKeystoreFile
       storePassword = "android"
       keyAlias = "androiddebugkey"
       keyPassword = "android"
@@ -68,9 +61,12 @@ android {
         "proguard-rules.pro"
       )
 
-      if (hasReleaseSigning) {
-        signingConfig = signingConfigs.getByName("release")
-      }
+      signingConfig =
+        when {
+          hasReleaseSigning -> signingConfigs.getByName("release")
+          debugKeystoreFile.exists() -> signingConfigs.getByName("debugConfig")
+          else -> null
+        }
     }
 
     debug {

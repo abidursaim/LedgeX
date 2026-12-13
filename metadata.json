@@ -1,0 +1,8 @@
+{
+  "name": "LedgeX",
+  "description": "An offline-first investment ledger and personal stock portfolio manager for Android.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

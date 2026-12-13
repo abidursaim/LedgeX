@@ -20,6 +20,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Ledgex"
+rootProject.name = "LedgeX"
 
 include(":app")

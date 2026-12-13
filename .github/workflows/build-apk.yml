@@ -68,31 +68,14 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:testDebugUnitTest
 
-      - name: Build versioned APK
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      
+      - name: Build unsigned release APK
         run: |
           mkdir -p dist
           OUT_APK="dist/LedgeX-${{ steps.meta.outputs.version_tag }}.apk"
-          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ] && [ -n "${KEY_PASSWORD}" ]; then
-            echo "${KEYSTORE_BASE64}" | base64 -d > my-upload-key.jks
-            export KEYSTORE_PATH="$PWD/my-upload-key.jks"
-            ./gradlew assembleRelease
-            cp app/build/outputs/apk/release/app-release.apk "${OUT_APK}"
-            rm -f my-upload-key.jks
-          else
-            ./gradlew assembleDebug
-            cp app/build/outputs/apk/debug/app-debug.apk "${OUT_APK}"
-          fi
-
-      - name: Upload versioned APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: LedgeX-${{ steps.meta.outputs.version_tag }}-APK
-          path: dist/LedgeX-${{ steps.meta.outputs.version_tag }}.apk
-          if-no-files-found: error
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "${OUT_APK}"
+          
 
       - name: Create or update GitHub Release
         env:

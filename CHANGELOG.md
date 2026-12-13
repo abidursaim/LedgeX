@@ -2,6 +2,16 @@
 
 All notable releases of **LedgeX** are documented in this file.
 
+
+## [3.2.1] (Build 7)
+
+### Open-Source Distribution Preparation
+- Prepared the application for independent source-based distribution.
+- Improved release signing configuration to support unsigned release builds.
+- Updated application version and build metadata.
+- No intentional changes to portfolio calculations or existing user data.
+- 
+
 ## [3.2] (Build 6)
 
 ### WinUI 3 / Fluent 2 Theme Redesign

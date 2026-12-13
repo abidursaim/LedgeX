@@ -11,7 +11,7 @@ Track your investments. Understand your portfolio. Keep control of your financia
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-3.2-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX/releases)
+[![Version](https://img.shields.io/badge/version-3.2.1-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX/releases)
 [![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android-orange?style=for-the-badge)](https://developer.android.com/)
 [![Language](https://img.shields.io/badge/language-Kotlin-purple?style=for-the-badge)](https://kotlinlang.org/)

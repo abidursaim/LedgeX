@@ -1,0 +1,6 @@
+LedgeX v3.2
+
+• Rebuilt the Windows 11 Fluent theme to strict WinUI 3 / Fluent 2 specs with Mica surfaces, Windows 11 blue accents, 1dp hairline borders, dual-layer shadows, monochrome icon plates, bottom-accented search fields, and frosted opaque navigation bars with bottom pill indicators.
+• Fixed the 3×2 Portfolio Graph home-screen widget and added a Line | Bar chart mode switcher with an Equity vs. Deposits color legend across charts and the graph widget.
+• Added automatic home-screen widget theme synchronization when switching between Material 3, Windows 11 Fluent, and Komi Retro.
+• Made floating pill navigation bars opaque and fixed floating Add Record button clearance above Right Pill and Center Pill navbars when auto-hide is disabled or visible.

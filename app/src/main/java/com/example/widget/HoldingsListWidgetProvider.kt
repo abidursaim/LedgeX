@@ -23,6 +23,14 @@ class HoldingsListWidgetProvider : BaseLedgexWidgetProvider() {
     appWidgetId: Int,
     globalLocked: Boolean,
   ) {
+    val secondaryColor = WidgetThemeHelper.resolveTextSecondaryColor(context)
+    views.setInt(
+      R.id.widget_status_badge,
+      "setBackgroundResource",
+      WidgetThemeHelper.resolvePillDrawableRes(context),
+    )
+    views.setTextColor(R.id.widget_status_badge, secondaryColor)
+    views.setTextColor(R.id.widget_empty_view, secondaryColor)
     views.setTextViewText(
       R.id.widget_status_badge,
       if (globalLocked) "Global Lock" else "Protected",
@@ -41,6 +49,15 @@ class HoldingsListWidgetProvider : BaseLedgexWidgetProvider() {
     appWidgetId: Int,
     snapshot: WidgetSnapshot,
   ) {
+    val secondaryColor = WidgetThemeHelper.resolveTextSecondaryColor(context)
+    views.setInt(
+      R.id.widget_status_badge,
+      "setBackgroundResource",
+      WidgetThemeHelper.resolvePillDrawableRes(context),
+    )
+    views.setTextColor(R.id.widget_status_badge, secondaryColor)
+    views.setTextColor(R.id.widget_empty_view, secondaryColor)
+
     val holdingsCount = snapshot.holdings.size
     val badgeText =
       when {

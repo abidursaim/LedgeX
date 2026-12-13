@@ -19,11 +19,15 @@ class TotalHoldingsWidgetProvider : BaseLedgexWidgetProvider() {
     views.setTextViewText(R.id.widget_primary_value, WidgetPrivacyManager.MASKED_VALUE)
     views.setTextColor(
       R.id.widget_primary_value,
-      ContextCompat.getColor(context, R.color.widget_text_primary),
+      WidgetThemeHelper.resolveTextPrimaryColor(context),
     )
     views.setTextViewText(
       R.id.widget_subtitle,
       if (globalLocked) "Global privacy active" else "Tap eye to reveal",
+    )
+    views.setTextColor(
+      R.id.widget_subtitle,
+      WidgetThemeHelper.resolveTextSecondaryColor(context),
     )
   }
 
@@ -37,7 +41,7 @@ class TotalHoldingsWidgetProvider : BaseLedgexWidgetProvider() {
     views.setTextViewText(R.id.widget_primary_value, count.toString())
     views.setTextColor(
       R.id.widget_primary_value,
-      ContextCompat.getColor(context, R.color.widget_text_primary),
+      WidgetThemeHelper.resolveTextPrimaryColor(context),
     )
     val subtitle =
       when {
@@ -47,5 +51,9 @@ class TotalHoldingsWidgetProvider : BaseLedgexWidgetProvider() {
         else -> "$count stock positions"
       }
     views.setTextViewText(R.id.widget_subtitle, subtitle)
+    views.setTextColor(
+      R.id.widget_subtitle,
+      WidgetThemeHelper.resolveTextSecondaryColor(context),
+    )
   }
 }

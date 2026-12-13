@@ -11,7 +11,7 @@ Track your investments. Understand your portfolio. Keep control of your financia
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-3.1-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX/releases)
+[![Version](https://img.shields.io/badge/version-3.2-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX/releases)
 [![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android-orange?style=for-the-badge)](https://developer.android.com/)
 [![Language](https://img.shields.io/badge/language-Kotlin-purple?style=for-the-badge)](https://kotlinlang.org/)
@@ -90,7 +90,7 @@ Understand your investment performance through detailed calculations.
 | Win Rate | Percentage of profitable completed trades |
 | Profit Factor | Ratio of gross profits to gross losses |
 | Cash Flow | Investment deposits, withdrawals and other flows |
-| Equity Curve | Portfolio value over time |
+| Equity Curve | Portfolio value over time with Line & Bar chart modes and Equity vs. Deposits legend |
 | Allocation | Market and category distribution |
 
 ### 🔐 Privacy & Security
@@ -111,20 +111,20 @@ Choose from three distinct visual experiences with dynamic accent adaptation.
 | Theme | Experience |
 |---|---|
 | Material 3 | Modern Material You design and dynamic colors |
-| Windows 11 Fluent | Acrylic-inspired surfaces, dynamic accents, and Windows-style controls |
+| Windows 11 Fluent | Native WinUI 3 / Fluent 2 surfaces, hairline borders, and Windows blue accents |
 | Komi Retro Store | Crisp retro typography, ink-bordered cards, switches, sliders & buttons |
 
 Additional customization:
 
-- Custom font presets & dynamic color adaptation across all themes.
-- Navigation bar styles (Docked Bar, Centered Floating Pill, and horizontal Right Pill).
+- Custom font presets & dynamic color adaptation across Material 3 and Komi Retro.
+- Solid floating navigation bar styles (Docked Bar, Centered Floating Pill, and horizontal Right Pill).
 - Light, Dark, and System appearance modes.
 - **Secret Unlocked Developer & Customization Options**: Tap the App Version row in Settings → About 7 times to unlock advanced Interface Themes, Navigation Bar Styles, Icon Themes, and App Disguise options.
 
 ### 📱 Home-Screen Widgets
 
-- 1×2 portfolio widgets (Total Equity, Total Holdings, Unrealized P/L), 3×2 Portfolio Graph widget, & 2×2 Holdings List.
-- Automatic theme & accent matching (Material 3, Windows 11 Fluent, Komi Retro).
+- 1×2 portfolio widgets (Total Equity, Total Holdings, Unrealized P/L), 3×2 Portfolio Graph widget (Line & Bar modes with color legend), & 2×2 Holdings List.
+- Automatic theme & accent matching (Material 3, Windows 11 Fluent, Komi Retro) with instant refresh on theme changes.
 - Masked balances by default with tap-to-reveal and protective auto-cover timeout.
 
 ### ☁️ Backup & Recovery
@@ -231,8 +231,8 @@ Network access is strictly used for:
 ### Download
 
 1. Visit the [LedgeX Releases](https://github.com/abidursaim/LedgeX/releases) page.
-2. Select the latest stable release (e.g., `v3.1`).
-3. Download the release APK (`LedgeX-v3.1.apk`).
+2. Select the latest stable release (e.g., `v3.2`).
+3. Download the release APK (`LedgeX-v3.2.apk`).
 4. Install it on your Android device.
 
 You may need to enable installation from unknown sources. GitHub Actions CI (`.github/workflows/build-apk.yml`) builds a signed release APK when repository signing secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) are configured and publishes the release asset as `LedgeX-<tag>.apk`.

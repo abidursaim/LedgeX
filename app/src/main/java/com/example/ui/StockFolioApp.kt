@@ -98,9 +98,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -515,10 +518,17 @@ fun StockFolioApp(
         !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.FLOATING_PILL
       val isVerticalPillNavbar =
         !useNavigationRail && showNavChrome && navbarStyle == NavbarStyle.VERTICAL_PILL
-      val isOverlayNavbar = isFloatingPillNavbar
+      val isOverlayNavbar = isFloatingPillNavbar || isVerticalPillNavbar
+      val fabTargetBottomOffset =
+        when {
+          !isOverlayNavbar || !effectiveBarsVisible -> 0.dp
+          isVerticalPillNavbar -> 80.dp
+          isFloatingPillNavbar -> 68.dp
+          else -> 0.dp
+        }
       val fabBottomOffset by
         animateDpAsState(
-          targetValue = if (isOverlayNavbar && effectiveBarsVisible) 76.dp else 8.dp,
+          targetValue = fabTargetBottomOffset,
           animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
           label = "fabBottomOffset",
         )
@@ -970,6 +980,7 @@ fun StockFolioApp(
                       },
                       isFloatingNavbar = isOverlayNavbar,
                       navbarStyle = navbarStyle,
+                      fabBottomOffset = fabBottomOffset,
                       onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
 
@@ -1365,25 +1376,33 @@ fun StockFolioApp(
           }
         }
 
-        // Transparent floating capsule navbar rendered over content
+        // Floating capsule navbar rendered over content
         androidx.compose.animation.AnimatedVisibility(
           visible = isFloatingPillNavbar && effectiveBarsVisible,
           enter = slideInVertically { it } + fadeIn(),
           exit = slideOutVertically { it } + fadeOut(),
           modifier = Modifier.align(Alignment.BottomCenter),
         ) {
+          val isFluent = tokens.style == AppThemeStyle.FLUENT
           val outerShape =
-            adaptiveShape(materialCorner = 100.dp, fluentCorner = 8.dp)
-          val itemShape = adaptivePillShape()
+            adaptiveShape(materialCorner = 100.dp, fluentCorner = 6.dp)
+          val itemShape = adaptivePillShape(fluentCorner = 6.dp)
           val pillColor =
-            if (tokens.style == AppThemeStyle.MATERIAL)
-              MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-            else MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha)
+            when (tokens.style) {
+              AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+              AppThemeStyle.FLUENT ->
+                (if (tokens.isDark) Color(0xFF2C2C2C) else Color(0xFFF9F9F9)).copy(alpha = 0.96f)
+              AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surface
+            }
           val pillBorder =
             when (tokens.style) {
               AppThemeStyle.MATERIAL ->
                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
-              AppThemeStyle.FLUENT -> BorderStroke(1.dp, adaptiveFluentRimBrush())
+              AppThemeStyle.FLUENT ->
+                BorderStroke(
+                  1.dp,
+                  if (tokens.isDark) Color(0xFF454545) else Color(0xFFD6D6D6),
+                )
               AppThemeStyle.KOMI -> BorderStroke(1.5.dp, tokens.solidBorderColor)
             }
           Surface(
@@ -1396,9 +1415,19 @@ fun StockFolioApp(
               Modifier.navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 10.dp)
                 .let { base ->
-                  if (tokens.style == AppThemeStyle.KOMI) {
-                    base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
-                  } else base
+                  when (tokens.style) {
+                    AppThemeStyle.FLUENT ->
+                      base.shadow(
+                        elevation = 16.dp,
+                        shape = outerShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.08f),
+                        spotColor = Color.Black.copy(alpha = 0.14f),
+                      )
+                    AppThemeStyle.KOMI ->
+                      base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+                    AppThemeStyle.MATERIAL -> base
+                  }
                 }
                 .testTag("floating_pill_navbar"),
           ) {
@@ -1409,20 +1438,30 @@ fun StockFolioApp(
             ) {
               AppTab.entries.forEach { tab ->
                 val selected = selectedTab == tab
+                val fluentActiveBg =
+                  if (tokens.isDark) Color(0xFF383838) else Color(0xFFEAEAEA)
                 val itemBg by
                   animateColorAsState(
                     targetValue =
-                      if (selected) MaterialTheme.colorScheme.primaryContainer
-                      else Color.Transparent,
+                      when {
+                        !selected -> Color.Transparent
+                        isFluent -> fluentActiveBg
+                        else -> MaterialTheme.colorScheme.primaryContainer
+                      },
                     label = "floatingPillBg",
                   )
                 val itemFg by
                   animateColorAsState(
                     targetValue =
-                      if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                      when {
+                        !selected -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isFluent -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                      },
                     label = "floatingPillFg",
                   )
+                val iconTint =
+                  if (isFluent && selected) MaterialTheme.colorScheme.primary else itemFg
                 Surface(
                   color = itemBg,
                   shape = itemShape,
@@ -1439,24 +1478,37 @@ fun StockFolioApp(
                       }
                       .testTag("nav_${tab.name.lowercase()}"),
                 ) {
-                  Row(
-                    modifier = Modifier.padding(horizontal = if (selected) 16.dp else 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    Icon(
-                      imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                      contentDescription = tab.title,
-                      tint = itemFg,
-                      modifier = Modifier.size(22.dp),
-                    )
-                    AnimatedVisibility(visible = selected) {
-                      Text(
-                        text = tab.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = itemFg,
-                        maxLines = 1,
+                  Box(contentAlignment = Alignment.Center) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = if (selected) 16.dp else 14.dp),
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      Icon(
+                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                        contentDescription = tab.title,
+                        tint = iconTint,
+                        modifier = Modifier.size(22.dp),
+                      )
+                      AnimatedVisibility(visible = selected) {
+                        Text(
+                          text = tab.title,
+                          style = MaterialTheme.typography.labelLarge,
+                          fontWeight = FontWeight.SemiBold,
+                          color = itemFg,
+                          maxLines = 1,
+                        )
+                      }
+                    }
+                    if (isFluent && selected) {
+                      Box(
+                        modifier =
+                          Modifier.align(Alignment.BottomCenter)
+                            .padding(bottom = 3.dp)
+                            .width(16.dp)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
                       )
                     }
                   }
@@ -1473,18 +1525,26 @@ fun StockFolioApp(
           exit = slideOutHorizontally { it } + fadeOut(),
           modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 24.dp),
         ) {
+          val isFluent = tokens.style == AppThemeStyle.FLUENT
           val outerShape =
-            adaptiveShape(materialCorner = 28.dp, fluentCorner = 8.dp)
-          val itemShape = adaptivePillShape()
+            adaptiveShape(materialCorner = 28.dp, fluentCorner = 6.dp)
+          val itemShape = adaptivePillShape(fluentCorner = 6.dp)
           val pillColor =
-            if (tokens.style == AppThemeStyle.MATERIAL)
-              MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f)
-            else MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha)
+            when (tokens.style) {
+              AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+              AppThemeStyle.FLUENT ->
+                (if (tokens.isDark) Color(0xFF2C2C2C) else Color(0xFFF9F9F9)).copy(alpha = 0.96f)
+              AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surface
+            }
           val pillBorder =
             when (tokens.style) {
               AppThemeStyle.MATERIAL ->
                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
-              AppThemeStyle.FLUENT -> BorderStroke(1.dp, adaptiveFluentRimBrush())
+              AppThemeStyle.FLUENT ->
+                BorderStroke(
+                  1.dp,
+                  if (tokens.isDark) Color(0xFF454545) else Color(0xFFD6D6D6),
+                )
               AppThemeStyle.KOMI -> BorderStroke(1.5.dp, tokens.solidBorderColor)
             }
           Surface(
@@ -1497,9 +1557,19 @@ fun StockFolioApp(
               Modifier.statusBarsPadding()
                 .navigationBarsPadding()
                 .let { base ->
-                  if (tokens.style == AppThemeStyle.KOMI) {
-                    base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
-                  } else base
+                  when (tokens.style) {
+                    AppThemeStyle.FLUENT ->
+                      base.shadow(
+                        elevation = 16.dp,
+                        shape = outerShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.08f),
+                        spotColor = Color.Black.copy(alpha = 0.14f),
+                      )
+                    AppThemeStyle.KOMI ->
+                      base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+                    AppThemeStyle.MATERIAL -> base
+                  }
                 }
                 .testTag("right_pill_navbar"),
           ) {
@@ -1510,18 +1580,26 @@ fun StockFolioApp(
             ) {
               AppTab.entries.forEach { tab ->
                 val selected = selectedTab == tab
+                val fluentActiveBg =
+                  if (tokens.isDark) Color(0xFF383838) else Color(0xFFEAEAEA)
                 val itemBg by
                   animateColorAsState(
                     targetValue =
-                      if (selected) MaterialTheme.colorScheme.primaryContainer
-                      else Color.Transparent,
+                      when {
+                        !selected -> Color.Transparent
+                        isFluent -> fluentActiveBg
+                        else -> MaterialTheme.colorScheme.primaryContainer
+                      },
                     label = "verticalPillBg",
                   )
                 val itemFg by
                   animateColorAsState(
                     targetValue =
-                      if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                      when {
+                        !selected -> MaterialTheme.colorScheme.onSurfaceVariant
+                        isFluent -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                      },
                     label = "verticalPillFg",
                   )
                 Surface(
@@ -1543,6 +1621,17 @@ fun StockFolioApp(
                       tint = itemFg,
                       modifier = Modifier.size(22.dp),
                     )
+                    if (isFluent && selected) {
+                      Box(
+                        modifier =
+                          Modifier.align(Alignment.BottomCenter)
+                            .padding(bottom = 3.dp)
+                            .width(16.dp)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                      )
+                    }
                   }
                 }
               }

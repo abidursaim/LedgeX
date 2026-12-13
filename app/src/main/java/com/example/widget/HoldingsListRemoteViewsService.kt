@@ -59,14 +59,21 @@ private class HoldingsRemoteViewsFactory(
     val revealed = WidgetPrivacyManager.isWidgetRevealed(context, appWidgetId)
     val item = holdings.getOrNull(position)
 
+    views.setInt(
+      R.id.widget_row_root,
+      "setBackgroundResource",
+      WidgetThemeHelper.resolvePillDrawableRes(context),
+    )
+
     if (!revealed || item == null) {
+      val primaryColor = WidgetThemeHelper.resolveTextPrimaryColor(context)
+      val secondaryColor = WidgetThemeHelper.resolveTextSecondaryColor(context)
       views.setTextViewText(R.id.row_stock_symbol, WidgetPrivacyManager.MASKED_VALUE)
+      views.setTextColor(R.id.row_stock_symbol, primaryColor)
       views.setTextViewText(R.id.row_stock_qty_price, WidgetPrivacyManager.MASKED_VALUE)
+      views.setTextColor(R.id.row_stock_qty_price, secondaryColor)
       views.setTextViewText(R.id.row_stock_pnl, WidgetPrivacyManager.MASKED_VALUE)
-      views.setTextColor(
-        R.id.row_stock_pnl,
-        ContextCompat.getColor(context, R.color.widget_text_primary),
-      )
+      views.setTextColor(R.id.row_stock_pnl, primaryColor)
       return views
     }
 

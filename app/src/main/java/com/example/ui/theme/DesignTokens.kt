@@ -33,6 +33,9 @@ data class AppDesignTokens(
   val barSurfaceAlpha: Float = 1f,
   val barDividerWidth: Dp = 0.dp,
   val barDividerColor: Color = Color.Transparent,
+  val borderRadiusMedium: Dp = 4.dp,
+  val borderRadiusLarge: Dp = 6.dp,
+  val borderRadiusXLarge: Dp = 8.dp,
 )
 
 val LocalDesignTokens = staticCompositionLocalOf { AppDesignTokens() }
@@ -53,7 +56,7 @@ object ThemePreferences {
       .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
       .edit()
       .putString(KEY_SELECTED_THEME, style.name)
-      .apply()
+      .commit()
   }
 }
 
@@ -65,12 +68,12 @@ private val FluentLightColorScheme =
     onPrimaryContainer = Color(0xFF00284E),
     secondary = Color(0xFF005FB8),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE5F0FB),
-    onSecondaryContainer = Color(0xFF002344),
-    tertiary = Color(0xFF0F7B0F),
+    secondaryContainer = Color(0xFFF0F0F0),
+    onSecondaryContainer = Color(0xFF424242),
+    tertiary = Color(0xFF107C10),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFDFF6DD),
-    onTertiaryContainer = Color(0xFF093A09),
+    tertiaryContainer = Color(0xFFF0F0F0),
+    onTertiaryContainer = Color(0xFF424242),
     background = Color(0xFFF3F3F3),
     onBackground = Color(0xFF1A1A1A),
     surface = Color(0xFFFFFFFF),
@@ -78,49 +81,49 @@ private val FluentLightColorScheme =
     surfaceVariant = Color(0xFFF9F9F9),
     onSurfaceVariant = Color(0xFF5D5D5D),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF9F9F9),
-    surfaceContainer = Color(0xFFF3F3F3),
-    surfaceContainerHigh = Color(0xFFEDEDED),
-    surfaceContainerHighest = Color(0xFFE5E5E5),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF9F9F9),
+    surfaceContainerHigh = Color(0xFFF3F3F3),
+    surfaceContainerHighest = Color(0xFFEAEAEA),
     outline = Color(0xFF8A8A8A),
-    outlineVariant = Color(0x1F000000),
-    error = LightError,
-    onError = LightOnError,
-    errorContainer = LightErrorContainer,
-    onErrorContainer = LightOnErrorContainer,
+    outlineVariant = Color(0xFFE5E5E5),
+    error = Color(0xFFC42B1C),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFDE7E9),
+    onErrorContainer = Color(0xFFC42B1C),
   )
 
 private val FluentDarkColorScheme =
   darkColorScheme(
-    primary = Color(0xFF60CDFF),
-    onPrimary = Color(0xFF002E45),
+    primary = Color(0xFF4CC2FF),
+    onPrimary = Color(0xFF002B40),
     primaryContainer = Color(0xFF004B6F),
     onPrimaryContainer = Color(0xFFD0F0FF),
-    secondary = Color(0xFF4CC2FF),
-    onSecondary = Color(0xFF002B40),
-    secondaryContainer = Color(0xFF1A3A4A),
-    onSecondaryContainer = Color(0xFFCDEEFF),
+    secondary = Color(0xFF60CDFF),
+    onSecondary = Color(0xFF002E45),
+    secondaryContainer = Color(0xFF383838),
+    onSecondaryContainer = Color(0xFFE0E0E0),
     tertiary = Color(0xFF6CCB5F),
     onTertiary = Color(0xFF093506),
-    tertiaryContainer = Color(0xFF1B4A17),
-    onTertiaryContainer = Color(0xFFD2F7CC),
+    tertiaryContainer = Color(0xFF383838),
+    onTertiaryContainer = Color(0xFFE0E0E0),
     background = Color(0xFF202020),
     onBackground = Color(0xFFFFFFFF),
     surface = Color(0xFF2C2C2C),
     onSurface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFF272727),
+    surfaceVariant = Color(0xFF323232),
     onSurfaceVariant = Color(0xFFCCCCCC),
     surfaceContainerLowest = Color(0xFF1A1A1A),
-    surfaceContainerLow = Color(0xFF272727),
-    surfaceContainer = Color(0xFF2C2C2C),
-    surfaceContainerHigh = Color(0xFF343434),
-    surfaceContainerHighest = Color(0xFF3E3E3E),
+    surfaceContainerLow = Color(0xFF2C2C2C),
+    surfaceContainer = Color(0xFF323232),
+    surfaceContainerHigh = Color(0xFF383838),
+    surfaceContainerHighest = Color(0xFF404040),
     outline = Color(0xFF7A7A7A),
-    outlineVariant = Color(0x1FFFFFFF),
-    error = DarkError,
-    onError = DarkOnError,
-    errorContainer = DarkErrorContainer,
-    onErrorContainer = DarkOnErrorContainer,
+    outlineVariant = Color(0xFF3D3D3D),
+    error = Color(0xFFFF8A80),
+    onError = Color(0xFF4D0909),
+    errorContainer = Color(0xFF442726),
+    onErrorContainer = Color(0xFFFFB4AB),
   )
 
 private val KomiLightColorScheme =
@@ -232,7 +235,10 @@ fun designTokensFor(
         cardSurfaceAlpha = if (darkTheme) 0.82f else 0.88f,
         barSurfaceAlpha = 0.85f,
         barDividerWidth = 1.dp,
-        barDividerColor = if (darkTheme) Color(0x14FFFFFF) else Color(0x14000000),
+        barDividerColor = if (darkTheme) Color(0xFF3D3D3D) else Color(0xFFE5E5E5),
+        borderRadiusMedium = 4.dp,
+        borderRadiusLarge = 6.dp,
+        borderRadiusXLarge = 8.dp,
       )
     AppThemeStyle.KOMI -> {
       val resolvedDarkShadow =
@@ -284,24 +290,7 @@ fun AdaptiveAppTheme(
       }
     }
     AppThemeStyle.FLUENT -> {
-      val baseFluent = if (darkTheme) FluentDarkColorScheme else FluentLightColorScheme
-      val fluentScheme =
-        baseFluent.copy(
-          primary = materialColorScheme.primary,
-          onPrimary = materialColorScheme.onPrimary,
-          primaryContainer = materialColorScheme.primaryContainer,
-          onPrimaryContainer = materialColorScheme.onPrimaryContainer,
-          secondary = materialColorScheme.secondary,
-          onSecondary = materialColorScheme.onSecondary,
-          secondaryContainer = materialColorScheme.secondaryContainer,
-          onSecondaryContainer = materialColorScheme.onSecondaryContainer,
-          tertiary = materialColorScheme.tertiary,
-          onTertiary = materialColorScheme.onTertiary,
-          tertiaryContainer = materialColorScheme.tertiaryContainer,
-          onTertiaryContainer = materialColorScheme.onTertiaryContainer,
-          background = lerp(baseFluent.background, materialColorScheme.background, 0.14f),
-          surfaceContainerLow = lerp(baseFluent.surfaceContainerLow, materialColorScheme.surfaceContainerLow, 0.12f),
-        )
+      val fluentScheme = if (darkTheme) FluentDarkColorScheme else FluentLightColorScheme
       CompositionLocalProvider(LocalDesignTokens provides tokens) {
         MaterialTheme(
           colorScheme = fluentScheme,

@@ -79,6 +79,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -298,28 +299,51 @@ fun AppCard(
     }
 
     AppThemeStyle.FLUENT -> {
-      val shape = RoundedCornerShape(fluentCornerRadius)
-      val rimBrush = adaptiveFluentRimBrush()
+      val isInnerSubCard =
+        fluentCornerRadius <= 6.dp ||
+          tintColor == MaterialTheme.colorScheme.surfaceVariant ||
+          tintColor == MaterialTheme.colorScheme.surfaceContainer
+      val resolvedRadius = if (isInnerSubCard) tokens.borderRadiusLarge else tokens.borderRadiusXLarge
+      val shape = RoundedCornerShape(resolvedRadius)
       val baseColor =
-        tintColor
-          ?: materialContainerColor
-          ?: materialColors.containerColor.takeIf { it != Color.Unspecified }
-          ?: MaterialTheme.colorScheme.surface
+        when {
+          tintColor != null -> tintColor
+          isInnerSubCard -> if (tokens.isDark) Color(0xFF323232) else Color(0xFFF9F9F9)
+          materialContainerColor != null -> materialContainerColor
+          materialColors.containerColor != Color.Unspecified -> materialColors.containerColor
+          else -> if (tokens.isDark) Color(0xFF2C2C2C) else Color(0xFFFFFFFF)
+        }
       val autoContent =
         contentColorFor(baseColor).let {
           if (it != Color.Unspecified) it else MaterialTheme.colorScheme.onSurface
         }
       val resolvedContentColor =
         if (materialContentColor != Color.Unspecified) materialContentColor else autoContent
+      val hairlineColor =
+        when {
+          isInnerSubCard -> if (tokens.isDark) Color(0xFF3A3A3A) else Color(0xFFEBEBEB)
+          else -> if (tokens.isDark) Color(0xFF3D3D3D) else Color(0xFFE5E5E5)
+        }
       val resolvedBorder =
         if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-        else BorderStroke(1.dp, rimBrush)
+        else BorderStroke(1.dp, hairlineColor)
       val surfaceModifier =
         modifier
+          .let { base ->
+            if (!isInnerSubCard) {
+              base.shadow(
+                elevation = 2.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.04f),
+                spotColor = Color.Black.copy(alpha = 0.06f),
+              )
+            } else base
+          }
           .clip(shape)
           .let { if (onClick != null) it.clickable(enabled = enabled, onClick = onClick) else it }
       Surface(
-        color = baseColor.copy(alpha = tokens.cardSurfaceAlpha),
+        color = baseColor,
         contentColor = resolvedContentColor,
         shape = shape,
         shadowElevation = 0.dp,
@@ -566,11 +590,13 @@ fun AppTopBar(
     }
 
     AppThemeStyle.FLUENT -> {
+      val topBarColor =
+        (if (tokens.isDark) Color(0xFF202020) else Color(0xFFF3F3F3)).copy(alpha = 0.96f)
       Column(
         modifier =
           modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha))
+            .background(topBarColor)
             .statusBarsPadding()
       ) {
         Row(
@@ -688,59 +714,90 @@ fun AppNavigationBar(
     }
 
     AppThemeStyle.FLUENT -> {
-      Column(
+      val navShape = RoundedCornerShape(6.dp)
+      val navColor =
+        (if (tokens.isDark) Color(0xFF2C2C2C) else Color(0xFFF9F9F9)).copy(alpha = 0.96f)
+      val navBorderColor = if (tokens.isDark) Color(0xFF454545) else Color(0xFFD6D6D6)
+      val activeBg = if (tokens.isDark) Color(0xFF383838) else Color(0xFFEAEAEA)
+      val accentColor = MaterialTheme.colorScheme.primary
+      Box(
         modifier =
           modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha))
             .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
       ) {
-        HorizontalDivider(thickness = 1.dp, color = tokens.barDividerColor)
-        Row(
-          modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp),
-          horizontalArrangement = Arrangement.SpaceEvenly,
-          verticalAlignment = Alignment.CenterVertically,
+        Surface(
+          shape = navShape,
+          color = navColor,
+          border = BorderStroke(1.dp, navBorderColor),
+          shadowElevation = 0.dp,
+          tonalElevation = 0.dp,
+          modifier =
+            Modifier.fillMaxWidth()
+              .shadow(
+                elevation = 16.dp,
+                shape = navShape,
+                clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.08f),
+                spotColor = Color.Black.copy(alpha = 0.14f),
+              ),
         ) {
-          items.forEachIndexed { index, item ->
-            val selected = index == selectedIndex
-            val fgColor =
-              if (selected) MaterialTheme.colorScheme.primary
-              else MaterialTheme.colorScheme.onSurfaceVariant
-            Column(
-              modifier =
-                Modifier.weight(1f)
-                  .height(60.dp)
-                  .clip(RoundedCornerShape(6.dp))
-                  .clickable { onSelect(index) }
-                  .let { if (item.testTag != null) it.testTag(item.testTag) else it },
-              horizontalAlignment = Alignment.CenterHorizontally,
-              verticalArrangement = Arrangement.SpaceBetween,
-            ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 6.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            items.forEachIndexed { index, item ->
+              val selected = index == selectedIndex
+              val iconTint =
+                if (selected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+              val labelColor =
+                if (selected) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant
               Box(
                 modifier =
-                  Modifier.padding(top = 4.dp)
-                    .width(20.dp)
-                    .height(3.dp)
-                    .clip(CircleShape)
-                    .background(
-                      if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
-                    )
-              )
-              Icon(
-                imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
-                contentDescription = item.label,
-                tint = fgColor,
-                modifier = Modifier.size(22.dp),
-              )
-              Text(
-                text = item.label,
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = fgColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(bottom = 5.dp),
-              )
+                  Modifier.weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (selected) activeBg else Color.Transparent)
+                    .clickable { onSelect(index) }
+                    .let { if (item.testTag != null) it.testTag(item.testTag) else it },
+                contentAlignment = Alignment.Center,
+              ) {
+                Column(
+                  horizontalAlignment = Alignment.CenterHorizontally,
+                  verticalArrangement = Arrangement.Center,
+                  modifier = Modifier.padding(bottom = 2.dp),
+                ) {
+                  Icon(
+                    imageVector = if (selected) item.selectedIcon else item.unselectedIcon,
+                    contentDescription = item.label,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp),
+                  )
+                  Spacer(modifier = Modifier.height(2.dp))
+                  Text(
+                    text = item.label,
+                    fontSize = 11.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = labelColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                if (selected) {
+                  Box(
+                    modifier =
+                      Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 3.dp)
+                        .width(16.dp)
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                  )
+                }
+              }
             }
           }
         }
@@ -1521,10 +1578,14 @@ fun <T> AppSegmentedButtonRow(
     }
 
     AppThemeStyle.FLUENT -> {
+      val trackBg = if (tokens.isDark) Color(0xFF282828) else Color(0xFFEAEAEA)
+      val trackBorder = if (tokens.isDark) Color(0xFF3A3A3A) else Color(0xFFDCDCDC)
+      val selectedBg = if (tokens.isDark) Color(0xFF383838) else Color(0xFFFFFFFF)
+      val accentColor = MaterialTheme.colorScheme.primary
       Surface(
         shape = RoundedCornerShape(6.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, adaptiveFluentRimBrush()),
+        color = trackBg,
+        border = BorderStroke(1.dp, trackBorder),
         modifier = modifier.fillMaxWidth(),
       ) {
         Row(
@@ -1536,48 +1597,69 @@ fun <T> AppSegmentedButtonRow(
             val selected = selectedValue == option.value
             val bg by
               animateColorAsState(
-                targetValue =
-                  if (selected) MaterialTheme.colorScheme.primaryContainer
-                  else Color.Transparent,
+                targetValue = if (selected) selectedBg else Color.Transparent,
                 animationSpec = tween(140),
                 label = "fluentSegBg",
               )
             val fg =
-              if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+              if (selected) MaterialTheme.colorScheme.onSurface
               else MaterialTheme.colorScheme.onSurfaceVariant
-            Row(
+            val itemShape = RoundedCornerShape(4.dp)
+            Box(
               modifier =
                 Modifier.weight(1f)
                   .heightIn(min = 42.dp)
-                  .clip(RoundedCornerShape(4.dp))
-                  .background(bg)
-                  .let {
-                    if (selected) it.border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
-                    else it
+                  .let { base ->
+                    if (selected) {
+                      base.shadow(
+                        elevation = 2.dp,
+                        shape = itemShape,
+                        clip = false,
+                        ambientColor = Color.Black.copy(alpha = 0.04f),
+                        spotColor = Color.Black.copy(alpha = 0.06f),
+                      )
+                    } else base
                   }
+                  .clip(itemShape)
+                  .background(bg)
                   .clickable { onSelect(option.value) }
-                  .padding(horizontal = 8.dp, vertical = 6.dp)
                   .let { if (option.testTag != null) it.testTag(option.testTag) else it },
-              horizontalArrangement = Arrangement.Center,
-              verticalAlignment = Alignment.CenterVertically,
+              contentAlignment = Alignment.Center,
             ) {
-              if (option.icon != null) {
-                Icon(
-                  imageVector = option.icon,
-                  contentDescription = null,
-                  tint = fg,
-                  modifier = Modifier.size(16.dp),
+              Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                if (option.icon != null) {
+                  Icon(
+                    imageVector = option.icon,
+                    contentDescription = null,
+                    tint = if (selected) accentColor else fg,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.width(5.dp))
+                }
+                Text(
+                  text = option.label,
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                  color = fg,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(modifier = Modifier.width(5.dp))
               }
-              Text(
-                text = option.label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = fg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
+              if (selected) {
+                Box(
+                  modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                      .padding(bottom = 2.dp)
+                      .width(20.dp)
+                      .height(2.dp)
+                      .clip(CircleShape)
+                      .background(accentColor)
+                )
+              }
             }
           }
         }

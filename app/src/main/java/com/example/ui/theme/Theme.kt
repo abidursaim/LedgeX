@@ -96,24 +96,46 @@ fun StockFolioTheme(
   val smoothScheme = animatedColorScheme(targetScheme)
   val baseFinancial = financialColorsForPreset(colorTheme, isDark, targetScheme)
   val targetFinancial =
-    if (themeStyle == AppThemeStyle.KOMI) {
-      baseFinancial.copy(
-        heroStart = baseFinancial.heroStart,
-        heroEnd = baseFinancial.heroEnd,
-        navBarContainer = if (isDark) Color(0xFF151923) else Color(0xFFFFFDF6),
-        chartPalette =
-          listOf(
-            targetScheme.primary,
-            targetScheme.secondary,
-            targetScheme.tertiary,
-            baseFinancial.gain,
-            baseFinancial.loss,
-            baseFinancial.feeAccent,
-            targetScheme.primary.copy(alpha = 0.72f),
-          ),
-      )
-    } else {
-      baseFinancial
+    when (themeStyle) {
+      AppThemeStyle.KOMI ->
+        baseFinancial.copy(
+          heroStart = baseFinancial.heroStart,
+          heroEnd = baseFinancial.heroEnd,
+          navBarContainer = if (isDark) Color(0xFF151923) else Color(0xFFFFFDF6),
+          chartPalette =
+            listOf(
+              targetScheme.primary,
+              targetScheme.secondary,
+              targetScheme.tertiary,
+              baseFinancial.gain,
+              baseFinancial.loss,
+              baseFinancial.feeAccent,
+              targetScheme.primary.copy(alpha = 0.72f),
+            ),
+        )
+      AppThemeStyle.FLUENT ->
+        baseFinancial.copy(
+          gain = if (isDark) Color(0xFF6CCB5F) else Color(0xFF107C10),
+          gainContainer = if (isDark) Color(0xFF1E3A1E) else Color(0xFFDFF6DD),
+          onGainContainer = if (isDark) Color(0xFF8BE27F) else Color(0xFF107C10),
+          loss = if (isDark) Color(0xFFFF8A80) else Color(0xFFC42B1C),
+          lossContainer = if (isDark) Color(0xFF442726) else Color(0xFFFDE7E9),
+          onLossContainer = if (isDark) Color(0xFFFFB4AB) else Color(0xFFC42B1C),
+          heroStart = if (isDark) Color(0xFF0E2C47) else Color(0xFF004578),
+          heroEnd = if (isDark) Color(0xFF004B6F) else Color(0xFF0067C0),
+          navBarContainer = if (isDark) Color(0xFF2C2C2C) else Color(0xFFF9F9F9),
+          chartPalette =
+            listOf(
+              if (isDark) Color(0xFF4CC2FF) else Color(0xFF0067C0),
+              if (isDark) Color(0xFF6CCB5F) else Color(0xFF107C10),
+              if (isDark) Color(0xFFF6BE5B) else Color(0xFFD97706),
+              Color(0xFF886CE4),
+              Color(0xFF00B7C3),
+              if (isDark) Color(0xFFFF8A80) else Color(0xFFC42B1C),
+              if (isDark) Color(0xFF60CDFF) else Color(0xFF005FB8),
+            ),
+        )
+      AppThemeStyle.MATERIAL -> baseFinancial
     }
   val smoothFinancial =
     targetFinancial.copy(

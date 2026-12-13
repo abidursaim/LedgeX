@@ -11,6 +11,7 @@ import com.example.MainActivity
 import com.example.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 abstract class BaseLedgexWidgetProvider : AppWidgetProvider() {
 
@@ -73,11 +74,18 @@ abstract class BaseLedgexWidgetProvider : AppWidgetProvider() {
         appWidgetManager.updateAppWidget(widgetId, views)
       } else {
         try {
-          val snapshot = runBlocking(Dispatchers.IO) {
-            runCatching { WidgetDataProvider.loadSnapshot(context) }.getOrElse {
-              WidgetSnapshot(com.example.model.PortfolioAnalytics(), com.example.model.UserPortfolioSettings(), "৳", true)
+          val snapshot =
+            runBlocking(Dispatchers.IO) {
+              withTimeoutOrNull(3500L) {
+                runCatching { WidgetDataProvider.loadSnapshot(context) }.getOrNull()
+              }
             }
-          }
+              ?: WidgetSnapshot(
+                com.example.model.PortfolioAnalytics(),
+                com.example.model.UserPortfolioSettings(),
+                "৳",
+                true,
+              )
           val stillRevealed = WidgetPrivacyManager.isWidgetRevealed(context, widgetId)
           if (stillRevealed) {
             bindRevealedState(context, views, widgetId, snapshot)
@@ -130,8 +138,16 @@ abstract class BaseLedgexWidgetProvider : AppWidgetProvider() {
       R.id.widget_privacy_toggle,
       if (revealed) R.drawable.ic_widget_eye_open else R.drawable.ic_widget_eye_closed,
     )
+
+    val containerRes = WidgetThemeHelper.resolveContainerDrawableRes(context)
+    val pillRes = WidgetThemeHelper.resolvePillDrawableRes(context)
     val accentColor = WidgetThemeHelper.resolveAccentColor(context)
+    val secondaryTextColor = WidgetThemeHelper.resolveTextSecondaryColor(context)
+
     runCatching {
+      views.setInt(R.id.widget_root, "setBackgroundResource", containerRes)
+      views.setInt(R.id.widget_privacy_toggle, "setBackgroundResource", pillRes)
+      views.setInt(R.id.widget_privacy_toggle, "setColorFilter", secondaryTextColor)
       views.setTextColor(R.id.widget_title, accentColor)
     }
     return views

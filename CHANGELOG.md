@@ -2,6 +2,25 @@
 
 All notable releases of **LedgeX** are documented in this file.
 
+## [3.2] (Build 6)
+
+### WinUI 3 / Fluent 2 Theme Redesign
+- Rebuilt the Windows 11 `Fluent` theme to strict WinUI 3 / Fluent 2 specifications (leaving Material 3 and Komi Retro untouched): neutral Mica backgrounds (`#F3F3F3` Light / `#202020` Dark), elevated `#FFFFFF` / `#2C2C2C` cards with `1.dp` hairline borders (`#E5E5E5` / `#3D3D3D`) and tight `2.dp` dual-layer downward shadows, and Windows 11 blue primary accents (`#0067C0` / `#4CC2FF`).
+- Updated Fluent semantic badges (`#DFF6DD`/`#107C10` Profit & `#FDE7E9`/`#C42B1C` Loss), neutral `#F0F0F0` InfoBadges, `6.dp` inner sub-cards, WinUI 3 segmented tabs with bottom accent bars, bottom-accented search inputs, `36.dp` monochrome rounded-square transaction icon plates, and `32.dp` action button plates.
+- Upgraded the Fluent floating bottom & pill navigation bars to a frosted `0.96f` opaque capsule (`6.dp` radius, `1.dp` border, `16.dp` elevation shadow) with a centered `3.dp × 16.dp` bottom accent pill indicator.
+
+### Charts & Home-Screen Widgets
+- Fixed `"Can't load widget"` in the 3×2 Portfolio Graph widget (`PortfolioChartWidgetProvider`) by replacing disallowed RemoteViews `<View>` tags with `<ImageView>` bitmap rendering of the live portfolio equity curve.
+- Added a **Line | Bar** graph mode switcher and **Equity vs. Deposits** color indication legend across the dashboard/analytics chart (`EquityCurveChart`) and home-screen Portfolio Graph widget.
+- Added automatic widget theme & dark/light synchronization whenever switching between Material 3, Windows 11 Fluent, and Komi Retro themes.
+
+### Navigation, Layout & Testing
+- Removed semi-transparency from floating pill navigation bars so underlying list content never bleeds through.
+- Fixed the floating `+ Add Record` FAB clearance so it sits cleanly above the Right Pill and Center Pill navbars and only animates down when bars auto-hide on scroll.
+- Updated `app/build.gradle.kts` (`versionCode = 6`, `versionName = "3.2"`), `VERSION`, `README.md`, and `fastlane/metadata/android/en-US/changelog/6.txt`, and resolved offline unit test execution (`robolectric.properties` `sdk=34` and JVM-safe `WidgetThemeAndChartTest`).
+
+---
+
 ## [3.1] (Build 5)
 
 ### Privacy & Offline-First Hardening

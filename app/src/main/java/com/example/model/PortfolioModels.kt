@@ -38,6 +38,16 @@ enum class AppThemeStyle(val label: String, val subtitle: String) {
   }
 }
 
+enum class EquityChartStyle(val label: String) {
+  LINE("Line"),
+  BAR("Bar");
+
+  companion object {
+    fun fromRaw(raw: String): EquityChartStyle =
+      entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: LINE
+  }
+}
+
 enum class ColorThemePreset(val label: String, val previewHex: Long) {
   DYNAMIC("Dynamic", 0xFF6750A4),
   EMERALD("Emerald", 0xFF0A6847),

@@ -1,13 +1,20 @@
 package com.example.widget
 
 import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import com.example.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 object LedgexWidgetsUpdater {
-  private val providerClasses: List<Class<*>> =
+  private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+  private val providerClasses: List<Class<out AppWidgetProvider>> =
     listOf(
       TotalHoldingsWidgetProvider::class.java,
       UnrealizedPnLWidgetProvider::class.java,
@@ -33,6 +40,12 @@ object LedgexWidgetsUpdater {
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
           }
         appCtx.sendBroadcast(updateIntent)
+        updateScope.launch {
+          runCatching {
+            val provider = clazz.getDeclaredConstructor().newInstance()
+            provider.onUpdate(appCtx, manager, ids)
+          }
+        }
       }
     }
   }

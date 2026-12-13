@@ -114,8 +114,9 @@ class MainActivity : FragmentActivity() {
             if (!isUserCustomIcon) {
               val targetIcon = if (style == AppThemeStyle.KOMI) "komi_retro" else LauncherIconManager.DEFAULT_ID
               LauncherIconManager.applyIdentity(applicationContext, targetIcon)
-              prefs.edit().putString("custom_launcher_icon", targetIcon).apply()
+              prefs.edit().putString("custom_launcher_icon", targetIcon).commit()
             }
+            LedgexWidgetsUpdater.refreshAllWidgets(applicationContext)
           },
           widgetDestination = widgetDestinationState,
           onWidgetDestinationConsumed = { widgetDestinationState = null },
@@ -128,7 +129,7 @@ class MainActivity : FragmentActivity() {
               .putString("theme_mode", mode.name)
               .putString("color_theme", colorPreset.name)
               .putString("font_preset", fontPreset.name)
-              .apply()
+              .commit()
             LedgexWidgetsUpdater.refreshAllWidgets(applicationContext)
           },
           onNavbarStyleResolved = { style ->

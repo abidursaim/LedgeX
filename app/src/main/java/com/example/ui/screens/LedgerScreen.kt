@@ -15,6 +15,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,6 +48,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
+import androidx.compose.material.icons.outlined.ArrowDownward
+import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Sell
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -86,12 +91,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.model.AppThemeStyle
 import com.example.model.HoldingPnLFilter
@@ -170,6 +181,7 @@ fun LedgerScreen(
   onRefreshHeldQuotes: () -> Unit = {},
   isFloatingNavbar: Boolean = false,
   navbarStyle: NavbarStyle = NavbarStyle.NORMAL,
+  fabBottomOffset: Dp = 0.dp,
   onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -446,18 +458,23 @@ fun LedgerScreen(
         val subTabInnerShape =
           adaptivePillShape(materialCorner = 100.dp, fluentCorner = 4.dp)
         val tokens = LocalDesignTokens.current
+        val isFluentTabs = tokens.style == AppThemeStyle.FLUENT
         Surface(
           color =
-            if (tokens.style == AppThemeStyle.MATERIAL) MaterialTheme.colorScheme.surfaceContainerHigh
-            else MaterialTheme.colorScheme.surfaceVariant,
+            when (tokens.style) {
+              AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+              AppThemeStyle.FLUENT -> if (tokens.isDark) Color(0xFF282828) else Color(0xFFEAEAEA)
+              AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surfaceVariant
+            },
           shape = subTabOuterShape,
           border =
             when (tokens.style) {
-              AppThemeStyle.FLUENT -> BorderStroke(1.dp, adaptiveFluentRimBrush())
+              AppThemeStyle.FLUENT ->
+                BorderStroke(1.dp, if (tokens.isDark) Color(0xFF3A3A3A) else Color(0xFFDCDCDC))
               AppThemeStyle.KOMI -> BorderStroke(1.5.dp, tokens.solidBorderColor)
               AppThemeStyle.MATERIAL -> null
             },
-          modifier = Modifier.fillMaxWidth().height(36.dp),
+          modifier = Modifier.fillMaxWidth().height(if (isFluentTabs) 40.dp else 36.dp),
         ) {
           Row(
             modifier = Modifier.fillMaxSize().padding(3.dp),
@@ -471,10 +488,13 @@ fun LedgerScreen(
                 animateColorAsState(
                   targetValue =
                     if (selected) {
-                      if (tokens.style == AppThemeStyle.MATERIAL)
-                        MaterialTheme.colorScheme.primaryContainer
-                      else MaterialTheme.colorScheme.surface
-                    } else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0f),
+                      when (tokens.style) {
+                        AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.primaryContainer
+                        AppThemeStyle.FLUENT ->
+                          if (tokens.isDark) Color(0xFF383838) else Color(0xFFFFFFFF)
+                        AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surface
+                      }
+                    } else Color.Transparent,
                   label = "ledgerTabBg",
                 )
               val pillFg by
@@ -487,23 +507,45 @@ fun LedgerScreen(
                     } else MaterialTheme.colorScheme.onSurfaceVariant,
                   label = "ledgerTabFg",
                 )
-              Surface(
-                color = pillBg,
-                shape = subTabInnerShape,
+              Box(
                 modifier =
                   Modifier.weight(1f)
                     .fillMaxSize()
+                    .let { base ->
+                      if (isFluentTabs && selected) {
+                        base.shadow(
+                          elevation = 2.dp,
+                          shape = subTabInnerShape,
+                          clip = false,
+                          ambientColor = Color.Black.copy(alpha = 0.04f),
+                          spotColor = Color.Black.copy(alpha = 0.06f),
+                        )
+                      } else base
+                    }
                     .clip(subTabInnerShape)
+                    .background(pillBg)
                     .adaptiveClickable { scope.launch { pagerState.animateScrollToPage(tabIndex) } }
                     .testTag("ledger_tab_${tab.name.lowercase()}"),
+                contentAlignment = Alignment.Center,
               ) {
-                Box(contentAlignment = Alignment.Center) {
-                  Text(
-                    text = "${tab.label} ($count)",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    color = pillFg,
-                    maxLines = 1,
+                Text(
+                  text = "${tab.label} ($count)",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight =
+                    if (selected) (if (isFluentTabs) FontWeight.SemiBold else FontWeight.Bold)
+                    else FontWeight.Medium,
+                  color = pillFg,
+                  maxLines = 1,
+                )
+                if (isFluentTabs && selected) {
+                  Box(
+                    modifier =
+                      Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 2.dp)
+                        .width(24.dp)
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
                   )
                 }
               }
@@ -823,19 +865,18 @@ fun LedgerScreen(
           fadeIn(),
       exit = scaleOut(targetScale = 0.85f) + slideOutVertically { it / 2 } + fadeOut(),
       modifier =
-        when (navbarStyle) {
-          NavbarStyle.FLOATING_PILL ->
-            Modifier.align(Alignment.BottomEnd)
-              .navigationBarsPadding()
-              .padding(end = 16.dp, bottom = 144.dp)
-          NavbarStyle.NORMAL, NavbarStyle.VERTICAL_PILL ->
-            Modifier.align(Alignment.BottomEnd)
-              .padding(end = 16.dp, bottom = if (isFloatingNavbar) 144.dp else 84.dp)
+        if (isFloatingNavbar) {
+          Modifier.align(Alignment.BottomEnd)
+            .navigationBarsPadding()
+            .padding(end = 16.dp, bottom = 84.dp + fabBottomOffset)
+        } else {
+          Modifier.align(Alignment.BottomEnd)
+            .padding(end = 16.dp, bottom = 84.dp)
         },
     ) {
       val tokens = LocalDesignTokens.current
       val floatingShape =
-        adaptivePillShape(materialCorner = 100.dp, fluentCorner = 8.dp)
+        adaptivePillShape(materialCorner = 100.dp, fluentCorner = 6.dp)
       val floatingInnerShape =
         when (tokens.style) {
           AppThemeStyle.MATERIAL -> CircleShape
@@ -844,8 +885,12 @@ fun LedgerScreen(
         }
       Surface(
         color =
-          if (tokens.style == AppThemeStyle.MATERIAL) MaterialTheme.colorScheme.secondaryContainer
-          else MaterialTheme.colorScheme.surface.copy(alpha = tokens.barSurfaceAlpha),
+          when (tokens.style) {
+            AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.secondaryContainer
+            AppThemeStyle.FLUENT ->
+              (if (tokens.isDark) Color(0xFF2C2C2C) else Color(0xFFF9F9F9)).copy(alpha = 0.96f)
+            AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surface
+          },
         contentColor =
           if (tokens.style == AppThemeStyle.MATERIAL) MaterialTheme.colorScheme.onSecondaryContainer
           else MaterialTheme.colorScheme.onSurface,
@@ -856,15 +901,26 @@ fun LedgerScreen(
           when (tokens.style) {
             AppThemeStyle.MATERIAL ->
               BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-            AppThemeStyle.FLUENT -> BorderStroke(1.dp, adaptiveFluentRimBrush())
+            AppThemeStyle.FLUENT ->
+              BorderStroke(1.dp, if (tokens.isDark) Color(0xFF454545) else Color(0xFFD6D6D6))
             AppThemeStyle.KOMI -> BorderStroke(1.5.dp, tokens.solidBorderColor)
           },
         modifier =
           Modifier.width(46.dp)
             .let { base ->
-              if (tokens.style == AppThemeStyle.KOMI) {
-                base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
-              } else base
+              when (tokens.style) {
+                AppThemeStyle.FLUENT ->
+                  base.shadow(
+                    elevation = 12.dp,
+                    shape = floatingShape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.06f),
+                    spotColor = Color.Black.copy(alpha = 0.14f),
+                  )
+                AppThemeStyle.KOMI ->
+                  base.komiHardShadow(offsetDp = tokens.hardShadowOffsetDp, cornerRadius = 2.dp)
+                AppThemeStyle.MATERIAL -> base
+              }
             }
             .testTag("ledger_floating_search_pill"),
       ) {
@@ -1241,6 +1297,8 @@ private fun LedgerDetailCard(
   modifier: Modifier = Modifier,
 ) {
   val financial = StockFolioThemeTokens.financial
+  val tokens = LocalDesignTokens.current
+  val isFluent = tokens.style == AppThemeStyle.FLUENT
   val type = record.recordType
   val impact = record.netCashImpact
   val impactColor = if (impact >= 0.0) financial.gain else financial.loss
@@ -1260,11 +1318,20 @@ private fun LedgerDetailCard(
       RecordType.SELL -> MaterialTheme.colorScheme.onTertiaryContainer
     }
   val icon =
-    when (type) {
-      RecordType.DEPOSIT -> Icons.Rounded.ArrowDownward
-      RecordType.WITHDRAWAL -> Icons.Rounded.ArrowUpward
-      RecordType.BUY -> Icons.Rounded.ShoppingBag
-      RecordType.SELL -> Icons.Rounded.Sell
+    if (isFluent) {
+      when (type) {
+        RecordType.DEPOSIT -> Icons.Outlined.ArrowDownward
+        RecordType.WITHDRAWAL -> Icons.Outlined.ArrowUpward
+        RecordType.BUY -> Icons.Outlined.ShoppingBag
+        RecordType.SELL -> Icons.Outlined.Sell
+      }
+    } else {
+      when (type) {
+        RecordType.DEPOSIT -> Icons.Rounded.ArrowDownward
+        RecordType.WITHDRAWAL -> Icons.Rounded.ArrowUpward
+        RecordType.BUY -> Icons.Rounded.ShoppingBag
+        RecordType.SELL -> Icons.Rounded.Sell
+      }
     }
 
   AppCard(
@@ -1281,16 +1348,37 @@ private fun LedgerDetailCard(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.Top,
       ) {
-        Box(
-          modifier = Modifier.size(44.dp).clip(CircleShape).background(badgeBg),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = icon,
-            contentDescription = type.label,
-            tint = badgeFg,
-            modifier = Modifier.size(22.dp),
-          )
+        if (isFluent) {
+          val iconPlateBg = if (tokens.isDark) Color(0xFF363636) else Color(0xFFF5F5F5)
+          val iconPlateBorder = if (tokens.isDark) Color(0xFF454545) else Color(0xFFE5E5E5)
+          val iconTint = if (tokens.isDark) Color(0xFFE0E0E0) else Color(0xFF424242)
+          Box(
+            modifier =
+              Modifier.size(36.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(iconPlateBg)
+                .border(1.dp, iconPlateBorder, RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = type.label,
+              tint = iconTint,
+              modifier = Modifier.size(18.dp),
+            )
+          }
+        } else {
+          Box(
+            modifier = Modifier.size(44.dp).clip(CircleShape).background(badgeBg),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = icon,
+              contentDescription = type.label,
+              tint = badgeFg,
+              modifier = Modifier.size(22.dp),
+            )
+          }
         }
 
         Column(
@@ -1365,7 +1453,10 @@ private fun LedgerDetailCard(
               }
               if (record.shareCategory.isNotBlank()) {
                 Surface(
-                  color = MaterialTheme.colorScheme.primaryContainer,
+                  color =
+                    if (isFluent) {
+                      if (tokens.isDark) Color(0xFF383838) else Color(0xFFF0F0F0)
+                    } else MaterialTheme.colorScheme.primaryContainer,
                   shape = adaptivePillShape(),
                   modifier = Modifier.testTag("ledger_record_category_${record.id}"),
                 ) {
@@ -1373,7 +1464,10 @@ private fun LedgerDetailCard(
                     text = "Cat ${record.shareCategory}",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color =
+                      if (isFluent) {
+                        if (tokens.isDark) Color(0xFFE0E0E0) else Color(0xFF424242)
+                      } else MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                   )
                 }
@@ -1529,34 +1623,86 @@ private fun LedgerDetailCard(
         )
       }
 
-      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      if (isFluent) {
+        HorizontalDivider(
+          thickness = 1.dp,
+          color = if (tokens.isDark) Color(0xFF383838) else Color(0xFFEFEFEF),
+        )
+      } else {
+        AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+      }
 
       Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = if (isFluent) Arrangement.spacedBy(4.dp, Alignment.End) else Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        IconButton(
-          onClick = onEdit,
-          modifier = Modifier.size(48.dp).testTag("edit_record_${record.id}"),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Edit,
-            contentDescription = "Edit record",
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-          )
-        }
-        IconButton(
-          onClick = onDelete,
-          modifier = Modifier.size(48.dp).testTag("delete_record_${record.id}"),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.DeleteOutline,
-            contentDescription = "Delete record",
-            tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(18.dp),
-          )
+        if (isFluent) {
+          val plateBg = if (tokens.isDark) Color(0xFF353535) else Color(0xFFF7F7F7)
+          val plateBorder = if (tokens.isDark) Color(0xFF424242) else Color(0xFFE8E8E8)
+          IconButton(
+            onClick = onEdit,
+            modifier = Modifier.size(48.dp).testTag("edit_record_${record.id}"),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(32.dp)
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(plateBg)
+                  .border(1.dp, plateBorder, RoundedCornerShape(4.dp)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Edit,
+                contentDescription = "Edit record",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
+          IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(48.dp).testTag("delete_record_${record.id}"),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(32.dp)
+                  .clip(RoundedCornerShape(4.dp))
+                  .background(plateBg)
+                  .border(1.dp, plateBorder, RoundedCornerShape(4.dp)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "Delete record",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(16.dp),
+              )
+            }
+          }
+        } else {
+          IconButton(
+            onClick = onEdit,
+            modifier = Modifier.size(48.dp).testTag("edit_record_${record.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Edit,
+              contentDescription = "Edit record",
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+          }
+          IconButton(
+            onClick = onDelete,
+            modifier = Modifier.size(48.dp).testTag("delete_record_${record.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.DeleteOutline,
+              contentDescription = "Delete record",
+              tint = MaterialTheme.colorScheme.error,
+              modifier = Modifier.size(18.dp),
+            )
+          }
         }
       }
     }
@@ -1683,15 +1829,22 @@ private fun LedgerHoldingPnLCard(
               }
             }
             if (holding.shareCategory.isNotBlank()) {
+              val isFluentBadge = tokens.style == AppThemeStyle.FLUENT
               Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color =
+                  if (isFluentBadge) {
+                    if (tokens.isDark) Color(0xFF383838) else Color(0xFFF0F0F0)
+                  } else MaterialTheme.colorScheme.primaryContainer,
                 shape = adaptivePillShape(),
               ) {
                 Text(
                   text = "Cat ${holding.shareCategory}",
                   style = MaterialTheme.typography.labelSmall,
                   fontWeight = FontWeight.SemiBold,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  color =
+                    if (isFluentBadge) {
+                      if (tokens.isDark) Color(0xFFE0E0E0) else Color(0xFF424242)
+                    } else MaterialTheme.colorScheme.onPrimaryContainer,
                   modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
               }
@@ -1868,7 +2021,12 @@ private fun LedgerSearchPillSurface(
   modifier: Modifier = Modifier,
 ) {
   val tokens = LocalDesignTokens.current
+  val isFluent = tokens.style == AppThemeStyle.FLUENT
+  var isFocused by remember { mutableStateOf(false) }
   val pillShape = adaptivePillShape(materialCorner = 100.dp, fluentCorner = 4.dp)
+  val fluentHairline = if (tokens.isDark) Color(0xFF3D3D3D) else Color(0xFFE5E5E5)
+  val fluentBottomIdle = if (tokens.isDark) Color(0xFF9E9E9E) else Color(0xFF8A8A8A)
+  val fluentBottomFocus = MaterialTheme.colorScheme.primary
   val border =
     when (tokens.style) {
       AppThemeStyle.MATERIAL ->
@@ -1877,12 +2035,7 @@ private fun LedgerSearchPillSurface(
           if (searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
           else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
         )
-      AppThemeStyle.FLUENT ->
-        BorderStroke(
-          1.dp,
-          if (searchQuery.isNotBlank()) MaterialTheme.colorScheme.primary
-          else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-        )
+      AppThemeStyle.FLUENT -> BorderStroke(1.dp, fluentHairline)
       AppThemeStyle.KOMI ->
         BorderStroke(
           1.5.dp,
@@ -1891,14 +2044,36 @@ private fun LedgerSearchPillSurface(
     }
   Surface(
     color =
-      if (tokens.style == AppThemeStyle.MATERIAL) MaterialTheme.colorScheme.surfaceContainerHigh
-      else MaterialTheme.colorScheme.surface,
+      when (tokens.style) {
+        AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+        AppThemeStyle.FLUENT -> if (tokens.isDark) Color(0xFF2C2C2C) else Color(0xFFFFFFFF)
+        AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surface
+      },
     shape = pillShape,
     border = border,
-    modifier = modifier,
+    modifier = modifier.clip(pillShape),
   ) {
     Row(
-      modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
+      modifier =
+        Modifier.fillMaxSize()
+          .let { base ->
+            if (isFluent) {
+              val activeLine = isFocused || searchQuery.isNotBlank()
+              val bottomStrokeColor = if (activeLine) fluentBottomFocus else fluentBottomIdle
+              val bottomStrokeDp = if (activeLine) 2.dp else 1.dp
+              base.drawBehind {
+                val strokePx = bottomStrokeDp.toPx()
+                val y = size.height - strokePx / 2f
+                drawLine(
+                  color = bottomStrokeColor,
+                  start = Offset(0f, y),
+                  end = Offset(size.width, y),
+                  strokeWidth = strokePx,
+                )
+              }
+            } else base
+          }
+          .padding(horizontal = 14.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -1933,6 +2108,7 @@ private fun LedgerSearchPillSurface(
           modifier =
             Modifier.fillMaxWidth()
               .focusRequester(searchFocusRequester)
+              .onFocusChanged { isFocused = it.isFocused }
               .testTag("ledger_search_input"),
         )
       }
@@ -1987,7 +2163,7 @@ private fun LedgerSortFilterPillSurface(
         BorderStroke(
           1.dp,
           if (filterActive) MaterialTheme.colorScheme.primary
-          else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+          else if (tokens.isDark) Color(0xFF3D3D3D) else Color(0xFFE5E5E5),
         )
       AppThemeStyle.KOMI ->
         BorderStroke(
@@ -1998,8 +2174,11 @@ private fun LedgerSortFilterPillSurface(
   Surface(
     color =
       if (filterActive) MaterialTheme.colorScheme.primaryContainer
-      else if (tokens.style == AppThemeStyle.MATERIAL) MaterialTheme.colorScheme.surfaceContainerHigh
-      else MaterialTheme.colorScheme.surface,
+      else when (tokens.style) {
+        AppThemeStyle.MATERIAL -> MaterialTheme.colorScheme.surfaceContainerHigh
+        AppThemeStyle.FLUENT -> if (tokens.isDark) Color(0xFF2C2C2C) else Color(0xFFFFFFFF)
+        AppThemeStyle.KOMI -> MaterialTheme.colorScheme.surface
+      },
     contentColor =
       if (filterActive) MaterialTheme.colorScheme.onPrimaryContainer
       else MaterialTheme.colorScheme.onSurfaceVariant,

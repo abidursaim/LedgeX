@@ -19,7 +19,7 @@ class UnrealizedPnLWidgetProvider : BaseLedgexWidgetProvider() {
     views.setTextViewText(R.id.widget_primary_value, WidgetPrivacyManager.MASKED_VALUE)
     views.setTextColor(
       R.id.widget_primary_value,
-      ContextCompat.getColor(context, R.color.widget_text_primary),
+      WidgetThemeHelper.resolveTextPrimaryColor(context),
     )
     views.setTextViewText(
       R.id.widget_subtitle,
@@ -27,7 +27,7 @@ class UnrealizedPnLWidgetProvider : BaseLedgexWidgetProvider() {
     )
     views.setTextColor(
       R.id.widget_subtitle,
-      ContextCompat.getColor(context, R.color.widget_text_secondary),
+      WidgetThemeHelper.resolveTextSecondaryColor(context),
     )
   }
 
@@ -45,12 +45,12 @@ class UnrealizedPnLWidgetProvider : BaseLedgexWidgetProvider() {
       )
       views.setTextColor(
         R.id.widget_primary_value,
-        ContextCompat.getColor(context, R.color.widget_text_primary),
+        WidgetThemeHelper.resolveTextPrimaryColor(context),
       )
       views.setTextViewText(R.id.widget_subtitle, "No active holdings")
       views.setTextColor(
         R.id.widget_subtitle,
-        ContextCompat.getColor(context, R.color.widget_text_secondary),
+        WidgetThemeHelper.resolveTextSecondaryColor(context),
       )
       return
     }

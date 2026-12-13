@@ -1,0 +1,7 @@
+
+LedgeX v3.2.1
+
+• Prepared the application for independent open-source distribution.
+• Improved release signing configuration for unsigned source-based builds.
+• Updated application version and release metadata.
+• No intentional changes to portfolio calculations or existing financial records.

@@ -12,7 +12,7 @@ import com.example.model.ThemeMode
 object WidgetThemeHelper {
 
   fun resolveThemeMode(context: Context): ThemeMode {
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     val modeName = prefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name
     return ThemeMode.fromRaw(modeName)
   }
@@ -30,16 +30,16 @@ object WidgetThemeHelper {
   }
 
   fun resolveThemeStyle(context: Context): AppThemeStyle {
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     val raw = prefs.getString("selected_theme_style", AppThemeStyle.MATERIAL.name)
       ?: AppThemeStyle.MATERIAL.name
     return AppThemeStyle.fromRaw(raw)
   }
 
   fun resolveColorPreset(context: Context): ColorThemePreset {
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     val colorThemeName =
-      prefs.getString("color_theme", ColorThemePreset.EMERALD.name) ?: ColorThemePreset.EMERALD.name
+      prefs.getString("color_theme", ColorThemePreset.PURPLE.name) ?: ColorThemePreset.PURPLE.name
     return ColorThemePreset.fromRaw(colorThemeName)
   }
 
@@ -110,10 +110,11 @@ object WidgetThemeHelper {
         if (resolveThemeMode(context) == ThemeMode.SYSTEM) {
           ContextCompat.getColor(context, R.color.widget_accent)
         } else if (dark) {
-          0xFF58D69B.toInt()
+          0xFFC49BFF.toInt()
         } else {
-          0xFF0A6847.toInt()
+          0xFF6D28D9.toInt()
         }
+      ColorThemePreset.PURPLE -> if (dark) 0xFFC49BFF.toInt() else 0xFF6D28D9.toInt()
       ColorThemePreset.EMERALD -> if (dark) 0xFF58D69B.toInt() else 0xFF0A6847.toInt()
       ColorThemePreset.OCEAN -> if (dark) 0xFF38BDF8.toInt() else 0xFF0284C7.toInt()
       ColorThemePreset.INDIGO -> if (dark) 0xFF818CF8.toInt() else 0xFF4F46E5.toInt()

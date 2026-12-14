@@ -57,12 +57,16 @@ import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
 import com.example.model.LocalBackupFrequency
 import com.example.model.UserPortfolioSettings
+import com.example.security.VaultLockType
 import com.example.ui.FormatUtils
 
 @Composable
 fun SettingsBackupCard(
   settings: UserPortfolioSettings,
   isRemoteBusy: Boolean,
+  backupKeyConfigured: Boolean = false,
+  backupLockType: VaultLockType = VaultLockType.PASSCODE,
+  onOpenBackupKeySetup: () -> Unit = {},
   onSelectBackupProvider: (BackupProviderType) -> Unit,
   onSaveAndTestRemote: (BackupProviderType, String, String, String, String) -> Unit,
   onBackupToRemote: (BackupProviderType, String, String, String, String) -> Unit,
@@ -124,6 +128,34 @@ fun SettingsBackupCard(
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
       if (uri != null) onSelectLocalAutoBackupFolder(uri)
     }
+
+  var pendingExportFormatAfterKeySetup by remember { mutableStateOf<BackupFileFormat?>(null) }
+  var pendingOpenFolderAfterKeySetup by remember { mutableStateOf(false) }
+
+  val launchExportPicker: (BackupFileFormat) -> Unit = { fmt ->
+    onBeforeExternalPicker()
+    val fileName = "ledgex_backup${fmt.extension}"
+    when (fmt) {
+      BackupFileFormat.JSON -> exportJsonLauncher.launch(fileName)
+      BackupFileFormat.CSV -> exportCsvLauncher.launch(fileName)
+      BackupFileFormat.TSV -> exportTsvLauncher.launch(fileName)
+      BackupFileFormat.ZIP -> exportZipLauncher.launch(fileName)
+    }
+  }
+
+  LaunchedEffect(backupKeyConfigured) {
+    if (backupKeyConfigured) {
+      pendingExportFormatAfterKeySetup?.let { fmt ->
+        pendingExportFormatAfterKeySetup = null
+        launchExportPicker(fmt)
+      }
+      if (pendingOpenFolderAfterKeySetup) {
+        pendingOpenFolderAfterKeySetup = false
+        onBeforeExternalPicker()
+        localFolderTreeLauncher.launch(null)
+      }
+    }
+  }
 
   val activeProvider = settings.resolvedBackupProvider
   val isBackupBusy = isRemoteBusy
@@ -195,6 +227,63 @@ fun SettingsBackupCard(
 
         if (isBackupBusy) {
           CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+        }
+      }
+
+      AppCard(
+        materialContainerColor =
+          if (backupKeyConfigured) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+          else MaterialTheme.colorScheme.surfaceContainer,
+        materialShape = RoundedCornerShape(16.dp),
+        fluentCornerRadius = 6.dp,
+        modifier = Modifier.fillMaxWidth().testTag("backup_encryption_status_card"),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Lock,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              text =
+                if (backupKeyConfigured)
+                  "AES-256 Backup Key Active (${backupLockType.label})"
+                else "Backup File Encryption (AES-256-GCM)",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+            )
+          }
+          Text(
+            text =
+              if (backupKeyConfigured) {
+                "All JSON, CSV, TSV, ZIP, local folder & cloud backups are encrypted so raw files stay unreadable. Key is required once when restoring."
+              } else {
+                "Set your backup encryption key once so every exported JSON, CSV, TSV, ZIP, and cloud backup file is unreadable without your key."
+              },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          AppFilledTonalButton(
+            onClick = onOpenBackupKeySetup,
+            materialShape = RoundedCornerShape(100.dp),
+            modifier = Modifier.fillMaxWidth().testTag("change_vault_lock_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.Lock,
+              contentDescription = null,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.size(6.dp))
+            Text(if (backupKeyConfigured) "Change Backup Encryption Key" else "Set Backup Encryption Key")
+          }
         }
       }
 
@@ -495,13 +584,11 @@ fun SettingsBackupCard(
           ) {
             AppFilledTonalButton(
               onClick = {
-                onBeforeExternalPicker()
-                val fileName = "ledgex_backup${selectedExportFormat.extension}"
-                when (selectedExportFormat) {
-                  BackupFileFormat.JSON -> exportJsonLauncher.launch(fileName)
-                  BackupFileFormat.CSV -> exportCsvLauncher.launch(fileName)
-                  BackupFileFormat.TSV -> exportTsvLauncher.launch(fileName)
-                  BackupFileFormat.ZIP -> exportZipLauncher.launch(fileName)
+                if (!backupKeyConfigured) {
+                  pendingExportFormatAfterKeySetup = selectedExportFormat
+                  onOpenBackupKeySetup()
+                } else {
+                  launchExportPicker(selectedExportFormat)
                 }
               },
               enabled = !isBackupBusy,
@@ -592,8 +679,13 @@ fun SettingsBackupCard(
         ) {
           AppFilledTonalButton(
             onClick = {
-              onBeforeExternalPicker()
-              localFolderTreeLauncher.launch(null)
+              if (!backupKeyConfigured) {
+                pendingOpenFolderAfterKeySetup = true
+                onOpenBackupKeySetup()
+              } else {
+                onBeforeExternalPicker()
+                localFolderTreeLauncher.launch(null)
+              }
             },
             enabled = !isBackupBusy,
             materialShape = RoundedCornerShape(100.dp),

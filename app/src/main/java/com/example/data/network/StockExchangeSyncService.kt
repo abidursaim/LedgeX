@@ -860,9 +860,7 @@ class StockExchangeSyncService(
       noteParts += "Historical archive unavailable: $lastArchiveError"
     }
 
-    val bundle =
-      if (parsedDetail != null) buildNormalizedBundle("DSE", listOf(parsedDetail!!), now)
-      else null
+    val bundle = parsedDetail?.let { buildNormalizedBundle("DSE", listOf(it), now) }
 
     if (bundle == null && bars.isEmpty()) {
       throw IllegalStateException(

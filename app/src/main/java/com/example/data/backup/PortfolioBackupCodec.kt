@@ -10,6 +10,8 @@ import com.example.model.BrokerageAccount
 import com.example.model.DEFAULT_ACCOUNT_ID
 import com.example.model.LedgerRecord
 import com.example.model.RecordType
+import com.example.security.VaultCryptoEngine
+import com.example.security.VaultLockType
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.text.SimpleDateFormat
@@ -25,6 +27,11 @@ import org.json.JSONObject
 
 sealed interface DecodedBackupPayload {
   data class FullJsonSnapshot(val json: String) : DecodedBackupPayload
+
+  data class EncryptedEnvelope(
+    val envelopeJson: String,
+    val lockType: VaultLockType,
+  ) : DecodedBackupPayload
 
   data class TabularRecords(
     val records: List<LedgerRecordEntity>,
@@ -267,14 +274,19 @@ object PortfolioBackupCodec {
     records: List<LedgerRecordEntity>,
     quotes: List<StockQuoteEntity>,
     nowMillis: Long = System.currentTimeMillis(),
+    encryptedJsonOverride: String? = null,
+    encryptionNoteLockType: VaultLockType? = null,
   ): ByteArray {
     return when (format) {
       BackupFileFormat.JSON ->
-        encodeJson(settings, accounts, records, quotes, nowMillis).toByteArray(Charsets.UTF_8)
+        (encryptedJsonOverride ?: encodeJson(settings, accounts, records, quotes, nowMillis))
+          .toByteArray(Charsets.UTF_8)
       BackupFileFormat.CSV ->
-        encodeLedgerDelimited(accounts, records, ',').toByteArray(Charsets.UTF_8)
+        (encryptedJsonOverride ?: encodeLedgerDelimited(accounts, records, ','))
+          .toByteArray(Charsets.UTF_8)
       BackupFileFormat.TSV ->
-        encodeLedgerDelimited(accounts, records, '\t').toByteArray(Charsets.UTF_8)
+        (encryptedJsonOverride ?: encodeLedgerDelimited(accounts, records, '\t'))
+          .toByteArray(Charsets.UTF_8)
       BackupFileFormat.ZIP -> {
         val baos = ByteArrayOutputStream()
         ZipOutputStream(baos).use { zos ->
@@ -283,23 +295,39 @@ object PortfolioBackupCodec {
             zos.write(content.toByteArray(Charsets.UTF_8))
             zos.closeEntry()
           }
-          writeEntry("portfolio.json", encodeJson(settings, accounts, records, quotes, nowMillis))
-          writeEntry("ledger.csv", encodeLedgerDelimited(accounts, records, ','))
-          writeEntry("ledger.tsv", encodeLedgerDelimited(accounts, records, '\t'))
-          writeEntry("holdings_summary.csv", encodeHoldingsCsv(accounts, records, quotes))
-          writeEntry("accounts.csv", encodeAccountsCsv(accounts))
-          val manifest =
-            """
-            app=LedgeX
-            format=ZIP_BUNDLE_V1
-            exportedAtIso=${formatIsoDateTime(nowMillis)}
-            exportedAtMillis=$nowMillis
-            currency=${settings.currencySymbol}
-            accountsCount=${accounts.size}
-            recordsCount=${records.size}
-            quotesCount=${quotes.size}
-            """.trimIndent()
-          writeEntry("manifest.txt", manifest)
+          if (encryptedJsonOverride != null) {
+            writeEntry("portfolio.enc.json", encryptedJsonOverride)
+            val manifest =
+              """
+              app=LedgeX
+              format=ZIP_ENCRYPTED_BUNDLE_V1
+              encrypted=true
+              cipher=AES-256-GCM
+              lockType=${encryptionNoteLockType?.name ?: VaultLockType.PASSCODE.name}
+              exportedAtIso=${formatIsoDateTime(nowMillis)}
+              exportedAtMillis=$nowMillis
+              """.trimIndent()
+            writeEntry("manifest.txt", manifest)
+          } else {
+            writeEntry("portfolio.json", encodeJson(settings, accounts, records, quotes, nowMillis))
+            writeEntry("ledger.csv", encodeLedgerDelimited(accounts, records, ','))
+            writeEntry("ledger.tsv", encodeLedgerDelimited(accounts, records, '\t'))
+            writeEntry("holdings_summary.csv", encodeHoldingsCsv(accounts, records, quotes))
+            writeEntry("accounts.csv", encodeAccountsCsv(accounts))
+            val manifest =
+              """
+              app=LedgeX
+              format=ZIP_BUNDLE_V1
+              encrypted=false
+              exportedAtIso=${formatIsoDateTime(nowMillis)}
+              exportedAtMillis=$nowMillis
+              currency=${settings.currencySymbol}
+              accountsCount=${accounts.size}
+              recordsCount=${records.size}
+              quotesCount=${quotes.size}
+              """.trimIndent()
+            writeEntry("manifest.txt", manifest)
+          }
         }
         baos.toByteArray()
       }
@@ -315,13 +343,20 @@ object PortfolioBackupCodec {
     val text = bytes.toString(Charsets.UTF_8).trim().removePrefix("\uFEFF")
     require(text.isNotEmpty()) { "Backup file contains no readable data." }
     return if (text.startsWith("{")) {
-      DecodedBackupPayload.FullJsonSnapshot(text)
+      if (VaultCryptoEngine.isEncryptedBackupEnvelope(text)) {
+        val lockType =
+          VaultCryptoEngine.parseEnvelopeHeader(text)?.lockType ?: VaultLockType.PASSCODE
+        DecodedBackupPayload.EncryptedEnvelope(text, lockType)
+      } else {
+        DecodedBackupPayload.FullJsonSnapshot(text)
+      }
     } else {
       decodeDelimitedRecords(text)
     }
   }
 
   private fun decodeZipBundle(bytes: ByteArray): DecodedBackupPayload {
+    var encryptedJsonContent: String? = null
     var jsonContent: String? = null
     var csvContent: String? = null
     var tsvContent: String? = null
@@ -333,8 +368,15 @@ object PortfolioBackupCodec {
           val name = entry.name.substringAfterLast('/').lowercase(Locale.US)
           val data = zis.readBytes().toString(Charsets.UTF_8).trim().removePrefix("\uFEFF")
           when {
-            name == "portfolio.json" || name.endsWith(".json") ->
-              if (jsonContent == null && data.startsWith("{")) jsonContent = data
+            name == "portfolio.enc.json" || name == "portfolio.json" || name.endsWith(".json") -> {
+              if (data.startsWith("{")) {
+                if (VaultCryptoEngine.isEncryptedBackupEnvelope(data)) {
+                  if (encryptedJsonContent == null) encryptedJsonContent = data
+                } else if (jsonContent == null) {
+                  jsonContent = data
+                }
+              }
+            }
             name == "ledger.csv" || (name.endsWith(".csv") && !name.contains("holdings") && !name.contains("accounts")) ->
               if (csvContent == null) csvContent = data
             name == "ledger.tsv" || name.endsWith(".tsv") ->
@@ -345,10 +387,14 @@ object PortfolioBackupCodec {
       }
     }
 
+    encryptedJsonContent?.let { env ->
+      val lockType = VaultCryptoEngine.parseEnvelopeHeader(env)?.lockType ?: VaultLockType.PASSCODE
+      return DecodedBackupPayload.EncryptedEnvelope(env, lockType)
+    }
     jsonContent?.let { return DecodedBackupPayload.FullJsonSnapshot(it) }
     csvContent?.let { return decodeDelimitedRecords(it) }
     tsvContent?.let { return decodeDelimitedRecords(it) }
-    throw IllegalArgumentException("ZIP archive does not contain portfolio.json, ledger.csv, or ledger.tsv.")
+    throw IllegalArgumentException("ZIP archive does not contain portfolio.enc.json, portfolio.json, ledger.csv, or ledger.tsv.")
   }
 
   fun decodeDelimitedRecords(text: String): DecodedBackupPayload.TabularRecords {

@@ -9,7 +9,7 @@ LedgeX is an **offline-first** personal investment ledger and portfolio tracker 
 All personal portfolio records and app settings are stored in local app storage:
 
 - **Room SQLite Database**: Brokerage accounts, Buy/Sell/Deposit/Withdraw/Dividend records, fees, notes, cached stock directories, and market quotes.
-- **SharedPreferences (`stockfolio_prefs`, `stockfolio_secure_backup`)**: UI theme, navigation bar style, app lock toggle, optional Market Brief schedule, update check preferences, and remote backup settings.
+- **SharedPreferences (`ledgex_prefs`, `ledgex_secure_backup`)**: UI theme, navigation bar style, app lock toggle, optional Market Brief schedule, update check preferences, and remote backup settings.
 - **Android Keystore (`SecureBackupCredentialStore`)**: If you configure Nextcloud, WebDAV, or Custom HTTP backup sync, your server password or bearer token is encrypted locally using Android Keystore (`AES/GCM/NoPadding`) before being written to SharedPreferences.
 
 LedgeX does **not** send your holdings, transactions, balances, or portfolio history to any developer-controlled server.

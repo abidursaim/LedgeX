@@ -50,6 +50,7 @@ enum class EquityChartStyle(val label: String) {
 
 enum class ColorThemePreset(val label: String, val previewHex: Long) {
   DYNAMIC("Dynamic", 0xFF6750A4),
+  PURPLE("Purple", 0xFF7129E6),
   EMERALD("Emerald", 0xFF0A6847),
   OCEAN("Ocean", 0xFF0284C7),
   INDIGO("Indigo", 0xFF4F46E5),
@@ -58,7 +59,7 @@ enum class ColorThemePreset(val label: String, val previewHex: Long) {
 
   companion object {
     fun fromRaw(raw: String): ColorThemePreset =
-      entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: EMERALD
+      entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PURPLE
   }
 }
 
@@ -192,14 +193,14 @@ data class BrokerageAccount(
   val brokerName: String = "",
   val accountType: String = "Brokerage",
   val defaultFeePercent: Double = 0.0,
-  val colorHex: Long = 0xFF0A6847,
+  val colorHex: Long = 0xFF7129E6,
   val createdAtMillis: Long = 0L,
 )
 
 data class UserPortfolioSettings(
   val currencySymbol: String = "৳",
   val themeMode: String = ThemeMode.SYSTEM.name,
-  val colorTheme: String = ColorThemePreset.EMERALD.name,
+  val colorTheme: String = ColorThemePreset.PURPLE.name,
   val fontPreset: String = FontPreset.JAKARTA.name,
   val categories: List<String> = DEFAULT_SHARE_CATEGORIES,
   val markets: List<String> = DEFAULT_MARKETS,

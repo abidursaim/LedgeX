@@ -1,0 +1,11 @@
+LedgeX v4.0 — Major Release
+
+Encryption Vault & Encrypted Backups
+- Added AES-256-GCM end-to-end encryption for Room database records, brokerage accounts, settings, and live quotes (LXV1 field sealing + column scrubbing).
+- Choose between Passcode/Passphrase, 12-Word Recovery Phrase (Proton style), or 64-Char Encryption Key (WhatsApp style) derived via PBKDF2-HMAC-SHA256.
+- Optional Biometric Quick-Unlock backed by AndroidKeyStore; auto-locks and masks home widgets when backgrounded.
+- Exported JSON, ZIP, local auto-backups, and Nextcloud/WebDAV/HTTP backups use AES-256-GCM envelopes (LXENC1) with a Decrypt & Restore prompt on recovery.
+
+One-Tap In-App Updates & CI Build Fixes
+- Added one-tap Update Now downloader, APK verification, and Android installer handoff for GitHub Releases alongside consistent APK signing.
+- Fixed GitHub Actions workflow artifact uploads and release asset replacement.

@@ -41,7 +41,7 @@ data class AppDesignTokens(
 val LocalDesignTokens = staticCompositionLocalOf { AppDesignTokens() }
 
 object ThemePreferences {
-  private const val PREFS_NAME = "stockfolio_prefs"
+  private const val PREFS_NAME = "ledgex_prefs"
   private const val KEY_SELECTED_THEME = "selected_theme_style"
 
   fun readSelectedTheme(context: Context): AppThemeStyle {

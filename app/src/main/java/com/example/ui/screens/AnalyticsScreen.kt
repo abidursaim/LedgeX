@@ -61,8 +61,9 @@ import com.example.ui.components.CashVsInvestedBar
 import com.example.ui.components.DonutSlice
 import com.example.ui.components.EquityCurveChart
 import com.example.ui.components.adaptivePillShape
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
+import java.util.Locale
 import kotlin.math.abs
 
 private enum class AllocationBreakdownMode(val label: String) {
@@ -83,7 +84,7 @@ fun AnalyticsScreen(
 ) {
   val analytics = state.analytics
   val currency = state.settings.currencySymbol
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val listState = rememberLazyListState()
   var allocationMode by remember { mutableStateOf(AllocationBreakdownMode.CATEGORY) }
   var holdingPnLFilter by remember { mutableStateOf(HoldingPnLFilter.ALL) }
@@ -627,7 +628,7 @@ fun AnalyticsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
                   Text(
-                    text = "${String.format("%.1f", deploymentPct)}% Deployed • ${String.format("%.1f", cashReservePct)}% Cash",
+                    text = "${String.format(Locale.US, "%.1f", deploymentPct)}% Deployed • ${String.format(Locale.US, "%.1f", cashReservePct)}% Cash",
                     style = MaterialTheme.typography.labelMedium.tabularMono(),
                     fontWeight = FontWeight.SemiBold,
                   )
@@ -644,19 +645,19 @@ fun AnalyticsScreen(
                 label = "Largest Position Weight",
                 value =
                   if (sortedHoldingsByVal.isNotEmpty())
-                    "${sortedHoldingsByVal.first().symbol} (${String.format("%.1f", top1SharePct)}%)"
+                    "${sortedHoldingsByVal.first().symbol} (${String.format(Locale.US, "%.1f", top1SharePct)}%)"
                   else "—",
                 valueColor = concentrationColor,
               )
               AnalyticsLineRow(
                 label = "Top 3 Holdings Share",
                 value =
-                  if (sortedHoldingsByVal.isNotEmpty()) "${String.format("%.1f", top3SharePct)}%"
+                  if (sortedHoldingsByVal.isNotEmpty()) "${String.format(Locale.US, "%.1f", top3SharePct)}%"
                   else "—",
               )
               AnalyticsLineRow(
                 label = "Fee Drag on Trade Volume",
-                value = "${String.format("%.2f", feeDragVolumePct)}%",
+                value = "${String.format(Locale.US, "%.2f", feeDragVolumePct)}%",
                 valueColor = financial.feeAccent,
               )
               AnalyticsLineRow(
@@ -720,7 +721,7 @@ fun AnalyticsScreen(
                         fontWeight = FontWeight.Bold,
                       )
                       Text(
-                        text = "${String.format("%.1f", weightPct)}%",
+                        text = "${String.format(Locale.US, "%.1f", weightPct)}%",
                         style = MaterialTheme.typography.labelMedium.tabularMono(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                       )
@@ -800,7 +801,7 @@ fun AnalyticsScreen(
                   value =
                     when {
                       profitFactor.isInfinite() -> "∞ (All Wins)"
-                      profitFactor > 0.0 -> String.format("%.2fx", profitFactor)
+                      profitFactor > 0.0 -> String.format(Locale.US, "%.2fx", profitFactor)
                       else -> "0.00x"
                     },
                   valueColor =
@@ -1026,7 +1027,7 @@ private fun PositionPerformanceCard(
   isClosed: Boolean,
   onClick: () -> Unit,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val primaryPnL = if (isClosed) position.realizedPnL else position.unrealizedPnL
   val statusBg =
     when {

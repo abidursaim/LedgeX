@@ -560,7 +560,15 @@ class StockExchangeParserTest {
       com.example.model.ColorThemePreset.fromRaw("DYNAMIC"),
     )
     assertEquals(
+      com.example.model.ColorThemePreset.PURPLE,
+      com.example.model.ColorThemePreset.fromRaw("PURPLE"),
+    )
+    assertEquals(
       com.example.model.ColorThemePreset.EMERALD,
+      com.example.model.ColorThemePreset.fromRaw("EMERALD"),
+    )
+    assertEquals(
+      com.example.model.ColorThemePreset.PURPLE,
       com.example.model.ColorThemePreset.fromRaw("UNKNOWN_PRESET"),
     )
   }

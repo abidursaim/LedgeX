@@ -26,7 +26,7 @@ jobs:
         run: |
           GRADLE_VERSION=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)
           if [ -z "$GRADLE_VERSION" ]; then
-            GRADLE_VERSION="3.2.1"
+            GRADLE_VERSION=$(tr -d '[:space:]' < VERSION 2>/dev/null || echo "3.2.1")
           fi
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION_TAG="${GITHUB_REF#refs/tags/}"
@@ -35,7 +35,7 @@ jobs:
           fi
           echo "version_name=${GRADLE_VERSION}" >> "$GITHUB_OUTPUT"
           echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
-          echo "Resolved release version: ${VERSION_TAG}"
+          echo "Resolved release version: ${VERSION_TAG} (versionName=${GRADLE_VERSION})"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -46,29 +46,40 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Install Android SDK
+      - name: Install Android SDK components
         run: |
-          sdkmanager "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
 
-      - name: Generate debug keystore
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Restore or generate debug keystore
         run: |
           if [ ! -f debug.keystore ]; then
-            keytool -genkeypair \
-              -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+            if [ -f debug.keystore.base64 ]; then
+              echo "Restoring persistent signing keystore from debug.keystore.base64"
+              tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            else
+              echo "Generating fallback debug keystore"
+              keytool -genkeypair \
+                -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
+          keytool -list -keystore debug.keystore -storepass android >/dev/null
 
       - name: Run unit tests
         run: |
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest
+          ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build signed installable APK
         env:
@@ -81,18 +92,21 @@ jobs:
           OUT_APK="dist/LedgeX-${{ steps.meta.outputs.version_tag }}.apk"
 
           if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ] && [ -n "${KEY_PASSWORD}" ]; then
-            echo "${KEYSTORE_BASE64}" | base64 --decode > release.jks
+            echo "${KEYSTORE_BASE64}" | tr -d '\r\n' | base64 -d > release.jks
             export KEYSTORE_PATH="${PWD}/release.jks"
           fi
 
-          ./gradlew assembleRelease
+          ./gradlew assembleRelease --no-daemon
 
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            cp app/build/outputs/apk/release/app-release.apk "${OUT_APK}"
-          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+          BUILT_SIGNED=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*-unsigned.apk' | head -n 1)
+          BUILT_UNSIGNED=$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*-unsigned.apk' | head -n 1)
+
+          if [ -n "${BUILT_SIGNED}" ] && [ -f "${BUILT_SIGNED}" ]; then
+            cp "${BUILT_SIGNED}" "${OUT_APK}"
+          elif [ -n "${BUILT_UNSIGNED}" ] && [ -f "${BUILT_UNSIGNED}" ]; then
             APKSIGNER="${ANDROID_HOME}/build-tools/36.0.0/apksigner"
             ZIPALIGN="${ANDROID_HOME}/build-tools/36.0.0/zipalign"
-            "${ZIPALIGN}" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/app-release-aligned.apk
+            "${ZIPALIGN}" -f -p 4 "${BUILT_UNSIGNED}" app/build/outputs/apk/release/app-release-aligned.apk
             "${APKSIGNER}" sign \
               --ks debug.keystore \
               --ks-pass pass:android \
@@ -101,12 +115,24 @@ jobs:
               --out "${OUT_APK}" \
               app/build/outputs/apk/release/app-release-aligned.apk
           else
-            echo "No release APK output found!" >&2
+            echo "No release APK output found in app/build/outputs/apk/release!" >&2
+            ls -la app/build/outputs/apk/release || true
             exit 1
           fi
 
           rm -f release.jks
+          ls -lh "${OUT_APK}"
           "${ANDROID_HOME}/build-tools/36.0.0/apksigner" verify --verbose "${OUT_APK}"
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LedgeX-${{ steps.meta.outputs.version_tag }}-apk
+          path: |
+            dist/*.apk
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Create or update GitHub Release
         env:
@@ -114,11 +140,25 @@ jobs:
         run: |
           TAG="${{ steps.meta.outputs.version_tag }}"
           APK="dist/LedgeX-${TAG}.apk"
+          APK_BASENAME=$(basename "${APK}")
+          echo "Publishing ${APK} to release ${TAG}..."
+
           if gh release view "${TAG}" >/dev/null 2>&1; then
+            # Replace matching APK and remove any stale differently-named APK assets
+            OLD_APKS=$(gh release view "${TAG}" --json assets --jq '.assets[].name' | grep -E '\.apk$' || true)
+            for ASSET in ${OLD_APKS}; do
+              if [ "${ASSET}" != "${APK_BASENAME}" ]; then
+                echo "Removing stale APK asset ${ASSET} from ${TAG}"
+                gh release delete-asset "${TAG}" "${ASSET}" --yes || true
+              fi
+            done
             gh release upload "${TAG}" "${APK}" --clobber
+            gh release edit "${TAG}" --draft=false --latest || true
           else
             gh release create "${TAG}" "${APK}" \
               --title "LedgeX ${TAG}" \
               --generate-notes \
+              --latest \
               --target "${GITHUB_SHA}"
           fi
+          gh release view "${TAG}" --json tagName,url,assets

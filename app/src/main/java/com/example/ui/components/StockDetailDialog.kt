@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.HistoricalPriceBar
 import com.example.model.StockCatalogItem
 import com.example.ui.FormatUtils
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
 
 @Composable
@@ -56,7 +56,7 @@ fun StockDetailInspectDialog(
       }
     },
     text = {
-      val financial = StockFolioThemeTokens.financial
+      val financial = LedgexThemeTokens.financial
       Column(
         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),

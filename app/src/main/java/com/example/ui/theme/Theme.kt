@@ -32,7 +32,7 @@ val ExpressiveShapes =
     extraLarge = RoundedCornerShape(32.dp),
   )
 
-object StockFolioThemeTokens {
+object LedgexThemeTokens {
   val financial: FinancialColors
     @Composable @ReadOnlyComposable get() = LocalFinancialColors.current
 
@@ -76,9 +76,9 @@ private fun animatedColorScheme(target: ColorScheme): ColorScheme {
 }
 
 @Composable
-fun StockFolioTheme(
+fun LedgexTheme(
   themeMode: ThemeMode = ThemeMode.SYSTEM,
-  colorTheme: ColorThemePreset = ColorThemePreset.EMERALD,
+  colorTheme: ColorThemePreset = ColorThemePreset.PURPLE,
   fontPreset: FontPreset = FontPreset.JAKARTA,
   themeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
   content: @Composable () -> Unit,

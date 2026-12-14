@@ -12,8 +12,6 @@ object FormatUtils {
   private val compactOneFormat = DecimalFormat("0.#")
   private val qtyFormat = DecimalFormat("#,##0.####")
   private val pctFormat = DecimalFormat("0.00")
-  private val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-  private val dateTimeFormat = SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault())
 
   private fun formattedSymbolPrefix(symbol: String): String {
     val trimmed = symbol.trim()
@@ -63,8 +61,8 @@ object FormatUtils {
   }
 
   fun formatDate(millis: Long): String =
-    if (millis > 0L) synchronized(dateFormat) { dateFormat.format(Date(millis)) } else "—"
+    if (millis > 0L) SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(millis)) else "—"
 
   fun formatDateTime(millis: Long): String =
-    if (millis > 0L) synchronized(dateTimeFormat) { dateTimeFormat.format(Date(millis)) } else "—"
+    if (millis > 0L) SimpleDateFormat("MMM d, yyyy • h:mm a", Locale.getDefault()).format(Date(millis)) else "—"
 }

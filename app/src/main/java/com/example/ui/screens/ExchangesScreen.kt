@@ -87,7 +87,7 @@ import com.example.model.StockCatalogItem
 import com.example.ui.FormatUtils
 import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.StockDetailInspectDialog
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
 
 @Composable
@@ -992,7 +992,7 @@ private fun CatalogStockRow(
   onInspect: () -> Unit,
   onBuy: () -> Unit,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   AppCard(
     onClick = onInspect,
     materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,

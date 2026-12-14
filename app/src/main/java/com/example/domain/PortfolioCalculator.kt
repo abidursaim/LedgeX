@@ -167,14 +167,18 @@ object PortfolioCalculator {
       holdingsMap.values.map { h ->
         val manualQuoteObj = quoteMap[h.key]?.takeIf { it.currentPrice > 0.0 }
         val latestMarketObj = latestMarketMap[h.key]?.takeIf { it.currentPrice > 0.0 }
-        val useMarketQuote =
-          latestMarketObj != null &&
-            (manualQuoteObj == null || latestMarketObj.updatedAtMillis > manualQuoteObj.updatedAtMillis)
-        val manualQuote = if (!useMarketQuote) manualQuoteObj?.currentPrice else null
+        val chosenMarketPrice =
+          if (
+            latestMarketObj != null &&
+              (manualQuoteObj == null || latestMarketObj.updatedAtMillis > manualQuoteObj.updatedAtMillis)
+          ) {
+            latestMarketObj.currentPrice
+          } else null
+        val manualQuote = if (chosenMarketPrice == null) manualQuoteObj?.currentPrice else null
         val avgBuy = if (h.sharesHeld > 0.000001) h.totalCostBasis / h.sharesHeld else 0.0
         val effectivePrice =
           when {
-            useMarketQuote -> latestMarketObj!!.currentPrice
+            chosenMarketPrice != null -> chosenMarketPrice
             manualQuote != null -> manualQuote
             h.latestTradePrice > 0.0 -> h.latestTradePrice
             else -> avgBuy

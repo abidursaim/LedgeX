@@ -23,9 +23,9 @@ import com.example.model.ColorThemePreset
 import com.example.model.FontPreset
 import com.example.model.NavbarStyle
 import com.example.model.ThemeMode
+import com.example.ui.LedgexApp
 import com.example.ui.PortfolioViewModel
-import com.example.ui.StockFolioApp
-import com.example.ui.theme.StockFolioTheme
+import com.example.ui.theme.LedgexTheme
 import com.example.ui.theme.ThemePreferences
 import com.example.widget.BaseLedgexWidgetProvider
 import com.example.widget.LedgexWidgetsUpdater
@@ -38,12 +38,12 @@ class MainActivity : FragmentActivity() {
     enableEdgeToEdge()
     widgetDestinationState = intent?.getStringExtra(BaseLedgexWidgetProvider.EXTRA_NAV_DESTINATION)
 
-    val prefs = applicationContext.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = applicationContext.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     val initialTheme =
       ThemeMode.fromRaw(prefs.getString("theme_mode", ThemeMode.SYSTEM.name) ?: ThemeMode.SYSTEM.name)
     val initialColorTheme =
       ColorThemePreset.fromRaw(
-        prefs.getString("color_theme", ColorThemePreset.EMERALD.name) ?: ColorThemePreset.EMERALD.name
+        prefs.getString("color_theme", ColorThemePreset.PURPLE.name) ?: ColorThemePreset.PURPLE.name
       )
     val initialFontPreset =
       FontPreset.fromRaw(
@@ -63,8 +63,11 @@ class MainActivity : FragmentActivity() {
         ?: CountrySuggestionsCatalog.detectBestRegion(applicationContext).countryCode
 
     val initialAppLockEnabled = prefs.getBoolean("app_lock_enabled", false)
-    if (initialAppLockEnabled) {
+    val initialBlockScreenshots = prefs.getBoolean("block_screenshots_enabled", false)
+    if (initialBlockScreenshots) {
       window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    } else {
+      window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 
     setContent {
@@ -72,8 +75,9 @@ class MainActivity : FragmentActivity() {
       var activeColorTheme by remember { mutableStateOf(initialColorTheme) }
       var activeFontPreset by remember { mutableStateOf(initialFontPreset) }
       var activeThemeStyle by remember { mutableStateOf(initialThemeStyle) }
+      var activeBlockScreenshots by remember { mutableStateOf(initialBlockScreenshots) }
 
-      StockFolioTheme(
+      LedgexTheme(
         themeMode = activeThemeMode,
         colorTheme = activeColorTheme,
         fontPreset = activeFontPreset,
@@ -93,9 +97,19 @@ class MainActivity : FragmentActivity() {
               }
           )
 
-        StockFolioApp(
+        LedgexApp(
           viewModel = viewModel,
           initialAppLockEnabled = initialAppLockEnabled,
+          blockScreenshots = activeBlockScreenshots,
+          onBlockScreenshotsChange = { enabled ->
+            activeBlockScreenshots = enabled
+            prefs.edit().putBoolean("block_screenshots_enabled", enabled).apply()
+            if (enabled) {
+              window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+              window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+          },
           initialNavbarStyle = initialNavbarStyle,
           initialHideBarsOnScroll = initialHideBarsOnScroll,
           initialDevUnlocked = initialDevUnlocked,
@@ -137,11 +151,6 @@ class MainActivity : FragmentActivity() {
           },
           onAppLockResolved = { appLockEnabled ->
             prefs.edit().putBoolean("app_lock_enabled", appLockEnabled).apply()
-            if (appLockEnabled) {
-              window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            } else {
-              window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            }
           },
         )
       }

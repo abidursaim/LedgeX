@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun RoundStockFolioLogo(
+fun RoundLedgexLogo(
   size: Dp = 40.dp,
   borderColor: Color = MaterialTheme.colorScheme.outlineVariant,
   iconPreset: String = "default",
@@ -85,25 +85,18 @@ fun RoundStockFolioLogo(
           modifier = Modifier.size(size * 0.92f),
         )
       } else {
+        val adaptiveDiscColor =
+          if (tokens.isDark) Color(0xFF11151E) else Color(0xFFFAFAFA)
         Box(
           contentAlignment = Alignment.Center,
           modifier =
-            Modifier.fillMaxSize()
-              .background(
-                Brush.linearGradient(
-                  colors =
-                    listOf(
-                      colorScheme.primaryContainer,
-                      colorScheme.secondaryContainer,
-                    )
-                )
-              ),
+            Modifier.fillMaxSize().background(adaptiveDiscColor),
         ) {
-          Icon(
-            painter = painterResource(id = option.foregroundRes),
+          Image(
+            painter = painterResource(id = com.example.R.drawable.ic_ledgex_brand_mark),
             contentDescription = "LedgeX logo",
-            tint = colorScheme.onPrimaryContainer,
-            modifier = Modifier.size(size * 0.68f),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(size * 0.72f),
           )
         }
       }
@@ -204,7 +197,7 @@ fun AppOpeningSplashOverlay(
               },
         ) {
           Box(contentAlignment = Alignment.Center) {
-            RoundStockFolioLogo(
+            RoundLedgexLogo(
               size = 104.dp,
               borderColor = colorScheme.primary.copy(alpha = 0.45f),
               iconPreset = iconPreset,

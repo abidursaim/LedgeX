@@ -32,7 +32,7 @@ object LedgexWidgetsUpdater {
       val ids = manager.getAppWidgetIds(component)
       if (ids != null && ids.isNotEmpty()) {
         if (clazz == HoldingsListWidgetProvider::class.java && notifyListData) {
-          manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_holdings_listview)
+          notifyWidgetListDataChanged(manager, ids)
         }
         val updateIntent =
           Intent(appCtx, clazz).apply {
@@ -48,5 +48,10 @@ object LedgexWidgetsUpdater {
         }
       }
     }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun notifyWidgetListDataChanged(manager: AppWidgetManager, widgetIds: IntArray) {
+    manager.notifyAppWidgetViewDataChanged(widgetIds, R.id.widget_holdings_listview)
   }
 }

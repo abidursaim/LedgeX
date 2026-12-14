@@ -413,12 +413,13 @@ object CountrySuggestionsCatalog {
     profiles.firstOrNull { it.countryCode.equals(cleanCode, ignoreCase = true) }?.let {
       return it
     }
+    val regionLocale = runCatching { Locale.Builder().setRegion(cleanCode).build() }.getOrNull()
     val displayCountry =
-      runCatching { Locale("", cleanCode).getDisplayCountry(locale) }
-        .getOrNull()
+      regionLocale
+        ?.getDisplayCountry(locale)
         ?.takeIf { it.isNotBlank() && !it.equals(cleanCode, true) }
         ?: "International"
-    val localeCurrency = CurrencyCatalog.resolveLocaleCurrency(Locale("", cleanCode))
+    val localeCurrency = CurrencyCatalog.resolveLocaleCurrency(regionLocale ?: locale)
     return CountryMarketProfile(
       countryCode = cleanCode,
       countryName = displayCountry,

@@ -128,7 +128,7 @@ import com.example.ui.components.adaptivePillShape
 import com.example.ui.components.adaptiveShape
 import com.example.ui.components.komiHardShadow
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -269,7 +269,7 @@ fun LedgerScreen(
 
   val currency = state.settings.currencySymbol
   val analytics = state.analytics
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
 
   val accountNamesById =
     remember(state.accounts) { state.accounts.associate { it.id to it.name } }
@@ -1296,7 +1296,7 @@ private fun LedgerDetailCard(
   onDelete: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val tokens = LocalDesignTokens.current
   val isFluent = tokens.style == AppThemeStyle.FLUENT
   val type = record.recordType
@@ -1718,7 +1718,7 @@ private fun LedgerHoldingPnLCard(
   onSell: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val pnlColor =
     when {
       holding.isInProfit -> financial.gain

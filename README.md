@@ -11,15 +11,16 @@ Track your investments. Understand your portfolio. Keep control of your financia
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-3.2.1-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX/releases)
+[![Version](https://img.shields.io/badge/version-4.1-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX-/releases)
+[![Encryption](https://img.shields.io/badge/vault-AES--256--GCM-6D28D9?style=for-the-badge)](#-privacy-app-lock--backup-encryption)
 [![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android-orange?style=for-the-badge)](https://developer.android.com/)
 [![Language](https://img.shields.io/badge/language-Kotlin-purple?style=for-the-badge)](https://kotlinlang.org/)
 
 <br/>
 
-<a href="https://github.com/abidursaim/LedgeX/releases">
-  <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-2563EB?style=for-the-badge" alt="Download Latest Release"/>
+<a href="https://github.com/abidursaim/LedgeX-/releases">
+  <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-6D28D9?style=for-the-badge" alt="Download Latest Release"/>
 </a>
 
 <br/><br/>
@@ -93,16 +94,15 @@ Understand your investment performance through detailed calculations.
 | Equity Curve | Portfolio value over time with Line & Bar chart modes and Equity vs. Deposits legend |
 | Allocation | Market and category distribution |
 
-### 🔐 Privacy & Security
+### 🔐 Privacy, App Lock & Backup Encryption
 
-Your financial records should remain under your control.
+Your portfolio stays private on-device while exported files stay unreadable without your key.
 
-- On-device Room Database storage.
-- Biometric application lock.
-- Screen capture protection.
-- Launcher icon and application title disguise.
-- Masked portfolio balances in home-screen widgets with protective auto-cover timeout.
-- Optional self-hosted Nextcloud, WebDAV, and custom REST backup sync.
+- **Backup-Only AES-256-GCM Encryption (`LXENC1`)**: Protects all exported and synced backup files (`JSON`, `CSV`, `TSV`, `ZIP`, scheduled local auto-backups, and Nextcloud/WebDAV uploads) using **AES-256-GCM** with **PBKDF2-HMAC-SHA256** (`60,000` iterations). Set your key once—future exports encrypt automatically, and restoring prompts **once** without ever exposing plaintext records inside raw backup files.
+- **Three Key Formats With Dedicated Grids**: Choose a **Passcode/Passphrase**, a **Seedvault-style 12-Word Phrase** (12 numbered boxes with wordlist autocomplete chips), or a **WhatsApp-style 64-Char Hex Key** (4×4 grid of 16 4-character hex blocks).
+- **Separate Biometric App Lock**: App Lock (Face Unlock, Fingerprint, or Device PIN) works independently of Backup Encryption, so you never have to re-enter your backup key just to open the app or view home-screen widgets.
+- **Opt-In Screen Capture Shield (`FLAG_SECURE`)**: Optional switch in **Settings → Security & App Lock** to block screenshots, screen recordings, and Recents thumbnails on physical devices without blacking out virtual displays.
+- **Masked home-screen widgets** with tap-to-reveal and protective auto-cover timeout, plus stealth launcher icon / title disguise.
 
 ### 🎨 Customizable Interface
 
@@ -116,6 +116,8 @@ Choose from three distinct visual experiences with dynamic accent adaptation.
 
 Additional customization:
 
+- **LX Purple Signature Palette**: Opens in the indigo-violet-gold **Purple** color theme matching the `LX` emblem, with switchable `Material You Dynamic`, `Emerald`, `Ocean`, `Indigo`, `Amber`, and `Crimson` presets.
+- **Adaptive Dynamic `LX` App Icon**: Automatically shifts between off-white (`#FAFAFA`) in system Light mode and deep slate (`#11151E`) in system Dark mode via `mipmap-night-anydpi-v26`, and applies Android 13+ **Material You** monochrome theming **on the home screen only** while keeping the Light/Dark full-color emblem in the App Drawer and Settings.
 - Custom font presets & dynamic color adaptation across Material 3 and Komi Retro.
 - Solid floating navigation bar styles (Docked Bar, Centered Floating Pill, and horizontal Right Pill).
 - Light, Dark, and System appearance modes.
@@ -127,21 +129,19 @@ Additional customization:
 - Automatic theme & accent matching (Material 3, Windows 11 Fluent, Komi Retro) with instant refresh on theme changes.
 - Masked balances by default with tap-to-reveal and protective auto-cover timeout.
 
-### ☁️ Backup & Recovery
+### ☁️ Encrypted Backup & Recovery
 
-LedgeX supports both manual portable backups and scheduled local snapshots without requiring cloud accounts:
+LedgeX supports portable encrypted backups and scheduled local snapshots without requiring cloud accounts:
 
-- **Manual Export & Restore (Storage Access Framework)**: Export your portfolio (`accounts`, `records`, `quotes`, and non-secret `settings`) to **JSON**, **CSV**, **TSV**, or **ZIP** via Android's document picker (`CreateDocument`) with no broad storage permissions required. Restore auto-detects JSON, CSV, TSV, and ZIP files (`OpenDocument`).
-- **Scheduled Local Folder Snapshots**: Pick any device or SD card folder (`OpenDocumentTree`) to automatically save `ledgex_auto_backup.json` on your chosen schedule (`LocalAutoBackupManager`).
-- **Optional Remote Sync**: User-configured Nextcloud, WebDAV, or Custom HTTP (`PUT`/`GET`) synchronization of `ledgex_backup.json`, with credentials encrypted locally using Android Keystore (`AES/GCM/NoPadding`).
+- **Zero-Plaintext Encrypted Export & Restore (Storage Access Framework)**: Export your portfolio to **JSON**, **CSV**, **TSV**, or **ZIP** via Android's document picker (`CreateDocument`) with no broad storage permissions required. Once a backup key is set, **all formats** (including CSV, TSV, ZIP, local auto-backups, and remote uploads) are sealed in **AES-256-GCM** (`LXENC1`) envelopes, prompting once via **Decrypt & Restore** (using the 12-box Seedvault or 16-block WhatsApp grid when applicable).
+- **Scheduled Local Folder Snapshots**: Pick any device or SD card folder (`OpenDocumentTree`) to automatically save encrypted `ledgex_auto_backup.json` snapshots on your chosen schedule (`LocalAutoBackupManager`).
+- **Optional Remote Sync**: User-configured Nextcloud, WebDAV, or Custom HTTP (`PUT`/`GET`) synchronization of encrypted backups, with server credentials encrypted locally using Android Keystore (`AES/GCM/NoPadding`).
 
-### 🔄 Updates & Notifications
+### 🔄 In-App Self-Updater & Notifications
 
-- GitHub Releases update checker.
-- Atom feed fallback for API rate limits.
-- Direct release links.
-- Retry controls.
-- Scheduled portfolio performance notifications.
+- Opt-in GitHub Releases update checker with Atom feed fallback for API rate limits.
+- **One-Tap Update Now**: Downloads the signed GitHub Release APK, verifies signature compatibility, and launches Android's installer directly.
+- Retry controls and scheduled portfolio performance notifications.
 
 ### 🌍 Country-Aware Experience
 
@@ -189,7 +189,7 @@ LedgeX follows an **offline-first** architecture. See [PRIVACY.md](PRIVACY.md) f
 Network access is strictly used for:
 
 1. **Market Data Synchronization (Optional)**: Public exchange feeds (`old.dsebd.org`, `dse.com.bd`, `dsebd.org`, `cse.com.bd`, `nasdaqtrader.com`, `api.nasdaq.com`), individual ticker quote refresh (`query1.finance.yahoo.com`, `stooq.com`), or a user-configured exchange URL / relay proxy.
-2. **GitHub Releases Update Check (Opt-In)**: Checks `api.github.com` / `github.com` for newer releases only when triggered manually or if you opt into automatic checks in **Settings → About** (disabled by default; no APKs are auto-downloaded or silently installed).
+2. **GitHub Releases Update Checker & Optional One-Tap Installer (Opt-In)**: Checks `api.github.com` / `github.com` for newer releases only when triggered manually or if you opt into automatic checks in **Settings → About** (disabled by default; APK downloads happen strictly when you tap **Update Now**).
 3. **Remote Backup Sync (Optional & User-Configured)**: Uploads/downloads `ledgex_backup.json` strictly to the Nextcloud, WebDAV, or Custom HTTP URL you configure.
 4. **TLS AIA Intermediate Certificate Lookup**: Resolves missing intermediate X.509 certificates over HTTP from allowlisted public CA hosts in `network_security_config.xml` when verifying exchange HTTPS chains against Android's system trust store.
 
@@ -230,12 +230,12 @@ Network access is strictly used for:
 
 ### Download
 
-1. Visit the [LedgeX Releases](https://github.com/abidursaim/LedgeX/releases) page.
-2. Select the latest stable release (e.g., `v3.2`).
-3. Download the release APK (`LedgeX-v3.2.apk`).
-4. Install it on your Android device.
+1. Visit the [LedgeX Releases](https://github.com/abidursaim/LedgeX-/releases) page.
+2. Select the latest stable release (e.g., `v4.1`).
+3. Download the release APK (`LedgeX-v4.1.apk`).
+4. Install it on your Android device (or tap **Update Now** inside **Settings → About** once installed).
 
-You may need to enable installation from unknown sources. GitHub Actions CI (`.github/workflows/build-apk.yml`) builds a signed release APK when repository signing secrets (`KEYSTORE_BASE64`, `STORE_PASSWORD`, `KEY_PASSWORD`) are configured and publishes the release asset as `LedgeX-<tag>.apk`.
+You may need to enable installation from unknown sources. GitHub Actions CI (`.github/workflows/build-apk.yml`) builds a signed release APK, uploads a workflow artifact, and publishes the release asset as `LedgeX-<tag>.apk`.
 
 ### Build from Source
 
@@ -244,13 +244,13 @@ You may need to enable installation from unknown sources. GitHub Actions CI (`.g
 - **JDK 17** (matching `.github/workflows/build-apk.yml`; targets Java 11 bytecode).
 - **Android SDK** with `platforms;android-36.1` and `build-tools;36.0.0`.
 - **Git**.
-- Android Studio is optional; LedgeX can be built entirely from the command line using the Gradle Wrapper (`9.3.1`).
+- Optional local/CLI build setup; LedgeX can be built entirely from the command line using the Gradle Wrapper (`9.3.1`).
 
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/abidursaim/LedgeX.git
-cd LedgeX
+git clone https://github.com/abidursaim/LedgeX-.git
+cd LedgeX-
 ```
 
 **2. Build the debug APK (command line)**
@@ -335,9 +335,9 @@ R8 code shrinking and obfuscation are currently disabled in the release build co
 </details>
 
 <details>
-<summary><strong>4. Release Build & Platform Notes</strong></summary>
+<summary><strong>4. Resource Identifiers & Build Metadata</strong></summary>
 
-Some internal resource identifiers and build metadata follow Android Studio / Gradle template conventions.
+Some internal resource identifiers retain legacy package namespaces for uninterrupted upgrade compatibility.
 
 </details>
 
@@ -406,7 +406,7 @@ Third-party library licenses, bundled font licenses (SIL OFL 1.1), and copyright
 
 **Made in Bangladesh 🇧🇩**
 
-[GitHub](https://github.com/abidursaim) · [Repository](https://github.com/abidursaim/LedgeX) · [Releases](https://github.com/abidursaim/LedgeX/releases)
+[GitHub](https://github.com/abidursaim) · [Repository](https://github.com/abidursaim/LedgeX-) · [Releases](https://github.com/abidursaim/LedgeX-/releases)
 
 <br/>
 

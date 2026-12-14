@@ -138,4 +138,31 @@ class GitHubUpdateManagerTest {
     assertEquals("2026-12-10", parsed.publishedAt)
     assertEquals("https://github.com/abidursaim/LedgeX-/releases/tag/v2.9.0", parsed.htmlUrl)
   }
+
+  @Test
+  fun sanitizeApkFileName_stripsTraversalAndEnsuresApkExtension() {
+    assertEquals(
+      "LedgeX-v3.2.2.apk",
+      GitHubUpdateManager.sanitizeApkFileName("LedgeX-v3.2.2.apk", "v3.2.2"),
+    )
+    assertEquals(
+      "LedgeX-v3.2.2.apk",
+      GitHubUpdateManager.sanitizeApkFileName("../../evil/LedgeX-v3.2.2.apk", "v3.2.2"),
+    )
+    assertEquals(
+      "LedgeX-v3.2.2.apk",
+      GitHubUpdateManager.sanitizeApkFileName(null, "v3.2.2"),
+    )
+    assertEquals(
+      "custom_build.apk",
+      GitHubUpdateManager.sanitizeApkFileName("custom build", "v3.2.2"),
+    )
+  }
+
+  @Test
+  fun isZipArchiveHeader_detectsValidApkMagicBytes() {
+    assertTrue(GitHubUpdateManager.isZipArchiveHeader(byteArrayOf(0x50, 0x4B, 0x03, 0x04)))
+    assertFalse(GitHubUpdateManager.isZipArchiveHeader("<!DOCTYPE html>".toByteArray()))
+    assertFalse(GitHubUpdateManager.isZipArchiveHeader(byteArrayOf(0x50, 0x4B)))
+  }
 }

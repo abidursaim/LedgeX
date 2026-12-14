@@ -73,10 +73,11 @@ import com.example.model.TradeFeeMode
 import com.example.model.UserPortfolioSettings
 import com.example.ui.FormatUtils
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.Locale
 
 private fun formatPlainNumber(value: Double): String {
   if (value <= 0.0 || value.isNaN() || value.isInfinite()) return ""
@@ -120,7 +121,7 @@ fun RecordEntrySheet(
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   val currency = settings.currencySymbol
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
 
   var chosenAccountId by remember(editingRecord, selectedAccountId, accounts) {
     mutableStateOf(
@@ -565,7 +566,7 @@ fun RecordEntrySheet(
               AppFilterChip(
                 selected = false,
                 onClick = {
-                  cashAmountText = String.format("%.2f", cashBalance * pct)
+                  cashAmountText = String.format(Locale.US, "%.2f", cashBalance * pct)
                 },
                 label = { Text(if (pct == 1.0) "Max" else "${(pct * 100).toInt()}%") },
                 materialShape = RoundedCornerShape(100.dp),

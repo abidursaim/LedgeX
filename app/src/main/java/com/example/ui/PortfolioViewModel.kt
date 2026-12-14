@@ -4,11 +4,13 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.BackupImportResult
 import com.example.data.PortfolioRepository
 import com.example.data.backup.LocalAutoBackupManager
 import com.example.data.backup.RemoteBackupSyncManager
 import com.example.data.backup.SecureBackupCredentialStore
 import com.example.domain.PortfolioCalculator
+import com.example.security.VaultLockType
 import com.example.model.BackupFileFormat
 import com.example.model.BackupProviderType
 import com.example.model.BrokerageAccount
@@ -47,6 +49,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 data class PortfolioDashboardState(
   val settings: UserPortfolioSettings,
@@ -58,6 +61,12 @@ data class PortfolioDashboardState(
   val exchanges: List<ExchangeDatabase>,
   val totalCatalogCount: Int,
   val analytics: PortfolioAnalytics,
+)
+
+data class PendingEncryptedBackup(
+  val envelopeJson: String,
+  val lockType: VaultLockType,
+  val sourceLabel: String,
 )
 
 private data class AccountScopedInputs(
@@ -89,6 +98,15 @@ class PortfolioViewModel(
 
   private val _isRemoteBusy = MutableStateFlow(false)
   val isRemoteBusy: StateFlow<Boolean> = _isRemoteBusy.asStateFlow()
+
+  private val _pendingEncryptedBackup = MutableStateFlow<PendingEncryptedBackup?>(null)
+  val pendingEncryptedBackup: StateFlow<PendingEncryptedBackup?> = _pendingEncryptedBackup.asStateFlow()
+
+  private val _decryptBackupBusy = MutableStateFlow(false)
+  val decryptBackupBusy: StateFlow<Boolean> = _decryptBackupBusy.asStateFlow()
+
+  private val _decryptBackupError = MutableStateFlow<String?>(null)
+  val decryptBackupError: StateFlow<String?> = _decryptBackupError.asStateFlow()
 
   private val _catalogSearchQuery = MutableStateFlow("")
   val catalogSearchQuery: StateFlow<String> = _catalogSearchQuery.asStateFlow()
@@ -829,7 +847,7 @@ class PortfolioViewModel(
         .onSuccess {
           _bannerMessage.value =
             if (mode == TradeFeeMode.PERCENTAGE)
-              "Default fee set to ${String.format("%.2f", defaultPercent)}% on Buy & Sell"
+              "Default fee set to ${String.format(Locale.US, "%.2f", defaultPercent)}% on Buy & Sell"
             else "Default trade fee set to Fixed Amount"
         }
     }
@@ -1082,10 +1100,19 @@ class PortfolioViewModel(
               _bannerMessage.value = "No existing backup file found on ${provider.label}"
             } else {
               repository
-                .importPortfolioBackupJson(json)
-                .onSuccess { count ->
-                  repository.updateSettings(lastRemoteSyncMillis = System.currentTimeMillis())
-                  _bannerMessage.value = "Restored $count records from ${provider.label}"
+                .importPortfolioBackupJsonResult(json)
+                .onSuccess { res ->
+                  when (res) {
+                    is BackupImportResult.Imported -> {
+                      repository.updateSettings(lastRemoteSyncMillis = System.currentTimeMillis())
+                      _bannerMessage.value = "Restored ${res.recordCount} records from ${provider.label}"
+                    }
+                    is BackupImportResult.NeedsPassphrase -> {
+                      _decryptBackupError.value = null
+                      _pendingEncryptedBackup.value =
+                        PendingEncryptedBackup(res.envelopeJson, res.lockType, provider.label)
+                    }
+                  }
                 }
                 .onFailure { e ->
                   _bannerMessage.value = e.localizedMessage ?: "Failed to parse backup file"
@@ -1138,13 +1165,75 @@ class PortfolioViewModel(
       try {
         repository
           .importBackupFromUri(context, uri)
-          .onSuccess { count ->
-            _bannerMessage.value = "Imported $count records from backup file"
+          .onSuccess { res ->
+            when (res) {
+              is BackupImportResult.Imported ->
+                _bannerMessage.value = "Imported ${res.recordCount} records from backup file"
+              is BackupImportResult.NeedsPassphrase -> {
+                _decryptBackupError.value = null
+                _pendingEncryptedBackup.value =
+                  PendingEncryptedBackup(res.envelopeJson, res.lockType, "Local Backup File")
+              }
+            }
           }
           .onFailure { e -> _bannerMessage.value = e.localizedMessage ?: "Restore failed" }
       } finally {
         _isRemoteBusy.value = false
       }
+    }
+  }
+
+  fun submitDecryptPendingBackup(
+    context: Context,
+    lockType: VaultLockType,
+    credential: String,
+    saveKeyForFutureBackups: Boolean = false,
+    onBackupKeySaved: () -> Unit = {},
+  ) {
+    val pending = _pendingEncryptedBackup.value ?: return
+    viewModelScope.launch {
+      _decryptBackupBusy.value = true
+      _decryptBackupError.value = null
+      try {
+        repository
+          .decryptAndImportBackupEnvelope(pending.envelopeJson, credential, lockType)
+          .onSuccess { count ->
+            if (saveKeyForFutureBackups) {
+              val saved =
+                com.example.security.VaultStorageManager.setupOrRotateBackupKey(
+                  context = context,
+                  lockType = lockType,
+                  rawCredential = credential,
+                )
+              if (saved.isSuccess) {
+                onBackupKeySaved()
+              }
+            }
+            _pendingEncryptedBackup.value = null
+            _decryptBackupError.value = null
+            if (pending.sourceLabel != "Local Backup File") {
+              repository.updateSettings(lastRemoteSyncMillis = System.currentTimeMillis())
+            }
+            _bannerMessage.value = "Decrypted & restored $count records from ${pending.sourceLabel}"
+          }
+          .onFailure { err ->
+            _decryptBackupError.value = err.localizedMessage ?: "Failed to decrypt backup"
+          }
+      } finally {
+        _decryptBackupBusy.value = false
+      }
+    }
+  }
+
+  fun dismissPendingEncryptedBackup() {
+    _pendingEncryptedBackup.value = null
+    _decryptBackupError.value = null
+  }
+
+  fun onLegacyVaultUnlocked() {
+    viewModelScope.launch {
+      repository.migrateLegacyVaultDbToPlainIfPossible()
+      repository.ensureInitialDefaults()
     }
   }
 

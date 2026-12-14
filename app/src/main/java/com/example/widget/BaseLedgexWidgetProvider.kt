@@ -38,11 +38,16 @@ abstract class BaseLedgexWidgetProvider : AppWidgetProvider() {
         WidgetPrivacyManager.toggleWidgetVisibility(context, appWidgetId)
         val manager = AppWidgetManager.getInstance(context)
         if (usesCollectionView()) {
-          manager.notifyAppWidgetViewDataChanged(intArrayOf(appWidgetId), R.id.widget_holdings_listview)
+          notifyWidgetListDataChanged(manager, intArrayOf(appWidgetId))
         }
         updateWidgetIds(context, manager, intArrayOf(appWidgetId))
       }
     }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun notifyWidgetListDataChanged(manager: AppWidgetManager, widgetIds: IntArray) {
+    manager.notifyAppWidgetViewDataChanged(widgetIds, R.id.widget_holdings_listview)
   }
 
   override fun onUpdate(

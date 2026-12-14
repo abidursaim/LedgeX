@@ -103,7 +103,7 @@ import com.example.ui.components.adaptivePillShape
 import com.example.ui.components.adaptiveShape
 import com.example.ui.components.komiHardShadow
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
 
 @Composable
@@ -137,7 +137,7 @@ fun OverviewScreen(
 ) {
   val analytics = state.analytics
   val currency = state.settings.currencySymbol
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val recentRecords = state.records.take(4)
   val activeAccountName =
     state.accounts.firstOrNull { it.id == state.selectedAccountId }?.name
@@ -715,7 +715,7 @@ private fun HomeQuickLookupCard(
   onInspectStock: (StockCatalogItem, fetchRemote: Boolean) -> Unit,
   onBuyStock: (StockCatalogItem) -> Unit,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val filteredResults =
     remember(results, selectedExchange) {
       val list =
@@ -1078,7 +1078,7 @@ fun HoldingCard(
   onUpdatePrice: () -> Unit,
   onSell: () -> Unit,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val isGain = holding.unrealizedPnL >= 0.0
   val pnlColor =
     when {
@@ -1246,7 +1246,7 @@ fun LedgerSummaryRow(
   currencySymbol: String,
   onClick: () -> Unit,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   val type = record.recordType
   val impact = record.netCashImpact
   val impactColor = if (impact >= 0.0) financial.gain else financial.loss

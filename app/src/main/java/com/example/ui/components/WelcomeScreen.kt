@@ -9,7 +9,6 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +30,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -67,16 +65,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.domain.CountryMarketProfile
 import com.example.domain.CountrySuggestionsCatalog
 import com.example.domain.SuggestedExchangePreset
 import com.example.model.ExchangeDatabase
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 
 @Composable
 fun WelcomeOnboardingOverlay(
@@ -133,10 +129,9 @@ fun WelcomeOnboardingOverlay(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Image(
-              painter = painterResource(id = R.drawable.ic_ledgex_monogram),
-              contentDescription = "LedgeX logo",
-              modifier = Modifier.size(34.dp).clip(CircleShape),
+            RoundLedgexLogo(
+              size = 36.dp,
+              borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
             )
             Column {
               Text(
@@ -297,7 +292,7 @@ private fun WelcomeOverviewStep(
   profile: CountryMarketProfile,
   regionSourceLabel: String,
 ) {
-  val financial = StockFolioThemeTokens.financial
+  val financial = LedgexThemeTokens.financial
   Column(
     modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
     verticalArrangement = Arrangement.spacedBy(14.dp),

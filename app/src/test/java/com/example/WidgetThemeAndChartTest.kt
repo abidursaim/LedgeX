@@ -3,6 +3,7 @@ package com.example
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.model.AppThemeStyle
+import com.example.model.ColorThemePreset
 import com.example.model.EquityChartStyle
 import com.example.model.EquityPoint
 import com.example.model.ThemeMode
@@ -95,5 +96,6 @@ class WidgetThemeAndChartTest {
         isIndividuallyRevealed = true,
       ),
     )
+    assertEquals(ColorThemePreset.PURPLE, ColorThemePreset.fromRaw("missing"))
   }
 }

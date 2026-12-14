@@ -25,11 +25,11 @@ object LauncherIconManager {
     listOf(
       LauncherIdentityOption(
         id = DEFAULT_ID,
-        title = "LedgeX Classic",
-        subtitle = "Monogram",
+        title = "LedgeX Dynamic",
+        subtitle = "Light / Dark & Material",
         launcherLabel = "LedgeX",
         aliasClassName = "com.example.LedgeXDefaultAlias",
-        foregroundRes = R.drawable.ic_ledgex_monogram,
+        foregroundRes = R.drawable.ic_ledgex_brand_mark,
         backgroundRes = R.drawable.ic_launcher_background,
         isDisguise = false,
       ),
@@ -193,7 +193,7 @@ object LauncherIconManager {
         return option
       }
     }
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     return findOption(prefs.getString("custom_launcher_icon", DEFAULT_ID))
   }
 }

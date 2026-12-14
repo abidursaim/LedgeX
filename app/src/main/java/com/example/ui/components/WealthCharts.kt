@@ -60,7 +60,7 @@ import com.example.model.EquityChartStyle
 import com.example.model.EquityPoint
 import com.example.ui.FormatUtils
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
 import com.example.widget.LedgexWidgetsUpdater
 import kotlin.math.max
@@ -91,7 +91,7 @@ fun EquityCurveChart(
   val context = LocalContext.current
   val tokens = LocalDesignTokens.current
   val prefs = remember(context) {
-    context.applicationContext.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    context.applicationContext.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
   }
   var chartStyle by remember {
     mutableStateOf(
@@ -540,7 +540,7 @@ fun AllocationDonutChart(
   currencySymbol: String,
   modifier: Modifier = Modifier,
 ) {
-  val palette = StockFolioThemeTokens.financial.chartPalette
+  val palette = LedgexThemeTokens.financial.chartPalette
 
   if (slices.isEmpty() || slices.sumOf { it.value } <= 0.0) {
     Box(

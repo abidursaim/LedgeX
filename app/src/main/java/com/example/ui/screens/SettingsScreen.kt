@@ -103,6 +103,7 @@ import com.example.model.TradeFeeMode
 import com.example.notification.BriefScheduleTime
 import com.example.notification.MarketBriefNotificationManager
 import com.example.security.BiometricLockManager
+import com.example.security.VaultLockType
 import com.example.ui.PortfolioDashboardState
 import com.example.ui.components.AboutDeveloperCreditsCard
 import com.example.ui.components.AppAlertDialog
@@ -173,6 +174,11 @@ fun SettingsScreen(
   onSaveBrokerageAccount: (BrokerageAccount) -> Unit = {},
   onDeleteBrokerageAccount: (String) -> Unit = {},
   onTradeFeeSettingsChange: (TradeFeeMode, Double) -> Unit = { _, _ -> },
+  backupKeyConfigured: Boolean = false,
+  backupLockType: VaultLockType = VaultLockType.PASSCODE,
+  blockScreenshots: Boolean = false,
+  onBlockScreenshotsChange: (Boolean) -> Unit = {},
+  onOpenBackupKeySetup: () -> Unit = {},
   onAppLockToggleRequest: (Boolean) -> Unit,
   onLockOnBackgroundChange: (Boolean) -> Unit,
   onTestAppLockPrompt: () -> Unit,
@@ -956,7 +962,9 @@ fun SettingsScreen(
         val biometricSupport = remember(context) { BiometricLockManager.checkSupport(context) }
         SettingsAccordionCard(
           title = "Security & App Lock",
-          subtitle = if (settings.appLockEnabled) "Biometric lock active" else "Unlocked",
+          subtitle =
+            if (settings.appLockEnabled) "Biometric / Device PIN Lock Active"
+            else "App Lock off • Tap to configure",
           icon = Icons.Rounded.Shield,
           expanded = expandedSection == SettingsAccordionSection.SECURITY,
           onToggle = { toggleSection(SettingsAccordionSection.SECURITY) },
@@ -982,16 +990,14 @@ fun SettingsScreen(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
-                    text = "App Lock & Privacy",
+                    text = "App Lock (Biometric / PIN)",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                   )
                   Text(
                     text = biometricSupport.label,
                     style = MaterialTheme.typography.bodySmall,
-                    color =
-                      if (biometricSupport.canUseLock) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.primary,
                   )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1010,6 +1016,8 @@ fun SettingsScreen(
                 }
               }
 
+              AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
+
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1023,7 +1031,7 @@ fun SettingsScreen(
                   )
                   Text(
                     text =
-                      "Protect balances with Face Unlock, Fingerprint, or PIN and hide recent app preview",
+                      "Protect opening LedgeX with Face Unlock, Fingerprint, or Device PIN (separate from backup file encryption)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                   )
@@ -1051,7 +1059,7 @@ fun SettingsScreen(
                       fontWeight = FontWeight.Medium,
                     )
                     Text(
-                      text = "Requires Face / Fingerprint again when reopening",
+                      text = "Requires Face Unlock, Fingerprint, or PIN again when reopening",
                       style = MaterialTheme.typography.bodySmall,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1077,6 +1085,33 @@ fun SettingsScreen(
                   Text("Lock App Now")
                 }
               }
+
+              AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "Screen Capture Shield (Block Screenshots)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                  )
+                  Text(
+                    text =
+                      "Opt-in: hides balances in Recents, screenshots, and screen recordings (leave off on virtual displays)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                AppSwitch(
+                  checked = blockScreenshots,
+                  onCheckedChange = onBlockScreenshotsChange,
+                  modifier = Modifier.testTag("block_screenshots_switch"),
+                )
+              }
             }
           }
         }
@@ -1088,7 +1123,10 @@ fun SettingsScreen(
       item(key = "accordion_backup") {
         SettingsAccordionCard(
           title = "Backup & Cloud Sync",
-          subtitle = "Nextcloud, WebDAV, Custom HTTP & Local JSON/CSV",
+          subtitle =
+            if (backupKeyConfigured)
+              "AES-256 Encrypted (${backupLockType.label}) • Cloud & Local Files"
+            else "Encrypted JSON/CSV/TSV/ZIP, Nextcloud & WebDAV",
           icon = Icons.Rounded.CloudDone,
           expanded = expandedSection == SettingsAccordionSection.BACKUP,
           onToggle = { toggleSection(SettingsAccordionSection.BACKUP) },
@@ -1097,6 +1135,9 @@ fun SettingsScreen(
           SettingsBackupCard(
             settings = settings,
             isRemoteBusy = isRemoteBusy,
+            backupKeyConfigured = backupKeyConfigured,
+            backupLockType = backupLockType,
+            onOpenBackupKeySetup = onOpenBackupKeySetup,
             onSelectBackupProvider = onSelectBackupProvider,
             onSaveAndTestRemote = onSaveAndTestRemote,
             onBackupToRemote = onBackupToRemote,
@@ -1145,6 +1186,7 @@ fun SettingsScreen(
             onAutoUpdateToggle = onAutoUpdateToggle,
             onIncludePrereleasesToggle = onIncludePrereleasesToggle,
             onCheckForUpdatesNow = onCheckForUpdatesNow,
+            onBeforeExternalAction = onBeforeExternalPicker,
           )
         }
       }
@@ -1288,7 +1330,7 @@ private fun BrokerageAccountEditorDialog(
     )
   }
   val swatchHexes =
-    listOf(0xFF0A6847L, 0xFF0284C7L, 0xFF4F46E5L, 0xFFB45309L, 0xFFBE123CL, 0xFF0F766EL)
+    listOf(0xFF7129E6L, 0xFF0A6847L, 0xFF0284C7L, 0xFF4F46E5L, 0xFFB45309L, 0xFFBE123CL, 0xFF0F766EL)
   var selectedColorHex by remember(existing) {
     mutableLongStateOf(existing?.colorHex ?: swatchHexes.first())
   }

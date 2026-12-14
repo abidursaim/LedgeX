@@ -1,0 +1,6 @@
+LedgeX v4.1 (Build 9) — Minor Update
+
+- LX Purple Opening Theme: Replaced the greenish first-launch palette across onboarding, lock screen, widgets, and app surfaces with LX Purple matching the indigo-violet-gold LX app icon.
+- Backup-Only AES-256-GCM Encryption: Backup encryption now protects strictly exported & synced backup files (JSON, CSV, TSV, ZIP, local auto-backups, and Nextcloud/WebDAV uploads) with zero plaintext leakage, completely separate from Biometric App Lock.
+- Seedvault & WhatsApp Key UIs: Added 12 numbered recovery word boxes (with autocomplete chips) and a 4x4 grid of 16 4-character hex blocks for 64-char encryption keys.
+- Opt-In Screen Shield, Dynamic LX Icon & Stability: Moved FLAG_SECURE to an opt-in toggle, fixed Light/Dark LX icon switching (with Material You monochrome on home screen only), and resolved locale decimal & notification permission bugs.

@@ -13,8 +13,8 @@ android {
     applicationId = "com.abidursaim.ledgex"
     minSdk = 24
     targetSdk = 36
-    versionCode = 7
-    versionName = "3.2.1"
+    versionCode = 9
+    versionName = "4.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

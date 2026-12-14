@@ -4,7 +4,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.example.model.AppThemeStyle
 import com.example.model.ChangelogCatalog
+import com.example.model.ColorThemePreset
+import com.example.model.UserPortfolioSettings
 import com.example.ui.theme.designTokensFor
+import com.example.ui.theme.financialColorsForPreset
+import com.example.ui.theme.schemeForPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,16 +60,44 @@ class AdaptiveThemeTest {
 
   @Test
   fun changelogCatalog_listsCurrentMajorReleaseFirst() {
-    val entries = ChangelogCatalog.entries("3.2")
+    val entries = ChangelogCatalog.entries("4.1")
     assertTrue(entries.isNotEmpty())
-    assertEquals(6, entries.size)
-    assertEquals("3.2", entries[0].version)
-    assertTrue(entries[0].isMajorRelease)
-    assertTrue(entries[0].highlights.size >= 3)
-    assertEquals("3.1", entries[1].version)
-    assertEquals("3.0", entries[2].version)
-    assertEquals("2.9.0", entries[3].version)
-    assertEquals("2.0.0", entries[4].version)
-    assertEquals("1.0.0", entries[5].version)
+    assertEquals(8, entries.size)
+    assertEquals("4.1", entries[0].version)
+    assertTrue(entries[0].isMinorRelease)
+    assertTrue(entries[0].highlights.size >= 4)
+    assertEquals("4.0", entries[1].version)
+    assertTrue(entries[1].isMajorRelease)
+    assertEquals("3.2", entries[2].version)
+    assertEquals("3.1", entries[3].version)
+    assertEquals("3.0", entries[4].version)
+    assertEquals("2.9.0", entries[5].version)
+    assertEquals("2.0.0", entries[6].version)
+    assertEquals("1.0.0", entries[7].version)
+    assertTrue(
+      entries[0].highlights.any {
+        it.description.contains("Purple", ignoreCase = true)
+      }
+    )
+  }
+
+  @Test
+  fun defaultOpeningColorTheme_isPurpleMatchingLxIcon() {
+    val defaultSettings = UserPortfolioSettings()
+    assertEquals(ColorThemePreset.PURPLE, defaultSettings.resolvedColorTheme)
+    assertEquals(ColorThemePreset.PURPLE, ColorThemePreset.fromRaw(""))
+
+    val lightScheme = schemeForPreset(ColorThemePreset.PURPLE, isDark = false)
+    val darkScheme = schemeForPreset(ColorThemePreset.PURPLE, isDark = true)
+    assertEquals(Color(0xFF6D28D9), lightScheme.primary)
+    assertEquals(Color(0xFFC49BFF), darkScheme.primary)
+    assertEquals(Color(0xFFECD074), darkScheme.tertiary)
+
+    val lightFinancial = financialColorsForPreset(ColorThemePreset.PURPLE, isDark = false)
+    val darkFinancial = financialColorsForPreset(ColorThemePreset.PURPLE, isDark = true)
+    assertEquals(Color(0xFF2D258C), lightFinancial.heroStart)
+    assertEquals(Color(0xFF7129E6), lightFinancial.heroEnd)
+    assertEquals(Color(0xFF1A174D), darkFinancial.heroStart)
+    assertEquals(Color(0xFF4D21A8), darkFinancial.heroEnd)
   }
 }

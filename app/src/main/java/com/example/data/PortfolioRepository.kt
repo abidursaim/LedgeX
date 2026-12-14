@@ -46,6 +46,9 @@ import com.example.model.StockQuote
 import com.example.model.ThemeMode
 import com.example.model.TradeFeeMode
 import com.example.model.UserPortfolioSettings
+import com.example.security.VaultCryptoEngine
+import com.example.security.VaultLockType
+import com.example.security.VaultStorageManager
 import com.example.widget.LedgexWidgetsUpdater
 import java.util.Locale
 import java.util.UUID
@@ -54,6 +57,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -67,6 +71,15 @@ data class WholeDatabaseRefreshSummary(
   val totalCatalogStocks: Int,
   val updatedHoldings: Int,
 )
+
+sealed interface BackupImportResult {
+  data class Imported(val recordCount: Int) : BackupImportResult
+
+  data class NeedsPassphrase(
+    val envelopeJson: String,
+    val lockType: VaultLockType,
+  ) : BackupImportResult
+}
 
 class PortfolioRepository(
   private val db: AppDatabase,
@@ -84,24 +97,31 @@ class PortfolioRepository(
   private val catalogDao = db.exchangeCatalogDao()
   private val settingsMutex = Mutex()
 
+  private fun isVaultConfiguredAndLocked(): Boolean = false
+
+  private fun shouldSealWithVault(): Boolean = false
+
   fun observeSettings(): Flow<UserPortfolioSettings> =
-    portfolioDao.observeSettings().map { entity -> entity?.toDomain() ?: UserPortfolioSettings() }
+    portfolioDao.observeSettings().map { entity ->
+      entity?.unseal()?.toDomain() ?: UserPortfolioSettings()
+    }
 
   fun observeAccounts(): Flow<List<BrokerageAccount>> =
     portfolioDao.observeAccounts().map { list ->
-      if (list.isEmpty()) listOf(BrokerageAccount())
-      else list.map { it.toDomain() }
+      val unsealed = list.mapNotNull { it.unsealOrNull()?.toDomain() }
+      if (unsealed.isEmpty()) listOf(BrokerageAccount()) else unsealed
     }
 
   suspend fun getSettingsSnapshot(): UserPortfolioSettings =
     withContext(Dispatchers.IO) {
-      portfolioDao.getSettingsOnce()?.toDomain() ?: UserPortfolioSettings()
+      portfolioDao.getSettingsOnce()?.unseal()?.toDomain() ?: UserPortfolioSettings()
     }
 
   suspend fun computeCurrentAnalytics(): Pair<PortfolioAnalytics, UserPortfolioSettings> =
     withContext(Dispatchers.IO) {
-      val records = portfolioDao.getRecordsOnce().map { it.toDomain() }
-      val quotes = portfolioDao.getQuotesOnce().map { it.toDomain() }
+      val settings = portfolioDao.getSettingsOnce()?.unseal()?.toDomain() ?: UserPortfolioSettings()
+      val records = portfolioDao.getRecordsOnce().mapNotNull { it.unsealOrNull()?.toDomain() }
+      val quotes = portfolioDao.getQuotesOnce().mapNotNull { it.unsealOrNull()?.toDomain() }
       val latestMarketQuotes =
         catalogDao.getAllLatestQuotesOnce().mapNotNull { q ->
           val resolved =
@@ -117,7 +137,6 @@ class PortfolioRepository(
             updatedAtMillis = q.fetchedAtMillis,
           )
         }
-      val settings = portfolioDao.getSettingsOnce()?.toDomain() ?: UserPortfolioSettings()
       val analytics = PortfolioCalculator.compute(records, quotes, latestMarketQuotes)
       analytics to settings
     }
@@ -127,10 +146,19 @@ class PortfolioRepository(
   }
 
   fun observeRecords(): Flow<List<LedgerRecord>> =
-    portfolioDao.observeRecords().map { list -> list.map { it.toDomain() } }
+    portfolioDao.observeRecords().map { list ->
+      list
+        .mapNotNull { it.unsealOrNull()?.toDomain() }
+        .sortedWith(
+          compareByDescending<LedgerRecord> { it.tradeTimestampMillis }
+            .thenByDescending { it.createdAtMillis }
+        )
+    }
 
   fun observeQuotes(): Flow<List<StockQuote>> =
-    portfolioDao.observeQuotes().map { list -> list.map { it.toDomain() } }
+    portfolioDao.observeQuotes().map { list ->
+      list.mapNotNull { it.unsealOrNull()?.toDomain() }
+    }
 
   fun observeLatestCatalogQuotes(): Flow<List<StockQuote>> =
     catalogDao.observeAllLatestQuotes().map { list ->
@@ -187,7 +215,8 @@ class PortfolioRepository(
 
   suspend fun ensureInitialDefaults() =
     withContext(Dispatchers.IO) {
-      val currentSettings = portfolioDao.getSettingsOnce()
+      migrateLegacyVaultDbToPlainIfPossible()
+      val currentSettings = portfolioDao.getSettingsOnce()?.unseal()
       if (currentSettings == null) {
         val detectedCountry =
           appContext?.let { CountrySuggestionsCatalog.detectBestRegion(it).countryCode }
@@ -197,7 +226,7 @@ class PortfolioRepository(
           PortfolioSettingsEntity(
             currencySymbol = profile.currencySymbol.ifBlank { CurrencyCatalog.resolveDefaultCurrencySymbol() },
             categoriesCsv = regionalCats.joinToString(","),
-          )
+          ).seal()
         )
       } else {
         // Auto-clean any rubbish category tokens saved by earlier scraper runs
@@ -205,7 +234,7 @@ class PortfolioRepository(
         val joined = cleanedCats.joinToString(",")
         if (joined != currentSettings.categoriesCsv) {
           portfolioDao.upsertSettings(
-            currentSettings.copy(categoriesCsv = joined, updatedAtMillis = System.currentTimeMillis())
+            currentSettings.copy(categoriesCsv = joined, updatedAtMillis = System.currentTimeMillis()).seal()
           )
         }
       }
@@ -218,17 +247,51 @@ class PortfolioRepository(
               brokerName = "",
               accountType = "Brokerage",
               defaultFeePercent = 0.0,
-              colorHex = 0xFF0A6847,
-            )
+              colorHex = 0xFF7129E6,
+            ).seal()
           )
         )
       }
       // Do NOT auto-seed exchange sources without explicit user consent.
-      val prefs = appContext?.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+      val prefs = appContext?.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
       if (prefs != null && !prefs.contains("initial_exchanges_seeded")) {
         prefs.edit().putBoolean("initial_exchanges_seeded", true).apply()
       }
     }
+
+  suspend fun migrateLegacyVaultDbToPlainIfPossible() =
+    withContext(Dispatchers.IO) {
+      val ctx = appContext ?: return@withContext
+      if (!VaultStorageManager.hasLegacyVaultDb(ctx)) return@withContext
+      if (!VaultStorageManager.canUnsealLegacyRows()) {
+        VaultStorageManager.tryAutoUnsealLegacyDb(ctx)
+      }
+      if (!VaultStorageManager.canUnsealLegacyRows()) return@withContext
+
+      val settings = portfolioDao.getSettingsOnce()?.unseal()
+      if (settings != null) {
+        portfolioDao.upsertSettings(settings.copy(encryptedPayload = ""))
+      }
+      val accounts =
+        portfolioDao.getAccountsOnce().mapNotNull { it.unsealOrNull() }.map { it.copy(encryptedPayload = "") }
+      if (accounts.isNotEmpty()) {
+        portfolioDao.upsertAccounts(accounts)
+      }
+      val records =
+        portfolioDao.getRecordsOnce().mapNotNull { it.unsealOrNull() }.map { it.copy(encryptedPayload = "") }
+      if (records.isNotEmpty()) {
+        records.chunked(400).forEach { portfolioDao.upsertRecords(it) }
+      }
+      val quotes =
+        portfolioDao.getQuotesOnce().mapNotNull { it.unsealOrNull() }.map { it.copy(encryptedPayload = "") }
+      if (quotes.isNotEmpty()) {
+        portfolioDao.upsertQuotes(quotes)
+      }
+      VaultStorageManager.clearLegacyVaultMetadata(ctx)
+      notifyWidgetsChanged()
+    }
+
+  suspend fun encryptAllLocalDataIfNeeded() = migrateLegacyVaultDbToPlainIfPossible()
 
   suspend fun updateSettings(
     currencySymbol: String? = null,
@@ -259,7 +322,7 @@ class PortfolioRepository(
   ): Result<Unit> =
     withContext(Dispatchers.IO) {
       try {
-        val current = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
+        val current = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
         val updated =
           current.copy(
             currencySymbol = currencySymbol?.trim()?.take(6)?.ifEmpty { "৳" } ?: current.currencySymbol,
@@ -322,7 +385,7 @@ class PortfolioRepository(
             navbarStyle = navbarStyle?.name ?: current.navbarStyle,
             updatedAtMillis = System.currentTimeMillis(),
           )
-        portfolioDao.upsertSettings(updated)
+        portfolioDao.upsertSettings(updated.seal())
         Result.success(Unit)
       } catch (e: Exception) {
         Result.failure(e)
@@ -346,7 +409,7 @@ class PortfolioRepository(
             colorHex = account.colorHex,
             createdAtMillis = if (account.createdAtMillis > 0L) account.createdAtMillis else now,
           )
-        portfolioDao.upsertAccount(entity)
+        portfolioDao.upsertAccount(entity.seal())
         Result.success(entity.toDomain())
       } catch (e: Exception) {
         Result.failure(e)
@@ -356,11 +419,19 @@ class PortfolioRepository(
   suspend fun deleteAccount(accountId: String): Result<Unit> =
     withContext(Dispatchers.IO) {
       try {
-        val accounts = portfolioDao.getAccountsOnce()
+        val accounts = portfolioDao.getAccountsOnce().mapNotNull { it.unsealOrNull() }
         require(accounts.size > 1) { "At least one brokerage account is required." }
         val fallbackId =
           accounts.firstOrNull { it.id != accountId }?.id ?: DEFAULT_ACCOUNT_ID
-        portfolioDao.reassignRecordsAccount(sourceAccountId = accountId, targetAccountId = fallbackId)
+        val reassigned =
+          portfolioDao
+            .getRecordsOnce()
+            .mapNotNull { it.unsealOrNull() }
+            .filter { it.accountId == accountId }
+            .map { it.copy(accountId = fallbackId, updatedAtMillis = System.currentTimeMillis()).seal() }
+        if (reassigned.isNotEmpty()) {
+          reassigned.chunked(400).forEach { portfolioDao.upsertRecords(it) }
+        }
         portfolioDao.deleteAccountById(accountId)
         Result.success(Unit)
       } catch (e: Exception) {
@@ -373,7 +444,7 @@ class PortfolioRepository(
       try {
         val now = System.currentTimeMillis()
         val normalized = normalizeRecord(record, isEdit, now)
-        portfolioDao.upsertRecord(normalized)
+        portfolioDao.upsertRecord(normalized.seal())
         notifyWidgetsChanged()
         Result.success(Unit)
       } catch (e: Exception) {
@@ -408,7 +479,7 @@ class PortfolioRepository(
             marketType = cleanMkt,
             currentPrice = currentPrice,
             updatedAtMillis = System.currentTimeMillis(),
-          )
+          ).seal()
         )
         notifyWidgetsChanged()
         Result.success(Unit)
@@ -419,7 +490,7 @@ class PortfolioRepository(
 
   suspend fun pullExchangeDatabase(exchange: ExchangeDatabase): Result<Int> =
     withContext(Dispatchers.IO) {
-      val settings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
+      val settings = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
       val fetchResult =
         syncService.fetchNormalizedExchange(
           exchangeCode = exchange.code,
@@ -486,55 +557,58 @@ class PortfolioRepository(
             legacyCatalog = bundle.legacyCatalog,
           )
 
-          settingsMutex.withLock {
-            val latestSettings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
-            val currentMarkets = latestSettings.toDomain().markets
-            val currentCats = latestSettings.toDomain().categories
-            val discoveredCats =
-              mergedSecurities
-                .mapNotNull { sec ->
-                  syncService.sanitizeMarketCategory(sec.marketCategory).takeIf { it.isNotBlank() }
-                }
-                .distinct()
-            val mergedCats = (currentCats + discoveredCats).distinct().take(30)
-            val mergedMarkets = (currentMarkets + exchange.code).distinct().take(30)
-            portfolioDao.upsertSettings(
-              latestSettings.copy(
-                marketsCsv = mergedMarkets.joinToString(","),
-                categoriesCsv = mergedCats.joinToString(","),
-                updatedAtMillis = now,
+          if (!isVaultConfiguredAndLocked()) {
+            settingsMutex.withLock {
+              val latestSettings = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
+              val currentMarkets = latestSettings.toDomain().markets
+              val currentCats = latestSettings.toDomain().categories
+              val discoveredCats =
+                mergedSecurities
+                  .mapNotNull { sec ->
+                    syncService.sanitizeMarketCategory(sec.marketCategory).takeIf { it.isNotBlank() }
+                  }
+                  .distinct()
+              val mergedCats = (currentCats + discoveredCats).distinct().take(30)
+              val mergedMarkets = (currentMarkets + exchange.code).distinct().take(30)
+              portfolioDao.upsertSettings(
+                latestSettings.copy(
+                  marketsCsv = mergedMarkets.joinToString(","),
+                  categoriesCsv = mergedCats.joinToString(","),
+                  updatedAtMillis = now,
+                ).seal()
               )
-            )
-          }
+            }
 
-          // Update active StockQuotes only when upstream provides a positive effective price
-          val activeQuotes = portfolioDao.getQuotesOnce().associateBy { it.holdingKey }
-          val records = portfolioDao.getRecordsOnce()
-          val heldKeys =
-            records
-              .filter { it.marketType.equals(exchange.code, ignoreCase = true) && it.symbol.isNotBlank() }
-              .map { PortfolioCalculator.holdingKey(it.marketType, it.symbol) }
-              .toSet()
-          val quoteBySym = bundle.quotes.associateBy { it.symbol.uppercase(Locale.US) }
-          heldKeys.forEach { key ->
-            val sym = key.substringAfter("__")
-            val latest = quoteBySym[sym]
-            val effective =
-              latest?.ltp?.takeIf { it > 0.0 }
-                ?: latest?.closePrice?.takeIf { it > 0.0 }
-                ?: latest?.ycp?.takeIf { it > 0.0 }
-            if (effective != null) {
-              val existing = activeQuotes[key]
-              if (existing == null || existing.updatedAtMillis <= now) {
-                portfolioDao.upsertQuote(
-                  StockQuoteEntity(
-                    holdingKey = key,
-                    symbol = sym,
-                    marketType = exchange.code,
-                    currentPrice = effective,
-                    updatedAtMillis = now,
+            // Update active StockQuotes only when upstream provides a positive effective price
+            val activeQuotes =
+              portfolioDao.getQuotesOnce().mapNotNull { it.unsealOrNull() }.associateBy { it.holdingKey }
+            val records = portfolioDao.getRecordsOnce().mapNotNull { it.unsealOrNull() }
+            val heldKeys =
+              records
+                .filter { it.marketType.equals(exchange.code, ignoreCase = true) && it.symbol.isNotBlank() }
+                .map { PortfolioCalculator.holdingKey(it.marketType, it.symbol) }
+                .toSet()
+            val quoteBySym = bundle.quotes.associateBy { it.symbol.uppercase(Locale.US) }
+            heldKeys.forEach { key ->
+              val sym = key.substringAfter("__")
+              val latest = quoteBySym[sym]
+              val effective =
+                latest?.ltp?.takeIf { it > 0.0 }
+                  ?: latest?.closePrice?.takeIf { it > 0.0 }
+                  ?: latest?.ycp?.takeIf { it > 0.0 }
+              if (effective != null) {
+                val existing = activeQuotes[key]
+                if (existing == null || existing.updatedAtMillis <= now) {
+                  portfolioDao.upsertQuote(
+                    StockQuoteEntity(
+                      holdingKey = key,
+                      symbol = sym,
+                      marketType = exchange.code,
+                      currentPrice = effective,
+                      updatedAtMillis = now,
+                    ).seal()
                   )
-                )
+                }
               }
             }
           }
@@ -564,7 +638,7 @@ class PortfolioRepository(
     symbol: String,
   ): Result<OnDemandSecurityDetailResult> =
     withContext(Dispatchers.IO) {
-      val settings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
+      val settings = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
       val res =
         syncService.fetchSecurityDetailsAndHistory(
           exchangeCode = exchangeCode,
@@ -627,11 +701,13 @@ class PortfolioRepository(
             lastError = "",
           )
         catalogDao.upsertExchange(entity)
-        val settings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
-        val mergedMarkets = (settings.toDomain().markets + cleanCode).distinct().take(30)
-        portfolioDao.upsertSettings(
-          settings.copy(marketsCsv = mergedMarkets.joinToString(","), updatedAtMillis = System.currentTimeMillis())
-        )
+        if (!isVaultConfiguredAndLocked()) {
+          val settings = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
+          val mergedMarkets = (settings.toDomain().markets + cleanCode).distinct().take(30)
+          portfolioDao.upsertSettings(
+            settings.copy(marketsCsv = mergedMarkets.joinToString(","), updatedAtMillis = System.currentTimeMillis()).seal()
+          )
+        }
         Result.success(entity.toDomain())
       } catch (e: Exception) {
         Result.failure(e)
@@ -868,7 +944,7 @@ class PortfolioRepository(
               ?: sec.ycp?.takeIf { it > 0.0 }
           }
         val chosen = normalizedPrice ?: syncService.fetchLatestQuotePrice(pos.symbol, pos.marketType)
-        if (chosen != null && chosen > 0.0) {
+        if (chosen != null && chosen > 0.0 && !isVaultConfiguredAndLocked()) {
           portfolioDao.upsertQuote(
             StockQuoteEntity(
               holdingKey = pos.key,
@@ -876,7 +952,7 @@ class PortfolioRepository(
               marketType = pos.marketType,
               currentPrice = chosen,
               updatedAtMillis = now,
-            )
+            ).seal()
           )
           updatedCount++
         }
@@ -899,27 +975,108 @@ class PortfolioRepository(
 
   suspend fun exportPortfolioBackupJson(): String =
     withContext(Dispatchers.IO) {
-      val settings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
-      val accounts = portfolioDao.getAccountsOnce()
-      val records = portfolioDao.getRecordsOnce()
-      val quotes = portfolioDao.getQuotesOnce()
-      PortfolioBackupCodec.encodeJson(settings, accounts, records, quotes)
+      val settings = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
+      val accounts = portfolioDao.getAccountsOnce().mapNotNull { it.unsealOrNull() }
+      val records = portfolioDao.getRecordsOnce().mapNotNull { it.unsealOrNull() }
+      val quotes = portfolioDao.getQuotesOnce().mapNotNull { it.unsealOrNull() }
+      val plainJson = PortfolioBackupCodec.encodeJson(settings, accounts, records, quotes)
+      val ctx = appContext
+      if (ctx != null) VaultStorageManager.encryptBackupPayloadIfConfigured(ctx, plainJson, "JSON")
+      else plainJson
     }
 
   suspend fun exportPortfolioBackupBytes(format: BackupFileFormat): ByteArray =
     withContext(Dispatchers.IO) {
-      val settings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
-      val accounts = portfolioDao.getAccountsOnce()
-      val records = portfolioDao.getRecordsOnce()
-      val quotes = portfolioDao.getQuotesOnce()
-      PortfolioBackupCodec.encodeBackupBytes(format, settings, accounts, records, quotes)
+      val settings = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
+      val accounts = portfolioDao.getAccountsOnce().mapNotNull { it.unsealOrNull() }
+      val records = portfolioDao.getRecordsOnce().mapNotNull { it.unsealOrNull() }
+      val quotes = portfolioDao.getQuotesOnce().mapNotNull { it.unsealOrNull() }
+      val encryptedCtx =
+        appContext?.takeIf { VaultStorageManager.isBackupKeyConfigured(it) }
+      val encryptedOverride =
+        if (encryptedCtx != null) {
+          val (rawPayload, payloadFormat) =
+            when (format) {
+              BackupFileFormat.JSON, BackupFileFormat.ZIP ->
+                PortfolioBackupCodec.encodeJson(settings, accounts, records, quotes) to "JSON"
+              BackupFileFormat.CSV ->
+                PortfolioBackupCodec.encodeLedgerDelimited(accounts, records, ',') to "CSV"
+              BackupFileFormat.TSV ->
+                PortfolioBackupCodec.encodeLedgerDelimited(accounts, records, '\t') to "TSV"
+            }
+          VaultStorageManager.encryptBackupPayloadIfConfigured(encryptedCtx, rawPayload, payloadFormat)
+        } else null
+      val lockType = encryptedCtx?.let { VaultStorageManager.getBackupLockType(it) }
+      PortfolioBackupCodec.encodeBackupBytes(
+        format = format,
+        settings = settings,
+        accounts = accounts,
+        records = records,
+        quotes = quotes,
+        encryptedJsonOverride = encryptedOverride,
+        encryptionNoteLockType = lockType,
+      )
     }
 
-  suspend fun importPortfolioBackupJson(backupJson: String): Result<Int> =
+  suspend fun importPortfolioBackupJson(backupJson: String): Result<Int> {
+    return importPortfolioBackupJsonResult(backupJson).fold(
+      onSuccess = { res ->
+        when (res) {
+          is BackupImportResult.Imported -> Result.success(res.recordCount)
+          is BackupImportResult.NeedsPassphrase ->
+            Result.failure(
+              IllegalStateException("Backup is encrypted (${res.lockType.label}). Enter its decryption key.")
+            )
+        }
+      },
+      onFailure = { Result.failure(it) },
+    )
+  }
+
+  suspend fun importPortfolioBackupJsonResult(backupJson: String): Result<BackupImportResult> =
+    withContext(Dispatchers.IO) {
+      try {
+        if (VaultCryptoEngine.isEncryptedBackupEnvelope(backupJson)) {
+          val lockType =
+            VaultCryptoEngine.parseEnvelopeHeader(backupJson)?.lockType ?: VaultLockType.PASSCODE
+          return@withContext Result.success(
+            BackupImportResult.NeedsPassphrase(envelopeJson = backupJson, lockType = lockType)
+          )
+        }
+        importPlainPortfolioBackupJson(backupJson).map { count -> BackupImportResult.Imported(count) }
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
+  suspend fun decryptAndImportBackupEnvelope(
+    envelopeJson: String,
+    credential: String,
+    lockType: VaultLockType,
+  ): Result<Int> =
+    withContext(Dispatchers.IO) {
+      val decryptedResult = VaultCryptoEngine.decryptBackupEnvelope(envelopeJson, credential, lockType)
+      val plainText =
+        decryptedResult.getOrElse { err ->
+          return@withContext Result.failure(
+            IllegalArgumentException(
+              err.localizedMessage ?: "Incorrect ${lockType.label}. Unable to decrypt backup."
+            )
+          )
+        }
+      when (val decoded = PortfolioBackupCodec.decodeBackupBytes(plainText.toByteArray(Charsets.UTF_8))) {
+        is DecodedBackupPayload.FullJsonSnapshot -> importPlainPortfolioBackupJson(decoded.json)
+        is DecodedBackupPayload.TabularRecords -> importTabularRecords(decoded)
+        is DecodedBackupPayload.EncryptedEnvelope ->
+          Result.failure(IllegalArgumentException("Nested encrypted backup is not supported."))
+      }
+    }
+
+  private suspend fun importPlainPortfolioBackupJson(backupJson: String): Result<Int> =
     withContext(Dispatchers.IO) {
       try {
         val root = JSONObject(backupJson)
-        val currentSettings = portfolioDao.getSettingsOnce() ?: PortfolioSettingsEntity()
+        val currentSettings = portfolioDao.getSettingsOnce()?.unseal() ?: PortfolioSettingsEntity()
         val settingsObj = root.optJSONObject("settings")
         val nextSettings =
           currentSettings.copy(
@@ -963,9 +1120,9 @@ class PortfolioRepository(
                 brokerName = o.optString("brokerName", ""),
                 accountType = o.optString("accountType", "Brokerage").ifBlank { "Brokerage" },
                 defaultFeePercent = o.optDouble("defaultFeePercent", 0.0).coerceAtLeast(0.0),
-                colorHex = o.optLong("colorHex", 0xFF0A6847),
+                colorHex = o.optLong("colorHex", 0xFF7129E6),
                 createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
-              )
+              ).seal()
           }
         }
 
@@ -991,7 +1148,7 @@ class PortfolioRepository(
               tradeTimestampMillis = o.optLong("tradeTimestampMillis", System.currentTimeMillis()),
               createdAtMillis = o.optLong("createdAtMillis", System.currentTimeMillis()),
               updatedAtMillis = o.optLong("updatedAtMillis", System.currentTimeMillis()),
-            )
+            ).seal()
         }
 
         val qArr = root.optJSONArray("quotes") ?: JSONArray()
@@ -1005,10 +1162,10 @@ class PortfolioRepository(
               marketType = o.optString("marketType"),
               currentPrice = o.optDouble("currentPrice", 0.0),
               updatedAtMillis = o.optLong("updatedAtMillis", System.currentTimeMillis()),
-            )
+            ).seal()
         }
 
-        portfolioDao.replaceAllFromBackup(nextSettings, records, quotes, accounts)
+        portfolioDao.replaceAllFromBackup(nextSettings.seal(), records, quotes, accounts)
         notifyWidgetsChanged()
         Result.success(records.size)
       } catch (e: Exception) {
@@ -1034,7 +1191,7 @@ class PortfolioRepository(
       }
     }
 
-  suspend fun importBackupFromUri(context: Context, uri: Uri): Result<Int> =
+  suspend fun importBackupFromUri(context: Context, uri: Uri): Result<BackupImportResult> =
     withContext(Dispatchers.IO) {
       try {
         val stream =
@@ -1042,25 +1199,39 @@ class PortfolioRepository(
             ?: return@withContext Result.failure(IllegalStateException("Unable to open backup file."))
         val bytes = stream.use { it.readBytes() }
         when (val decoded = PortfolioBackupCodec.decodeBackupBytes(bytes)) {
-          is DecodedBackupPayload.FullJsonSnapshot -> importPortfolioBackupJson(decoded.json)
-          is DecodedBackupPayload.TabularRecords -> {
-            if (decoded.accountNamesById.isNotEmpty()) {
-              val existingIds = portfolioDao.getAccountsOnce().map { it.id }.toSet()
-              val missingAccounts =
-                decoded.accountNamesById
-                  .filterKeys { it !in existingIds }
-                  .map { (id, name) ->
-                    BrokerageAccountEntity(id = id, name = name.take(40))
-                  }
-              if (missingAccounts.isNotEmpty()) {
-                portfolioDao.insertAccountsIfAbsent(missingAccounts)
+          is DecodedBackupPayload.EncryptedEnvelope ->
+            importPortfolioBackupJsonResult(decoded.envelopeJson)
+          is DecodedBackupPayload.FullJsonSnapshot ->
+            importPortfolioBackupJsonResult(decoded.json)
+          is DecodedBackupPayload.TabularRecords ->
+            importTabularRecords(decoded).map { count -> BackupImportResult.Imported(count) }
+        }
+      } catch (e: Exception) {
+        Result.failure(e)
+      }
+    }
+
+  private suspend fun importTabularRecords(
+    decoded: DecodedBackupPayload.TabularRecords,
+  ): Result<Int> =
+    withContext(Dispatchers.IO) {
+      try {
+        if (decoded.accountNamesById.isNotEmpty()) {
+          val existingIds =
+            portfolioDao.getAccountsOnce().mapNotNull { it.unsealOrNull()?.id }.toSet()
+          val missingAccounts =
+            decoded.accountNamesById
+              .filterKeys { it !in existingIds }
+              .map { (id, name) ->
+                BrokerageAccountEntity(id = id, name = name.take(40))
               }
-            }
-            decoded.records.chunked(400).forEach { portfolioDao.upsertRecords(it) }
-            notifyWidgetsChanged()
-            Result.success(decoded.records.size)
+          if (missingAccounts.isNotEmpty()) {
+            portfolioDao.insertAccountsIfAbsent(missingAccounts)
           }
         }
+        decoded.records.chunked(400).forEach { portfolioDao.upsertRecords(it) }
+        notifyWidgetsChanged()
+        Result.success(decoded.records.size)
       } catch (e: Exception) {
         Result.failure(e)
       }
@@ -1314,4 +1485,99 @@ class PortfolioRepository(
       sourceType = sourceType,
       recordedAtMillis = recordedAtMillis,
     )
+
+  private fun PortfolioSettingsEntity.seal(): PortfolioSettingsEntity =
+    this.copy(encryptedPayload = "")
+
+  private fun PortfolioSettingsEntity.unseal(): PortfolioSettingsEntity {
+    if (!encryptedPayload.startsWith(VaultCryptoEngine.FIELD_PREFIX_V1)) return this
+    if (!VaultStorageManager.canUnsealLegacyRows()) return this
+    return runCatching {
+      val json = VaultStorageManager.unsealLegacyString(encryptedPayload)
+      val obj = JSONObject(json)
+      copy(
+        currencySymbol = obj.optString("currencySymbol", currencySymbol),
+        categoriesCsv = obj.optString("categoriesCsv", categoriesCsv),
+        marketsCsv = obj.optString("marketsCsv", marketsCsv),
+        marketBoardsCsv = obj.optString("marketBoardsCsv", marketBoardsCsv),
+        tradeFeeMode = obj.optString("tradeFeeMode", tradeFeeMode),
+        defaultTradeFeePercent = obj.optDouble("defaultTradeFeePercent", defaultTradeFeePercent),
+        localAutoBackupUri = obj.optString("localAutoBackupUri", localAutoBackupUri),
+        localAutoBackupFolderName = obj.optString("localAutoBackupFolderName", localAutoBackupFolderName),
+        localAutoBackupFrequency = obj.optString("localAutoBackupFrequency", localAutoBackupFrequency),
+        lastLocalBackupMillis = obj.optLong("lastLocalBackupMillis", lastLocalBackupMillis),
+        activeBackupProvider = obj.optString("activeBackupProvider", activeBackupProvider),
+        remoteServerUrl = obj.optString("remoteServerUrl", remoteServerUrl),
+        remoteUsername = obj.optString("remoteUsername", remoteUsername),
+        remoteFolder = obj.optString("remoteFolder", remoteFolder),
+        lastRemoteSyncMillis = obj.optLong("lastRemoteSyncMillis", lastRemoteSyncMillis),
+        autoRemoteSync = obj.optBoolean("autoRemoteSync", autoRemoteSync),
+        marketProxyUrl = obj.optString("marketProxyUrl", marketProxyUrl),
+      )
+    }.getOrDefault(this)
+  }
+
+  private fun BrokerageAccountEntity.seal(): BrokerageAccountEntity =
+    this.copy(encryptedPayload = "")
+
+  private fun BrokerageAccountEntity.unsealOrNull(): BrokerageAccountEntity? {
+    if (!encryptedPayload.startsWith(VaultCryptoEngine.FIELD_PREFIX_V1)) return this
+    if (!VaultStorageManager.canUnsealLegacyRows()) return null
+    return runCatching {
+      val obj = JSONObject(VaultStorageManager.unsealLegacyString(encryptedPayload))
+      copy(
+        name = obj.optString("name", name),
+        brokerName = obj.optString("brokerName", ""),
+        accountType = obj.optString("accountType", "Brokerage"),
+        defaultFeePercent = obj.optDouble("defaultFeePercent", 0.0),
+        colorHex = obj.optLong("colorHex", colorHex),
+        createdAtMillis = obj.optLong("createdAtMillis", createdAtMillis),
+      )
+    }.getOrNull()
+  }
+
+  private fun LedgerRecordEntity.seal(): LedgerRecordEntity =
+    this.copy(encryptedPayload = "")
+
+  private fun LedgerRecordEntity.unsealOrNull(): LedgerRecordEntity? {
+    if (!encryptedPayload.startsWith(VaultCryptoEngine.FIELD_PREFIX_V1)) return this
+    if (!VaultStorageManager.canUnsealLegacyRows()) return null
+    return runCatching {
+      val obj = JSONObject(VaultStorageManager.unsealLegacyString(encryptedPayload))
+      copy(
+        accountId = obj.optString("accountId", DEFAULT_ACCOUNT_ID),
+        type = obj.optString("type", RecordType.DEPOSIT.name),
+        amount = obj.optDouble("amount", 0.0),
+        fee = obj.optDouble("fee", 0.0),
+        feePercent = obj.optDouble("feePercent", 0.0),
+        marketType = obj.optString("marketType", ""),
+        tradeMarketBoard = obj.optString("tradeMarketBoard", "Public"),
+        shareCategory = obj.optString("shareCategory", ""),
+        symbol = obj.optString("symbol", ""),
+        quantity = obj.optDouble("quantity", 0.0),
+        pricePerShare = obj.optDouble("pricePerShare", 0.0),
+        note = obj.optString("note", ""),
+        tradeTimestampMillis = obj.optLong("tradeTimestampMillis", 0L),
+        createdAtMillis = obj.optLong("createdAtMillis", 0L),
+        updatedAtMillis = obj.optLong("updatedAtMillis", updatedAtMillis),
+      )
+    }.getOrNull()
+  }
+
+  private fun StockQuoteEntity.seal(): StockQuoteEntity =
+    this.copy(encryptedPayload = "")
+
+  private fun StockQuoteEntity.unsealOrNull(): StockQuoteEntity? {
+    if (!encryptedPayload.startsWith(VaultCryptoEngine.FIELD_PREFIX_V1)) return this
+    if (!VaultStorageManager.canUnsealLegacyRows()) return null
+    return runCatching {
+      val obj = JSONObject(VaultStorageManager.unsealLegacyString(encryptedPayload))
+      copy(
+        symbol = obj.optString("symbol", ""),
+        marketType = obj.optString("marketType", ""),
+        currentPrice = obj.optDouble("currentPrice", 0.0),
+        updatedAtMillis = obj.optLong("updatedAtMillis", updatedAtMillis),
+      )
+    }.getOrNull()
+  }
 }

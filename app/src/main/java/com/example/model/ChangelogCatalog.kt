@@ -3,8 +3,10 @@ package com.example.model
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.EnhancedEncryption
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.BuildConfig
@@ -13,10 +15,12 @@ enum class ChangelogCategory(
   val label: String,
   val icon: ImageVector,
 ) {
-  THEMES("New Themes", Icons.Rounded.Palette),
+  SECURITY("Zero-Knowledge Encryption Vault", Icons.Rounded.EnhancedEncryption),
+  UNIQUENESS("Why LedgeX Stands Apart", Icons.Rounded.Verified),
+  THEMES("New Themes & Dynamic Icon", Icons.Rounded.Palette),
   EXPERIMENTAL("Hidden Experimental Menu", Icons.Rounded.DeveloperMode),
-  ARCHITECTURE("Adaptive UI Architecture", Icons.Rounded.AutoAwesome),
-  PERFORMANCE("Performance & Polish", Icons.Rounded.Speed),
+  ARCHITECTURE("Adaptive UI & Updater", Icons.Rounded.AutoAwesome),
+  PERFORMANCE("Performance & CI Pipeline", Icons.Rounded.Speed),
 }
 
 @Immutable
@@ -32,6 +36,7 @@ data class ChangelogEntry(
   val badge: String,
   val summary: String,
   val isMajorRelease: Boolean = false,
+  val isMinorRelease: Boolean = false,
   val highlights: List<ChangelogHighlight>,
 )
 
@@ -44,16 +49,77 @@ object ChangelogCatalog {
     get() = BuildConfig.VERSION_CODE
 
   val majorReleaseSummary: String =
-    "LedgeX v3.2 brings authentic Windows 11 (Fluent 2 / WinUI 3) styling, Line & Bar equity charts with legends, instant multi-theme widget sync, and solid floating navigation bars."
+    "LedgeX v4.1 brings an LX Purple default opening theme matching the indigo-violet-gold emblem, Backup-Only AES-256-GCM encryption (separate from Biometric App Lock), Seedvault-style 12-box & WhatsApp-style 64-char key UIs, an opt-in Screen Capture Shield, and fixed system Light/Dark LX icon switching."
 
   fun entries(activeVersion: String = currentVersion): List<ChangelogEntry> =
     listOf(
       ChangelogEntry(
         version = activeVersion,
-        title = "WinUI 3 Fluent 2, Line & Bar Charts & Widget Sync",
-        badge = "LATEST RELEASE",
+        title = "LX Purple Theme, Backup-Only Vault & Key Grids",
+        badge = "MINOR RELEASE",
         summary = majorReleaseSummary,
+        isMinorRelease = true,
+        highlights =
+          listOf(
+            ChangelogHighlight(
+              category = ChangelogCategory.THEMES,
+              description =
+                "Switched the default opening theme from Emerald to LX Purple (#7129E6 / #2D258C / #ECD074 gold) across onboarding, splash screen, lock overlay, widgets, and Material 3 surfaces, alongside fixed Day/Night LX launcher icon switching (mipmap-night-anydpi-v26) with Material You home-screen-only theming.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.SECURITY,
+              description =
+                "Separated Backup Encryption from Biometric App Lock: backup encryption now seals strictly exported backup files (JSON, CSV, TSV, ZIP, scheduled folder & Nextcloud/WebDAV syncs) with zero plaintext leakage. Set your key once—exports encrypt automatically and restores prompt once.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.SECURITY,
+              description =
+                "Built Seedvault-style 12-box numbered recovery phrase entry (with autocomplete chips & clipboard distribution) and WhatsApp-style 4×4 (16×4-char) 64-character hex key entry, plus moved FLAG_SECURE into an opt-in Screen Capture Shield toggle so virtual displays never blank out.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.PERFORMANCE,
+              description =
+                "Hardened API 33+ POST_NOTIFICATIONS runtime permission guards, standardized Locale.US decimal formatting in quick-fill cash chips & analytics, eliminated Kotlin/Lint warnings, and verified encrypted round-trips & Purple theme tokens in unit tests.",
+            ),
+          ),
+      ),
+      ChangelogEntry(
+        version = "4.0",
+        title = "Zero-Knowledge Encryption Vault & One-Tap Updater",
+        badge = "MAJOR RELEASE",
+        summary =
+          "LedgeX v4.0 introduces Zero-Knowledge AES-256-GCM Vault encryption for local databases and backups (Passcode, 12-Word Phrase, or 64-Char Key), a one-tap signed GitHub self-updater, and automated CI release artifacts.",
         isMajorRelease = true,
+        highlights =
+          listOf(
+            ChangelogHighlight(
+              category = ChangelogCategory.SECURITY,
+              description =
+                "Added AES-256-GCM encryption across Room database records, brokerage accounts, settings, and live quotes (LXV1 sealing + column scrubbing) plus encrypted JSON/ZIP/Auto-Backup/WebDAV envelopes (LXENC1).",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.SECURITY,
+              description =
+                "Choose a Passcode/Passphrase, Proton-style 12-Word Phrase, or WhatsApp-style 64-Char Hex Key derived via RFC 8018 PBKDF2-HMAC-SHA256 (60,000 iterations) with optional AndroidKeyStore Biometric Quick-Unlock and automatic widget/session locking.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.ARCHITECTURE,
+              description =
+                "Added consistent release signing plus a one-tap Update Now downloader, signature check, and Android installer handoff in Settings → About, alongside fixed GitHub Actions APK artifact uploads.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.UNIQUENESS,
+              description =
+                "Unlike cloud-account or plaintext SQLite trackers (Yahoo Finance, Delta, DivTracker, Snowball), LedgeX gives you zero telemetry, client-side AES-256 vault & backup encryption, strict DSE/CSE/NASDAQ/NYSE board isolation, three adaptive themes (Material 3, WinUI 3 Fluent, Komi Retro), masked Line/Bar widgets, and stealth disguise.",
+            ),
+          ),
+      ),
+      ChangelogEntry(
+        version = "3.2",
+        title = "WinUI 3 Fluent 2, Line & Bar Charts & Widget Sync",
+        badge = "RELEASE",
+        summary =
+          "LedgeX v3.2 brings authentic Windows 11 (Fluent 2 / WinUI 3) styling, Line & Bar equity charts with legends, instant multi-theme widget sync, and solid floating navigation bars.",
         highlights =
           listOf(
             ChangelogHighlight(

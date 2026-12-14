@@ -2,15 +2,73 @@
 
 All notable releases of **LedgeX** are documented in this file.
 
+## [4.1] (Build 9) — Minor Release
+
+### Backup-Only Encryption & Decoupled App Lock
+- **Backup-Only AES-256-GCM Encryption**: Separated backup file encryption cleanly from Biometric App Lock. Setting a backup encryption key now encrypts **strictly exported and synced backup files** (`JSON`, `CSV`, `TSV`, `ZIP`, scheduled local auto-backups, and Nextcloud/WebDAV/Custom HTTP uploads) as `LXENC1` (`AES-256-GCM`) envelopes—ensuring **zero plaintext portfolio data** can be read from any exported backup file.
+- **Set Once, Prompted Once**: Your backup key is derived via **PBKDF2-HMAC-SHA256** (`60,000` iterations) and wrapped in `AndroidKeyStore` so future exports and auto-backups encrypt automatically. Restoring any encrypted backup prompts **once** for your key (with an option to remember it on a new device) while transparently migrating any legacy v4.0 Room database records.
+- **Independent Biometric App Lock & Screen Shield**: Biometric / Device PIN App Lock (`Settings → Security & App Lock`) operates independently from Backup Encryption, widgets remain unblocked by backup keys, and `FLAG_SECURE` was moved to an explicit opt-in **Screen Capture Shield** toggle so virtual displays never blank out to black.
+
+### Seedvault & WhatsApp-Style Key Entry UIs
+- **Seedvault-Style 12-Box Phrase Grid**: Replaced single-field phrase input with 12 numbered boxes (`1.`–`12.`) in a 3×4 grid featuring live 256-word autocomplete chips, space/next auto-advance, backspace back-stepping, and numbered/whitespace clipboard distribution.
+- **WhatsApp-Style 64-Char Key Grid**: Added a 4×4 grid of 16 4-character hexadecimal blocks with live `0 / 64 hex` progress, automatic 4-character box advance, backspace step-back, and grouped/unformatted clipboard paste.
+
+### LX Purple Opening Theme & Dynamic Light/Dark `LX` App Icon
+- **Default LX Purple Opening UI**: Replaced the green first-launch/opening palette across onboarding, splash screen, lock overlay, home-screen widgets, and default Material 3 surfaces with the **Purple (`PURPLE`)** palette (`#6D28D9` / `#7129E6` primary violet, `#2D258C` deep indigo, `#ECD074` gold highlights) matching the `LX` brand icon (while keeping `Emerald` selectable in Appearance settings).
+- **Fixed System Theme Icon Switching**: Added `mipmap-night-anydpi-v26` adaptive launcher descriptors and `@color/launcher_adaptive_bg` Day/Night color tokens so Android launchers attach `CONFIG_UI_MODE` and reliably shift the **LX** icon between Light (`#FAFAFA`) and Dark (`#11151E`) when the system theme changes.
+- **Material You Home-Screen-Only Theming**: Preserved `<monochrome android:drawable="@drawable/ic_launcher_monochrome" />` so Android 13+ Material You dynamic themed icons apply **on the home screen only**, while App Drawer, Recents, and System Settings display the Light/Dark full-color emblem.
+
+### Release Notes UI, Codebase Audit & Test Completeness
+- **Styled Release Spotlight & Changelog Viewer**: Enhanced the **Settings → About** spotlight card and changelog dialog with release-type pills (`MINOR RELEASE`, `MAJOR RELEASE`, `CURRENT`), title previews, highlight summary chips, and distinct card emphasis.
+- **Full Source Audit & Bug Fixes**: Added explicit Android 13+ `POST_NOTIFICATIONS` permission checks in update/market brief notifications (`GitHubUpdateManager`, `MarketBriefNotificationManager`), fixed locale-dependent comma decimals in cash withdrawal quick-fill chips (`RecordEntrySheet`) and analytics metrics (`AnalyticsScreen`, `PortfolioViewModel`), and cleared Kotlin compiler & Android Lint warnings.
+- **Expanded Tests**: Verified encrypted `CSV`/`TSV`/`JSON`/`ZIP` round-trips, Seedvault/WhatsApp clipboard distribution helpers, the 256-word dictionary, and the `LX Purple` opening palette in unit tests.
+
+---
+
+## [4.0] (Build 8) — Major Release
+
+### End-to-End Encryption Vault & Encrypted Backups
+- **Mandatory Client-Side Encryption Lock**: Added an on-device **Encryption Vault** (`VaultCryptoEngine` & `VaultStorageManager`) allowing users to lock both local portfolio storage and exported backups using one of three Proton / WhatsApp-inspired lock methods:
+  1. **Custom Passcode / Passphrase** (minimum 6 characters).
+  2. **12-Word Recovery Phrase** (generated cryptographically from a 256-word dictionary).
+  3. **64-Character Encryption Key** (256-bit hexadecimal key formatted in readable 4-character blocks).
+- **Cryptographic Architecture & Methods**:
+  - **Key Derivation**: RFC 8018 **PBKDF2-HMAC-SHA256** (`60,000` iterations) with separate random 128-bit salts for local storage (`KEK`) and portable backups (`BEK`).
+  - **Key Hierarchy & Authenticated Encryption**: Generates a random 256-bit Data Encryption Key (`DEK`) wrapped by the derived `KEK`. Every sensitive Room entity (`PortfolioSettingsEntity`, `BrokerageAccountEntity`, `LedgerRecordEntity`, `StockQuoteEntity`) is sealed via **AES-256-GCM** (`LXV1:` prefix with authenticated AAD) while plaintext database columns are scrubbed on disk.
+  - **Memory Hygiene & Auto-Lock**: Decryption keys live strictly in volatile memory while unlocked and are zeroed (`ByteArray.fill(0)`) immediately upon manual lock or backgrounding; home-screen widgets automatically re-mask whenever the vault locks.
+  - **Optional Hardware Quick-Unlock**: Biometric Quick-Unlock wraps the `DEK || BEK` bundle using `AndroidKeyStore` (`AES/GCM/NoPadding`) so Face Unlock or Fingerprint can unlock the local session while still requiring your Passcode, 12-Word Phrase, or 64-Char Key to decrypt backups on a new device.
+- **Zero-Knowledge Backups (`LEDGY_ENCRYPTED_BACKUP_V1` / `LXENC1`)**:
+  - Manual JSON and ZIP exports, scheduled local folder auto-backups (`LocalAutoBackupManager`), and Nextcloud / WebDAV / Custom HTTP uploads are wrapped in **AES-256-GCM** encrypted JSON envelopes (encrypted ZIP bundles exclude plaintext CSV sheets and ship `portfolio.enc.json` + metadata manifest).
+  - Restoring on the same device auto-unlocks silently when unlocked; restoring on a fresh device or from an older key opens a dedicated **Decrypt Encrypted Backup** dialog prompting for the original Passcode, 12-Word Phrase, or 64-Char Key.
+
+### One-Tap In-App Self-Updater & Persistent Signing
+- **Consistent APK Signatures Across Updates**: Restored persistent fallback keystore verification so locally built and GitHub Actions release APKs share consistent signing identity, eliminating `"App not installed"` update conflicts.
+- **One-Tap Download & Install (`GitHubUpdateManager` + `SettingsUpdateCard`)**: Tapping **Update Now** streams the latest GitHub Release APK with live progress tracking, validates package ID & signature compatibility before launching Android's system package installer via `FileProvider`, and handles Android 8+ Unknown Sources permission seamlessly.
+
+### GitHub Actions Workflow & Release Pipeline Fixes
+- **Artifact Uploads & Release Synchronization**: Fixed `.github/workflows/build-apk.yml` to accept Android SDK licenses cleanly, install required API 36 build tools, verify signed APKs with `apksigner`, always upload downloadable workflow artifacts via `actions/upload-artifact@v4`, purge stale APK assets, and reliably attach/update `LedgeX-<tag>.apk` on GitHub Releases.
+
+### How LedgeX Differs From Other Portfolio & Ledger Apps
+Compared with mainstream stock trackers and personal finance ledgers (such as Yahoo Finance, Delta, Stock Events, DivTracker, Snowball Analytics, or spreadsheet-style portfolio managers):
+
+| Capability | Typical Ledger / Tracker Apps | **LedgeX v4.0** |
+|---|---|---|
+| **Local Data & Backup Privacy** | Plaintext local SQLite/Room storage & unencrypted CSV/JSON exports, or mandatory vendor cloud sync | **Zero-knowledge AES-256-GCM** encryption across Room DB fields, local auto-backups, ZIP bundles, and self-hosted Nextcloud/WebDAV sync |
+| **Recovery & Key Control** | Server-side password reset or zero encryption on exported files | **User-held keys** (Passcode, 12-Word Phrase, or 64-Char Key) with split `DEK`/`BEK` + optional `AndroidKeyStore` biometric convenience |
+| **Account & Telemetry Model** | Requires login, subscriptions, analytics SDKs, or ad trackers | **100% offline-first & open source** — zero accounts, zero analytics/crash SDKs, strictly opt-in network features |
+| **Market & Exchange Precision** | US-centric tickers or merged symbols across exchanges without board separation | **Strict exchange + symbol + market board isolation** (`DSE`, `CSE`, `Public`/`SME`/`ATB`, `NASDAQ`, `NYSE`, custom CSV/JSON feeds) and per-brokerage fees |
+| **Adaptive UI, Widgets & Stealth** | Single fixed UI layout with exposed home widgets | **Three adaptive themes** (Material 3, WinUI 3 / Fluent 2, Komi Retro), synchronized Line/Bar widgets with tap-to-reveal masking, and stealth launcher disguise |
+| **Independent Updates** | Store-only updates or manual browser APK hunting | **Built-in verified GitHub Releases self-updater** with automatic pre-install signature check |
+
+---
 
 ## [3.2.1] (Build 7)
 
 ### Open-Source Distribution Preparation
-- Prepared the application for independent source-based distribution.
-- Improved release signing configuration to support unsigned release builds.
+- Improved release signing configuration compatibility across build environments.
 - Updated application version and build metadata.
 - No intentional changes to portfolio calculations or existing user data.
-- 
+
 
 ## [3.2] (Build 6)
 

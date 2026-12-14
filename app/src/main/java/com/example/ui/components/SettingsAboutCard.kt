@@ -150,6 +150,7 @@ fun AboutDeveloperCreditsCard(
   onAutoUpdateToggle: (Boolean) -> Unit = {},
   onIncludePrereleasesToggle: (Boolean) -> Unit = {},
   onCheckForUpdatesNow: () -> Unit = {},
+  onBeforeExternalAction: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -476,6 +477,7 @@ fun AboutDeveloperCreditsCard(
             onAutoUpdateToggle = onAutoUpdateToggle,
             onIncludePrereleasesToggle = onIncludePrereleasesToggle,
             onCheckForUpdatesNow = onCheckForUpdatesNow,
+            onBeforeExternalAction = onBeforeExternalAction,
           )
 
           // Major Release Spotlight Banner (Theme-Aware across Material 3, Fluent, & Komi)
@@ -684,6 +686,7 @@ private fun MajorReleaseSpotlightBanner(
 ) {
   val tokens = LocalDesignTokens.current
   val isKomi = tokens.style == AppThemeStyle.KOMI
+  val latestEntry = remember(versionName) { ChangelogCatalog.entries(versionName).firstOrNull() }
   val bannerTint = MaterialTheme.colorScheme.primaryContainer.copy(
     alpha =
       when (tokens.style) {
@@ -727,7 +730,7 @@ private fun MajorReleaseSpotlightBanner(
               modifier = Modifier.size(13.dp),
             )
             Text(
-              text = "RELEASE • v$versionName",
+              text = "${latestEntry?.badge ?: "RELEASE"} • v$versionName",
               style =
                 MaterialTheme.typography.labelSmall.copy(
                   fontFamily = if (isKomi) KomiDisplayFontFamily else FontFamily.Monospace,
@@ -764,11 +767,48 @@ private fun MajorReleaseSpotlightBanner(
         }
       }
 
+      if (latestEntry != null) {
+        Text(
+          text = latestEntry.title,
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onSurface,
+        )
+      }
+
       Text(
-        text = ChangelogCatalog.majorReleaseSummary,
+        text = latestEntry?.summary ?: ChangelogCatalog.majorReleaseSummary,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurface,
       )
+
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        listOf(
+          "Opt-In Screen Shield",
+          "Dynamic Light/Dark LX",
+          "Material You Home Icon",
+          "AES-256-GCM Vault",
+        ).forEach { tag ->
+          Surface(
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+            shape = adaptivePillShape(),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+          ) {
+            Text(
+              text = tag,
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onSurface,
+              maxLines = 1,
+              softWrap = false,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+          }
+        }
+      }
 
       AppOutlinedButton(
         onClick = onOpenChangelog,
@@ -883,21 +923,28 @@ private fun FullChangelogDialog(
               .padding(horizontal = 16.dp, vertical = 14.dp),
           verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          entries.forEach { entry ->
+          entries.forEachIndexed { idx, entry ->
+            val isFeatured = idx == 0 || entry.isMajorRelease || entry.isMinorRelease
             val cardTint =
-              if (entry.isMajorRelease) {
-                if (isKomi) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.36f)
-              } else MaterialTheme.colorScheme.surfaceContainerLow
+              when {
+                idx == 0 ->
+                  if (isKomi) MaterialTheme.colorScheme.primaryContainer
+                  else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                entry.isMajorRelease ->
+                  if (isKomi) MaterialTheme.colorScheme.secondaryContainer
+                  else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.34f)
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+              }
 
             AppCard(
               materialContainerColor = cardTint,
               materialShape = RoundedCornerShape(18.dp),
               materialBorder =
                 BorderStroke(
-                  width = if (entry.isMajorRelease) 1.25.dp else 1.dp,
+                  width = if (isFeatured) 1.25.dp else 1.dp,
                   color =
-                    if (entry.isMajorRelease) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                    if (idx == 0) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                    else if (entry.isMajorRelease) MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                 ),
               tintColor = cardTint,
@@ -914,7 +961,7 @@ private fun FullChangelogDialog(
                 ) {
                   Surface(
                     color =
-                      if (entry.isMajorRelease) MaterialTheme.colorScheme.primary
+                      if (idx == 0 || entry.isMajorRelease) MaterialTheme.colorScheme.primary
                       else MaterialTheme.colorScheme.secondaryContainer,
                     shape = adaptivePillShape(),
                     border = if (isKomi) BorderStroke(1.5.dp, tokens.solidBorderColor) else null,
@@ -927,22 +974,41 @@ private fun FullChangelogDialog(
                           fontWeight = FontWeight.Bold,
                         ),
                       color =
-                        if (entry.isMajorRelease) MaterialTheme.colorScheme.onPrimary
+                        if (idx == 0 || entry.isMajorRelease) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSecondaryContainer,
                       modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                   }
                   Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    color =
+                      if (idx == 0) MaterialTheme.colorScheme.primaryContainer
+                      else MaterialTheme.colorScheme.tertiaryContainer,
                     shape = adaptivePillShape(),
                   ) {
                     Text(
                       text = entry.badge,
                       style = MaterialTheme.typography.labelSmall,
                       fontWeight = FontWeight.Bold,
-                      color = MaterialTheme.colorScheme.onTertiaryContainer,
+                      color =
+                        if (idx == 0) MaterialTheme.colorScheme.onPrimaryContainer
+                        else MaterialTheme.colorScheme.onTertiaryContainer,
                       modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                     )
+                  }
+                  if (idx == 0) {
+                    Surface(
+                      color = MaterialTheme.colorScheme.surface,
+                      shape = adaptivePillShape(),
+                      border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    ) {
+                      Text(
+                        text = "CURRENT",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                      )
+                    }
                   }
                 }
 

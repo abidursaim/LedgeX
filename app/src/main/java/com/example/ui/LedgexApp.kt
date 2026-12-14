@@ -29,7 +29,9 @@ import com.example.launcher.LauncherIconManager
 import com.example.notification.MarketBriefNotificationManager
 import com.example.widget.LedgexWidgetsUpdater
 import com.example.widget.WidgetPrivacyManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,15 +128,19 @@ import com.example.model.ThemeMode
 import com.example.model.UiState
 import com.example.security.BiometricLockManager
 import com.example.security.BiometricLockManager.findFragmentActivity
+import com.example.security.VaultLockType
+import com.example.security.VaultStorageManager
 import com.example.ui.components.AppLockOverlay
 import com.example.ui.components.AppNavItem
 import com.example.ui.components.AppNavigationBar
 import com.example.ui.components.AppOpeningSplashOverlay
 import com.example.ui.components.AppTopBar
 import com.example.ui.components.CategoryManagerDialog
+import com.example.ui.components.DecryptBackupDialog
+import com.example.ui.components.EncryptionLockSetupOverlay
 import com.example.ui.components.komiHardShadow
 import com.example.ui.components.RecordEntrySheet
-import com.example.ui.components.RoundStockFolioLogo
+import com.example.ui.components.RoundLedgexLogo
 import com.example.ui.components.UpdatePriceDialog
 import com.example.ui.components.WelcomeOnboardingOverlay
 import com.example.ui.components.adaptiveClickable
@@ -147,8 +153,8 @@ import com.example.ui.screens.LedgerScreen
 import com.example.ui.screens.MarketTermsScreen
 import com.example.ui.screens.OverviewScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.StockFolioThemeTokens
 import com.example.update.AppUpdateCheckResult
 import com.example.update.GitHubUpdateManager
 
@@ -173,9 +179,11 @@ private enum class ActiveViewKey {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun StockFolioApp(
+fun LedgexApp(
   viewModel: PortfolioViewModel,
   initialAppLockEnabled: Boolean = false,
+  blockScreenshots: Boolean = false,
+  onBlockScreenshotsChange: (Boolean) -> Unit = {},
   initialNavbarStyle: NavbarStyle = NavbarStyle.NORMAL,
   initialHideBarsOnScroll: Boolean = false,
   initialDevUnlocked: Boolean = false,
@@ -211,13 +219,39 @@ fun StockFolioApp(
   val isLoadingSecurityDetail by viewModel.isLoadingSecurityDetail.collectAsStateWithLifecycle()
   val securityDetailNote by viewModel.securityDetailNote.collectAsStateWithLifecycle()
 
-  val appPrefs = remember(context) { context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE) }
+  val pendingEncryptedBackup by viewModel.pendingEncryptedBackup.collectAsStateWithLifecycle()
+  val decryptBackupBusy by viewModel.decryptBackupBusy.collectAsStateWithLifecycle()
+  val decryptBackupError by viewModel.decryptBackupError.collectAsStateWithLifecycle()
+
+  val appPrefs = remember(context) { context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE) }
   var showOpeningSplash by remember { mutableStateOf(true) }
   var showWelcomeOverlay by remember {
     mutableStateOf(!appPrefs.getBoolean("welcome_completed", false))
   }
   var showMarketTermsScreen by remember { mutableStateOf(false) }
-  var isLocked by remember { mutableStateOf(initialAppLockEnabled) }
+
+  var backupKeyConfigured by remember(context) {
+    mutableStateOf(VaultStorageManager.isBackupKeyConfigured(context))
+  }
+  var backupLockType by remember(context) {
+    mutableStateOf(VaultStorageManager.getBackupLockType(context))
+  }
+  var legacyVaultUnlockNeeded by remember(context) {
+    mutableStateOf(
+      VaultStorageManager.hasLegacyVaultDb(context) &&
+        !VaultStorageManager.tryAutoUnsealLegacyDb(context)
+    )
+  }
+  val legacyLockType = remember(context) { VaultStorageManager.getBackupLockType(context) }
+  var showVaultSetupOverlay by remember { mutableStateOf(false) }
+  var vaultSetupBusy by remember { mutableStateOf(false) }
+  var vaultSetupError by remember { mutableStateOf<String?>(null) }
+  var vaultUnlockBusy by remember { mutableStateOf(false) }
+  var pendingAfterBackupKeySetup by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+  var isLocked by remember {
+    mutableStateOf(initialAppLockEnabled || legacyVaultUnlockNeeded)
+  }
   var isForegroundResumed by remember { mutableStateOf(true) }
   var hasAutoPromptedForLock by remember { mutableStateOf(false) }
   var isBiometricPromptActive by remember { mutableStateOf(false) }
@@ -225,7 +259,7 @@ fun StockFolioApp(
   var suppressNextBackgroundLock by remember { mutableStateOf(false) }
   var lockErrorMessage by remember { mutableStateOf<String?>(null) }
 
-  val prefs = remember { context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE) }
+  val prefs = remember { context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE) }
   val coroutineScope = rememberCoroutineScope()
 
   var selectedTab by remember { mutableStateOf(AppTab.OVERVIEW) }
@@ -416,7 +450,7 @@ fun StockFolioApp(
       )
       onNavbarStyleResolved(success.data.settings.resolvedNavbarStyle)
       onAppLockResolved(success.data.settings.appLockEnabled)
-      if (!success.data.settings.appLockEnabled) {
+      if (!success.data.settings.appLockEnabled && !legacyVaultUnlockNeeded) {
         isLocked = false
         hasAutoPromptedForLock = false
       }
@@ -427,8 +461,19 @@ fun StockFolioApp(
     }
   }
 
-  LaunchedEffect(showOpeningSplash, isLocked, isForegroundResumed) {
-    if (!showOpeningSplash && isLocked && isForegroundResumed && !hasAutoPromptedForLock) {
+  LaunchedEffect(
+    showOpeningSplash,
+    isLocked,
+    isForegroundResumed,
+    legacyVaultUnlockNeeded,
+  ) {
+    if (
+      !showOpeningSplash &&
+        isLocked &&
+        isForegroundResumed &&
+        !hasAutoPromptedForLock &&
+        !legacyVaultUnlockNeeded
+    ) {
       hasAutoPromptedForLock = true
       triggerBiometricUnlock(false)
     }
@@ -448,9 +493,9 @@ fun StockFolioApp(
         Lifecycle.Event.ON_STOP -> {
           isForegroundResumed = false
           val s = currentSettingsSnapshot
+          val shouldLockOnBg = (s?.appLockEnabled == true) && (s.lockOnBackground)
           if (
-            s?.appLockEnabled == true &&
-              s.lockOnBackground &&
+            shouldLockOnBg &&
               !isBiometricPromptActive &&
               !suppressNextBackgroundLock
           ) {
@@ -458,7 +503,6 @@ fun StockFolioApp(
             hasAutoPromptedForLock = false
             lockErrorMessage = null
           }
-          // Never leave biometric latch stuck across background/screen-off cycles
           if (!isLocked) {
             isBiometricPromptActive = false
           }
@@ -478,7 +522,7 @@ fun StockFolioApp(
   }
 
   BackHandler(enabled = isLocked) {
-    // Keep portfolio gated while locked
+    // Keep portfolio gated while App Lock is active
   }
 
   BackHandler(enabled = !isLocked && showMarketTermsScreen) {
@@ -488,6 +532,18 @@ fun StockFolioApp(
   BackHandler(enabled = !isLocked && !showMarketTermsScreen && showWelcomeOverlay) {
     appPrefs.edit().putBoolean("welcome_completed", true).apply()
     showWelcomeOverlay = false
+  }
+
+  BackHandler(
+    enabled =
+      !isLocked &&
+        !showMarketTermsScreen &&
+        !showWelcomeOverlay &&
+        showVaultSetupOverlay
+  ) {
+    showVaultSetupOverlay = false
+    vaultSetupError = null
+    pendingAfterBackupKeySetup = null
   }
 
   BackHandler(enabled = !isLocked && !showMarketTermsScreen && !showWelcomeOverlay && showMarketsDbScreen) {
@@ -534,7 +590,7 @@ fun StockFolioApp(
         )
 
       Row(modifier = Modifier.fillMaxSize()) {
-        val navBarContainer = StockFolioThemeTokens.financial.navBarContainer
+        val navBarContainer = LedgexThemeTokens.financial.navBarContainer
         val tokens = LocalDesignTokens.current
         if (useNavigationRail && uiState is UiState.Success) {
           val railBg =
@@ -645,7 +701,7 @@ fun StockFolioApp(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                       ) {
-                        RoundStockFolioLogo(
+                        RoundLedgexLogo(
                           size = 34.dp,
                           borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
                           iconPreset = selectedLauncherIcon,
@@ -889,7 +945,7 @@ fun StockFolioApp(
                   }
                 },
                 modifier = Modifier.fillMaxSize().padding(innerPadding),
-                label = "googleAppsMaterialMotionTransition",
+                label = "ledgexTabMotionTransition",
               ) { targetView ->
                 when (targetView) {
                   ActiveViewKey.OVERVIEW ->
@@ -1050,7 +1106,15 @@ fun StockFolioApp(
                         viewModel.saveAndTestRemoteBackup(context, provider, url, user, secret, folder)
                       },
                       onBackupToRemote = { provider, url, user, secret, folder ->
-                        viewModel.backupToRemoteProvider(context, provider, url, user, secret, folder)
+                        if (!backupKeyConfigured) {
+                          pendingAfterBackupKeySetup = {
+                            viewModel.backupToRemoteProvider(context, provider, url, user, secret, folder)
+                          }
+                          vaultSetupError = null
+                          showVaultSetupOverlay = true
+                        } else {
+                          viewModel.backupToRemoteProvider(context, provider, url, user, secret, folder)
+                        }
                       },
                       onRestoreFromRemote = { provider, url, user, secret, folder ->
                         viewModel.restoreFromRemoteProvider(context, provider, url, user, secret, folder)
@@ -1073,7 +1137,15 @@ fun StockFolioApp(
                         viewModel.setLocalAutoBackupFrequency(context, freq)
                       },
                       onRunLocalAutoBackupNow = {
-                        viewModel.runLocalAutoBackupNow(context)
+                        if (!backupKeyConfigured) {
+                          pendingAfterBackupKeySetup = {
+                            viewModel.runLocalAutoBackupNow(context)
+                          }
+                          vaultSetupError = null
+                          showVaultSetupOverlay = true
+                        } else {
+                          viewModel.runLocalAutoBackupNow(context)
+                        }
                       },
                       onClearLocalAutoBackupFolder = {
                         viewModel.clearLocalAutoBackupFolder(context)
@@ -1086,6 +1158,20 @@ fun StockFolioApp(
                       },
                       onTradeFeeSettingsChange = { mode, pct ->
                         viewModel.setTradeFeeSettings(mode, pct)
+                      },
+                      backupKeyConfigured = backupKeyConfigured,
+                      backupLockType = backupLockType,
+                      blockScreenshots = blockScreenshots,
+                      onBlockScreenshotsChange = { enabled ->
+                        onBlockScreenshotsChange(enabled)
+                        viewModel.showMessage(
+                          if (enabled) "Screen Capture Shield enabled — screenshots & recordings blocked"
+                          else "Screen Capture Shield disabled"
+                        )
+                      },
+                      onOpenBackupKeySetup = {
+                        vaultSetupError = null
+                        showVaultSetupOverlay = true
                       },
                       onAppLockToggleRequest = { wantEnable ->
                         val activity = context.findFragmentActivity()
@@ -1687,10 +1773,121 @@ fun StockFolioApp(
       }
     }
 
+    pendingEncryptedBackup?.let { pending ->
+      DecryptBackupDialog(
+        initialLockType = pending.lockType,
+        isBusy = decryptBackupBusy,
+        errorMessage = decryptBackupError,
+        offerSaveKey = !backupKeyConfigured,
+        onDecryptSubmit = { lockType, credential, saveKey ->
+          viewModel.submitDecryptPendingBackup(
+            context = context,
+            lockType = lockType,
+            credential = credential,
+            saveKeyForFutureBackups = saveKey,
+            onBackupKeySaved = {
+              backupKeyConfigured = VaultStorageManager.isBackupKeyConfigured(context)
+              backupLockType = VaultStorageManager.getBackupLockType(context)
+            },
+          )
+        },
+        onDismiss = { viewModel.dismissPendingEncryptedBackup() },
+      )
+    }
+
+    AnimatedVisibility(
+      visible =
+        !showOpeningSplash &&
+          !showWelcomeOverlay &&
+          !showMarketTermsScreen &&
+          !isLocked &&
+          showVaultSetupOverlay,
+      enter = fadeIn(tween(220)),
+      exit = fadeOut(tween(180)),
+    ) {
+      EncryptionLockSetupOverlay(
+        isRotateMode = backupKeyConfigured,
+        isBusy = vaultSetupBusy,
+        errorMessage = vaultSetupError,
+        onSaveBackupKey = { lockType, credential ->
+          if (!vaultSetupBusy) {
+            val wasRotateMode = backupKeyConfigured
+            vaultSetupBusy = true
+            vaultSetupError = null
+            coroutineScope.launch {
+              val res = withContext(Dispatchers.Default) {
+                VaultStorageManager.setupOrRotateBackupKey(
+                  context = context,
+                  lockType = lockType,
+                  rawCredential = credential,
+                )
+              }
+              res.fold(
+                onSuccess = {
+                  backupKeyConfigured = VaultStorageManager.isBackupKeyConfigured(context)
+                  backupLockType = VaultStorageManager.getBackupLockType(context)
+                  showVaultSetupOverlay = false
+                  vaultSetupError = null
+                  val nextAction = pendingAfterBackupKeySetup
+                  pendingAfterBackupKeySetup = null
+                  nextAction?.invoke()
+                  viewModel.showMessage(
+                    if (wasRotateMode)
+                      "Backup encryption key updated — future backups use the new key"
+                    else
+                      "AES-256 Backup Key saved — all exported & cloud backups are now encrypted"
+                  )
+                },
+                onFailure = { err ->
+                  vaultSetupError = err.localizedMessage ?: "Unable to save backup encryption key"
+                },
+              )
+              vaultSetupBusy = false
+            }
+          }
+        },
+        onDismiss = {
+          showVaultSetupOverlay = false
+          vaultSetupError = null
+          pendingAfterBackupKeySetup = null
+        },
+      )
+    }
+
     AppLockOverlay(
       visible = !showOpeningSplash && isLocked,
+      legacyVaultUnlockNeeded = legacyVaultUnlockNeeded,
+      legacyLockType = legacyLockType,
+      isUnlocking = vaultUnlockBusy,
       errorMessage = lockErrorMessage,
-      onRequestUnlock = { triggerBiometricUnlock(true) },
+      onUnlockLegacyVault = { rawCredential ->
+        if (!vaultUnlockBusy) {
+          vaultUnlockBusy = true
+          lockErrorMessage = null
+          coroutineScope.launch {
+            val res = withContext(Dispatchers.Default) {
+              VaultStorageManager.unlockLegacyVaultOnce(context, rawCredential)
+            }
+            vaultUnlockBusy = false
+            res.fold(
+              onSuccess = {
+                legacyVaultUnlockNeeded = false
+                backupKeyConfigured = VaultStorageManager.isBackupKeyConfigured(context)
+                backupLockType = VaultStorageManager.getBackupLockType(context)
+                isLocked = false
+                hasAutoPromptedForLock = false
+                lockErrorMessage = null
+                viewModel.onLegacyVaultUnlocked()
+              },
+              onFailure = { err ->
+                lockErrorMessage =
+                  err.localizedMessage ?: "Incorrect credential. Please check and try again."
+              },
+            )
+          }
+        }
+      },
+      onRequestBiometricUnlock = { triggerBiometricUnlock(true) },
     )
 
     AppOpeningSplashOverlay(

@@ -15,7 +15,7 @@ data class PortfolioSettingsEntity(
   @PrimaryKey val id: Int = 1,
   val currencySymbol: String = "৳",
   val themeMode: String = "SYSTEM",
-  val colorTheme: String = "EMERALD",
+  val colorTheme: String = "PURPLE",
   val fontPreset: String = "JAKARTA",
   val categoriesCsv: String = "A,B,C,N,Z",
   val marketsCsv: String = "DSE,CSE,NYSE,NASDAQ",
@@ -41,6 +41,7 @@ data class PortfolioSettingsEntity(
   val marketProxyUrl: String = "",
   val navbarStyle: String = "NORMAL",
   val updatedAtMillis: Long = System.currentTimeMillis(),
+  val encryptedPayload: String = "",
 )
 
 @Entity(tableName = "brokerage_accounts")
@@ -50,8 +51,9 @@ data class BrokerageAccountEntity(
   val brokerName: String = "",
   val accountType: String = "Brokerage",
   val defaultFeePercent: Double = 0.0,
-  val colorHex: Long = 0xFF0A6847,
+  val colorHex: Long = 0xFF7129E6,
   val createdAtMillis: Long = System.currentTimeMillis(),
+  val encryptedPayload: String = "",
 )
 
 @Entity(
@@ -80,6 +82,7 @@ data class LedgerRecordEntity(
   val tradeTimestampMillis: Long,
   val createdAtMillis: Long,
   val updatedAtMillis: Long,
+  val encryptedPayload: String = "",
 )
 
 @Entity(tableName = "stock_quotes")
@@ -89,6 +92,7 @@ data class StockQuoteEntity(
   val marketType: String,
   val currentPrice: Double,
   val updatedAtMillis: Long,
+  val encryptedPayload: String = "",
 )
 
 @Entity(tableName = "exchange_databases")

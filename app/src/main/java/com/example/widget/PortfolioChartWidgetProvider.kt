@@ -65,7 +65,7 @@ class PortfolioChartWidgetProvider : BaseLedgexWidgetProvider() {
     val themeStyle = WidgetThemeHelper.resolveThemeStyle(context)
 
     val prefs =
-      context.applicationContext.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+      context.applicationContext.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     val chartStyle =
       EquityChartStyle.fromRaw(
         prefs.getString("equity_chart_style", EquityChartStyle.LINE.name)

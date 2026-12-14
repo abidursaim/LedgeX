@@ -107,7 +107,7 @@ import com.example.model.AppThemeStyle
 import com.example.ui.theme.KomiDisplayFontFamily
 import com.example.ui.theme.KomiMonoFontFamily
 import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.StockFolioThemeTokens
+import com.example.ui.theme.LedgexThemeTokens
 
 @Immutable
 data class AppNavItem(
@@ -676,7 +676,7 @@ fun AppNavigationBar(
   selectedIndex: Int,
   onSelect: (Int) -> Unit,
   modifier: Modifier = Modifier,
-  containerColor: Color = StockFolioThemeTokens.financial.navBarContainer,
+  containerColor: Color = LedgexThemeTokens.financial.navBarContainer,
 ) {
   val tokens = LocalDesignTokens.current
   when (tokens.style) {

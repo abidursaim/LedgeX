@@ -1,14 +1,17 @@
 package com.example.notification
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -335,7 +338,7 @@ object MarketBriefNotificationManager {
       }
 
       val (freshAnalytics, freshSettings) = repository.computeCurrentAnalytics()
-      val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+      val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
       val customAppName = prefs.getString("custom_app_name", "LedgeX")?.ifBlank { "LedgeX" } ?: "LedgeX"
 
       val notification =
@@ -347,7 +350,11 @@ object MarketBriefNotificationManager {
         )
 
       val notificationManager = NotificationManagerCompat.from(context)
-      if (notificationManager.areNotificationsEnabled()) {
+      val hasPostNotificationPerm =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+          ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+      if (hasPostNotificationPerm && notificationManager.areNotificationsEnabled()) {
         notificationManager.notify(NOTIFICATION_ID, notification)
       }
 
@@ -373,7 +380,7 @@ object MarketBriefNotificationManager {
     val normalizedInterval = normalizeIntervalHours(intervalHours)
     val cleanedTimes = normalizeBriefTimes(times).ifEmpty { DEFAULT_MANUAL_BRIEF_TIMES }
     val primary = cleanedTimes.first()
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     prefs
       .edit()
       .putBoolean(PREF_MARKET_BRIEF_ENABLED, enabled)
@@ -464,7 +471,7 @@ object MarketBriefNotificationManager {
   }
 
   fun rescheduleIfEnabled(context: Context) {
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     val enabled = prefs.getBoolean(PREF_MARKET_BRIEF_ENABLED, false)
     if (!enabled) return
     val times = readSavedBriefTimes(context)
@@ -480,7 +487,7 @@ object MarketBriefNotificationManager {
   }
 
   fun readSavedBriefTimes(context: Context): List<BriefScheduleTime> {
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     val parsed = parseBriefTimes(prefs.getString(PREF_MARKET_BRIEF_TIMES, null))
     if (parsed.isNotEmpty()) return parsed
     if (prefs.contains(PREF_MARKET_BRIEF_HOUR)) {
@@ -492,12 +499,12 @@ object MarketBriefNotificationManager {
   }
 
   fun readUseCustomTimes(context: Context): Boolean {
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     return prefs.getBoolean(PREF_MARKET_BRIEF_USE_CUSTOM_TIMES, true)
   }
 
   fun readSavedIntervalHours(context: Context): Int {
-    val prefs = context.getSharedPreferences("stockfolio_prefs", Context.MODE_PRIVATE)
+    val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
     return normalizeIntervalHours(prefs.getInt(PREF_SYNC_INTERVAL_HOURS, DEFAULT_INTERVAL_HOURS))
   }
 }

@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     LatestQuoteEntity::class,
     HistoricalPriceEntity::class,
   ],
-  version = 11,
+  version = 12,
   exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -62,7 +62,7 @@ abstract class AppDatabase : RoomDatabase() {
             "ALTER TABLE portfolio_settings ADD COLUMN remoteUsername TEXT NOT NULL DEFAULT ''"
           )
           db.execSQL(
-            "ALTER TABLE portfolio_settings ADD COLUMN remoteFolder TEXT NOT NULL DEFAULT 'StockFolio'"
+            "ALTER TABLE portfolio_settings ADD COLUMN remoteFolder TEXT NOT NULL DEFAULT 'LedgeX'"
           )
           db.execSQL(
             "ALTER TABLE portfolio_settings ADD COLUMN lastRemoteSyncMillis INTEGER NOT NULL DEFAULT 0"
@@ -385,6 +385,24 @@ abstract class AppDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_11_12 =
+      object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "ALTER TABLE portfolio_settings ADD COLUMN encryptedPayload TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE brokerage_accounts ADD COLUMN encryptedPayload TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE ledger_records ADD COLUMN encryptedPayload TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE stock_quotes ADD COLUMN encryptedPayload TEXT NOT NULL DEFAULT ''"
+          )
+        }
+      }
+
     fun getInstance(context: Context): AppDatabase {
       return instance
         ?: synchronized(this) {
@@ -392,7 +410,7 @@ abstract class AppDatabase : RoomDatabase() {
             ?: Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
-                "stockfolio_offline.db",
+                "ledgex_offline.db",
               )
               .addMigrations(
                 MIGRATION_1_2,
@@ -405,6 +423,7 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_8_9,
                 MIGRATION_9_10,
                 MIGRATION_10_11,
+                MIGRATION_11_12,
               )
               .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
               .build()

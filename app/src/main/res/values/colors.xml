@@ -9,13 +9,16 @@
     <color name="white">#FFFFFFFF</color>
 
     <!-- LedgeX Widget Light Theme Tokens -->
-    <color name="widget_bg">#FFF7FAF8</color>
-    <color name="widget_surface">#FFEAF2ED</color>
-    <color name="widget_border">#FFD0DDD5</color>
-    <color name="widget_text_primary">#FF0F1F17</color>
-    <color name="widget_text_secondary">#FF4A5D52</color>
-    <color name="widget_accent">#FF0A6847</color>
+    <color name="widget_bg">#FFFAF8FF</color>
+    <color name="widget_surface">#FFEDE8F7</color>
+    <color name="widget_border">#FFCAC4D8</color>
+    <color name="widget_text_primary">#FF171622</color>
+    <color name="widget_text_secondary">#FF494458</color>
+    <color name="widget_accent">#FF6D28D9</color>
     <color name="widget_gain">#FF0A6847</color>
     <color name="widget_loss">#FFBA1A1A</color>
-    <color name="widget_pill_bg">#FFDCECE2</color>
+    <color name="widget_pill_bg">#FFE5DFF2</color>
+
+    <!-- Adaptive Launcher Icon Light Background -->
+    <color name="launcher_adaptive_bg">#FFFAFAFA</color>
 </resources>

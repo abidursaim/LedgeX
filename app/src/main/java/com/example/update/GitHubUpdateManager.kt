@@ -1,13 +1,21 @@
 package com.example.update
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -19,9 +27,16 @@ import com.example.BuildConfig
 import com.example.MainActivity
 import com.example.R
 import com.example.widget.BaseLedgexWidgetProvider
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -48,6 +63,27 @@ data class AppUpdateCheckResult(
   val errorMessage: String? = null,
 )
 
+sealed interface ApkUpdateState {
+  data object Idle : ApkUpdateState
+
+  data class Downloading(
+    val progressPercent: Int?,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+  ) : ApkUpdateState
+
+  data object Verifying : ApkUpdateState
+
+  data class NeedsInstallPermission(val apkFile: File) : ApkUpdateState
+
+  data class ReadyToInstall(val apkFile: File) : ApkUpdateState
+
+  data class Failed(
+    val message: String,
+    val fallbackUrl: String? = null,
+  ) : ApkUpdateState
+}
+
 object GitHubUpdateManager {
 
   const val GITHUB_OWNER = "abidursaim"
@@ -60,7 +96,7 @@ object GitHubUpdateManager {
   private const val RELEASES_ATOM_URL =
     "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases.atom"
 
-  private const val PREFS_NAME = "stockfolio_prefs"
+  private const val PREFS_NAME = "ledgex_prefs"
   const val PREF_AUTO_UPDATE_ENABLED = "github_auto_update_enabled"
   const val PREF_INCLUDE_PRERELEASES = "github_include_prereleases"
   const val PREF_LAST_CHECKED_MS = "github_update_last_checked_ms"
@@ -87,6 +123,15 @@ object GitHubUpdateManager {
       .connectTimeout(12, TimeUnit.SECONDS)
       .readTimeout(20, TimeUnit.SECONDS)
       .followRedirects(true)
+      .build()
+  }
+
+  private val downloadClient: OkHttpClient by lazy {
+    client
+      .newBuilder()
+      .connectTimeout(15, TimeUnit.SECONDS)
+      .readTimeout(90, TimeUnit.SECONDS)
+      .writeTimeout(30, TimeUnit.SECONDS)
       .build()
   }
 
@@ -725,10 +770,363 @@ object GitHubUpdateManager {
         .setContentIntent(pendingIntent)
         .build()
 
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+          PackageManager.PERMISSION_GRANTED
+    ) {
+      return
+    }
+
     runCatching {
       manager.notify(UPDATE_NOTIFICATION_ID, notification)
       prefs.edit().putString(PREF_NOTIFIED_VERSION, release.versionName).apply()
     }
+  }
+
+  fun sanitizeApkFileName(raw: String?, fallbackTag: String): String {
+    val cleanTag =
+      fallbackTag.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "latest" }
+    val rawName = raw?.substringAfterLast('/')?.substringAfterLast('\\')?.trim().orEmpty()
+    val sanitized = rawName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+    val candidate =
+      when {
+        sanitized.isBlank() || sanitized == "." || sanitized == ".." -> "LedgeX-$cleanTag.apk"
+        sanitized.lowercase(Locale.US).endsWith(".apk") -> sanitized
+        else -> "$sanitized.apk"
+      }
+    return candidate.take(120)
+  }
+
+  fun isZipArchiveHeader(firstBytes: ByteArray): Boolean {
+    return firstBytes.size >= 4 &&
+      firstBytes[0] == 0x50.toByte() &&
+      firstBytes[1] == 0x4B.toByte()
+  }
+
+  fun canInstallUnknownApps(context: Context): Boolean {
+    return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+      context.packageManager.canRequestPackageInstalls()
+  }
+
+  fun createManageUnknownSourcesIntent(context: Context): Intent {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      Intent(
+        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+        Uri.parse("package:${context.packageName}"),
+      ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    } else {
+      Intent(Settings.ACTION_SECURITY_SETTINGS).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+    }
+  }
+
+  fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> {
+    return runCatching {
+      require(apkFile.exists() && apkFile.length() > 0L) {
+        "Downloaded APK file is missing."
+      }
+      val authority = "${context.packageName}.fileprovider"
+      val contentUri = FileProvider.getUriForFile(context, authority, apkFile)
+      val installIntent =
+        Intent(Intent.ACTION_VIEW).apply {
+          setDataAndType(contentUri, "application/vnd.android.package-archive")
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+      context.startActivity(installIntent)
+    }
+  }
+
+  suspend fun downloadAndPrepareApk(
+    context: Context,
+    release: GitHubReleaseInfo,
+    onProgress: (ApkUpdateState) -> Unit,
+  ): ApkUpdateState =
+    withContext(Dispatchers.IO) {
+      val downloadUrl = release.apkDownloadUrl?.trim()
+      if (downloadUrl.isNullOrBlank() || !isSafeGitHubUrl(downloadUrl)) {
+        val failed =
+          ApkUpdateState.Failed(
+            message = "No direct APK file is attached to this release. Open GitHub Releases instead.",
+            fallbackUrl = release.htmlUrl,
+          )
+        withContext(Dispatchers.Main.immediate) { onProgress(failed) }
+        return@withContext failed
+      }
+
+      val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+      val targetFileName = sanitizeApkFileName(release.apkAssetName, release.tagName)
+      val targetFile = File(updatesDir, targetFileName)
+      val tempFile = File(updatesDir, "$targetFileName.part")
+
+      updatesDir.listFiles()?.forEach { existing ->
+        if (existing.name != targetFileName) {
+          existing.delete()
+        }
+      }
+
+      if (
+        targetFile.exists() &&
+          targetFile.length() > 1024L &&
+          (release.apkSizeBytes <= 0L || targetFile.length() == release.apkSizeBytes)
+      ) {
+        withContext(Dispatchers.Main.immediate) { onProgress(ApkUpdateState.Verifying) }
+        val cachedFailure = verifyDownloadedApk(context, targetFile, release.htmlUrl)
+        if (cachedFailure == null) {
+          val readyState =
+            if (canInstallUnknownApps(context)) {
+              ApkUpdateState.ReadyToInstall(targetFile)
+            } else {
+              ApkUpdateState.NeedsInstallPermission(targetFile)
+            }
+          withContext(Dispatchers.Main.immediate) { onProgress(readyState) }
+          return@withContext readyState
+        } else {
+          targetFile.delete()
+        }
+      }
+
+      withContext(Dispatchers.Main.immediate) {
+        onProgress(
+          ApkUpdateState.Downloading(
+            progressPercent = if (release.apkSizeBytes > 0L) 0 else null,
+            downloadedBytes = 0L,
+            totalBytes = release.apkSizeBytes,
+          )
+        )
+      }
+
+      try {
+        val request =
+          Request.Builder()
+            .url(downloadUrl)
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", "LedgeX-Android/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+
+        downloadClient.newCall(request).execute().use { response ->
+          val finalUrl = response.request.url.toString()
+          if (!isSafeGitHubUrl(finalUrl)) {
+            throw IllegalStateException("Blocked unexpected download host.")
+          }
+          if (!response.isSuccessful) {
+            throw IllegalStateException("GitHub download failed (HTTP ${response.code}).")
+          }
+          val body =
+            response.body ?: throw IllegalStateException("Empty APK download response from GitHub.")
+          val reportedLength =
+            body.contentLength().takeIf { it > 0L } ?: release.apkSizeBytes.coerceAtLeast(0L)
+
+          var downloaded = 0L
+          var lastReportedPercent = -1
+          var lastReportedAtMs = 0L
+          val buffer = ByteArray(16 * 1024)
+
+          body.byteStream().use { input ->
+            FileOutputStream(tempFile).use { output ->
+              while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = input.read(buffer)
+                if (read == -1) break
+                output.write(buffer, 0, read)
+                downloaded += read
+
+                val nowMs = System.currentTimeMillis()
+                val percent =
+                  if (reportedLength > 0L) {
+                    ((downloaded * 100L) / reportedLength).toInt().coerceIn(0, 100)
+                  } else {
+                    null
+                  }
+                val shouldEmit =
+                  (percent != null && percent != lastReportedPercent) ||
+                    (nowMs - lastReportedAtMs >= 120L)
+                if (shouldEmit) {
+                  lastReportedPercent = percent ?: -1
+                  lastReportedAtMs = nowMs
+                  val progressState =
+                    ApkUpdateState.Downloading(
+                      progressPercent = percent,
+                      downloadedBytes = downloaded,
+                      totalBytes = reportedLength,
+                    )
+                  withContext(Dispatchers.Main.immediate) { onProgress(progressState) }
+                }
+              }
+              output.flush()
+            }
+          }
+        }
+
+        if (targetFile.exists()) {
+          targetFile.delete()
+        }
+        if (!tempFile.renameTo(targetFile)) {
+          tempFile.copyTo(targetFile, overwrite = true)
+          tempFile.delete()
+        }
+
+        withContext(Dispatchers.Main.immediate) { onProgress(ApkUpdateState.Verifying) }
+
+        val verificationError = verifyDownloadedApk(context, targetFile, release.htmlUrl)
+        if (verificationError != null) {
+          targetFile.delete()
+          withContext(Dispatchers.Main.immediate) { onProgress(verificationError) }
+          return@withContext verificationError
+        }
+
+        val finalState =
+          if (canInstallUnknownApps(context)) {
+            ApkUpdateState.ReadyToInstall(targetFile)
+          } else {
+            ApkUpdateState.NeedsInstallPermission(targetFile)
+          }
+        withContext(Dispatchers.Main.immediate) { onProgress(finalState) }
+        return@withContext finalState
+      } catch (cancel: CancellationException) {
+        tempFile.delete()
+        withContext(Dispatchers.Main.immediate) { onProgress(ApkUpdateState.Idle) }
+        throw cancel
+      } catch (e: Exception) {
+        tempFile.delete()
+        val failed =
+          ApkUpdateState.Failed(
+            message = e.localizedMessage?.takeIf { it.isNotBlank() }
+              ?: "Unable to download the update APK.",
+            fallbackUrl = release.htmlUrl,
+          )
+        withContext(Dispatchers.Main.immediate) { onProgress(failed) }
+        return@withContext failed
+      }
+    }
+
+  private fun verifyDownloadedApk(
+    context: Context,
+    apkFile: File,
+    fallbackUrl: String?,
+  ): ApkUpdateState.Failed? {
+    if (!apkFile.exists() || apkFile.length() < 1024L) {
+      return ApkUpdateState.Failed(
+        message = "Downloaded file is too small to be a valid APK.",
+        fallbackUrl = fallbackUrl,
+      )
+    }
+
+    val header = ByteArray(4)
+    val bytesRead = FileInputStream(apkFile).use { it.read(header) }
+    if (bytesRead < 4 || !isZipArchiveHeader(header)) {
+      return ApkUpdateState.Failed(
+        message = "Downloaded file is not a valid Android APK package.",
+        fallbackUrl = fallbackUrl,
+      )
+    }
+
+    val pm = context.packageManager
+    val archiveInfo = getPackageArchiveInfoCompat(pm, apkFile.absolutePath)
+      ?: return ApkUpdateState.Failed(
+        message = "Could not read APK package info. The download may be corrupted.",
+        fallbackUrl = fallbackUrl,
+      )
+
+    if (archiveInfo.packageName != context.packageName) {
+      return ApkUpdateState.Failed(
+        message = "Package ID mismatch (${archiveInfo.packageName} vs ${context.packageName}).",
+        fallbackUrl = fallbackUrl,
+      )
+    }
+
+    val installedInfo = getInstalledPackageInfoCompat(pm, context.packageName)
+    if (installedInfo != null) {
+      val archiveVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo)
+      val installedVersionCode = PackageInfoCompat.getLongVersionCode(installedInfo)
+      if (archiveVersionCode < installedVersionCode) {
+        return ApkUpdateState.Failed(
+          message =
+            "The downloaded build (#$archiveVersionCode) is older than your installed build (#$installedVersionCode).",
+          fallbackUrl = fallbackUrl,
+        )
+      }
+
+      val installedCerts = extractCertSha256Set(installedInfo)
+      val archiveCerts = extractCertSha256Set(archiveInfo)
+      if (
+        installedCerts.isNotEmpty() &&
+          archiveCerts.isNotEmpty() &&
+          installedCerts.intersect(archiveCerts).isEmpty()
+      ) {
+        return ApkUpdateState.Failed(
+          message =
+            "Signature mismatch: your installed build was signed with an older key, so Android will block updating over it. Back up your data if needed, uninstall once, and install the latest release from GitHub so future one-tap updates succeed.",
+          fallbackUrl = fallbackUrl,
+        )
+      }
+    }
+
+    return null
+  }
+
+  private fun getPackageArchiveInfoCompat(
+    pm: PackageManager,
+    archivePath: String,
+  ): PackageInfo? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      pm.getPackageArchiveInfo(
+        archivePath,
+        PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+      )
+    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+      @Suppress("DEPRECATION")
+      pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNING_CERTIFICATES)
+    } else {
+      @Suppress("DEPRECATION")
+      pm.getPackageArchiveInfo(archivePath, PackageManager.GET_SIGNATURES)
+    }
+  }
+
+  private fun getInstalledPackageInfoCompat(
+    pm: PackageManager,
+    packageName: String,
+  ): PackageInfo? {
+    return runCatching {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        pm.getPackageInfo(
+          packageName,
+          PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong()),
+        )
+      } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+      } else {
+        @Suppress("DEPRECATION")
+        pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+      }
+    }.getOrNull()
+  }
+
+  private fun extractCertSha256Set(packageInfo: PackageInfo): Set<String> {
+    val signatures =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val signingInfo = packageInfo.signingInfo
+        signingInfo?.apkContentsSigners?.takeIf { it.isNotEmpty() }?.toList()
+          ?: signingInfo?.signingCertificateHistory?.takeIf { it.isNotEmpty() }?.toList()
+          ?: @Suppress("DEPRECATION") packageInfo.signatures?.toList().orEmpty()
+      } else {
+        @Suppress("DEPRECATION") packageInfo.signatures?.toList().orEmpty()
+      }
+
+    if (signatures.isEmpty()) return emptySet()
+    val digest = MessageDigest.getInstance("SHA-256")
+    return signatures
+      .mapNotNull { sig ->
+        runCatching {
+          digest.digest(sig.toByteArray()).joinToString("") { b -> "%02x".format(b) }
+        }.getOrNull()
+      }
+      .toSet()
   }
 }
 

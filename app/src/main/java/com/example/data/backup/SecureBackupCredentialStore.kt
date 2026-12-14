@@ -78,9 +78,9 @@ class SecureBackupCredentialStore(context: Context) {
 
   private companion object {
     const val KEYSTORE_PROVIDER = "AndroidKeyStore"
-    const val KEY_ALIAS = "stockfolio_backup_secret_key"
+    const val KEY_ALIAS = "ledgex_backup_secret_key"
     const val TRANSFORMATION = "AES/GCM/NoPadding"
-    const val PREFS_NAME = "stockfolio_secure_backup"
+    const val PREFS_NAME = "ledgex_secure_backup"
     const val KEY_REMOTE_SECRET = "remote_secret_v1"
   }
 }

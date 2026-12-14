@@ -71,12 +71,14 @@ class RemoteBackupSyncTest {
 
   @Test
   fun `currency catalog resolves local currency or falls back to BDT`() {
-    assertEquals("৳", CurrencyCatalog.resolveDefaultCurrencySymbol(Locale("bn", "BD")))
-    assertEquals("৳", CurrencyCatalog.resolveDefaultCurrencySymbol(Locale("en", "")))
+    val bdLocale = Locale.Builder().setLanguage("bn").setRegion("BD").build()
+    val enLocale = Locale.Builder().setLanguage("en").build()
+    assertEquals("৳", CurrencyCatalog.resolveDefaultCurrencySymbol(bdLocale))
+    assertEquals("৳", CurrencyCatalog.resolveDefaultCurrencySymbol(enLocale))
     assertEquals("$", CurrencyCatalog.resolveDefaultCurrencySymbol(Locale.US))
     assertEquals("£", CurrencyCatalog.resolveDefaultCurrencySymbol(Locale.UK))
 
-    val all = CurrencyCatalog.allCurrencies(Locale("bn", "BD"))
+    val all = CurrencyCatalog.allCurrencies(bdLocale)
     assertTrue(all.size > 100)
     assertEquals("BDT", all.first().code)
     assertTrue(all.any { it.code == "USD" && it.symbol == "$" })

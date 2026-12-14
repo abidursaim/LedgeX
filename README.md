@@ -220,7 +220,7 @@ Network access is strictly used for:
 - Kotlin: `2.4.21`
 - Android Gradle Plugin: `9.1.1`
 - KSP: `2.3.14`
-- Java Bytecode Target: `11` (JDK 17 recommended for building)
+- Java Bytecode Target: `11` (JDK 21 used in CI; JDK 17+ supported)
 
 </details>
 
@@ -241,7 +241,7 @@ You may need to enable installation from unknown sources. GitHub Actions CI (`.g
 
 **Requirements**
 
-- **JDK 17** (matching `.github/workflows/build-apk.yml`; targets Java 11 bytecode).
+- **JDK 21** (matching `.github/workflows/build-apk.yml`; targets Java 11 bytecode, JDK 17+ supported).
 - **Android SDK** with `platforms;android-36.1` and `build-tools;36.0.0`.
 - **Git**.
 - Optional local/CLI build setup; LedgeX can be built entirely from the command line using the Gradle Wrapper (`9.3.1`).

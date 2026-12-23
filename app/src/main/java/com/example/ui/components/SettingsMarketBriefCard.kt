@@ -58,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ai.AiConfigStore
 import com.example.model.PortfolioAnalytics
 import com.example.notification.BriefScheduleTime
 import com.example.notification.MarketBriefNotificationManager
@@ -533,11 +535,17 @@ fun SettingsMarketBriefCard(
             )
           }
 
+          val flowReport by AiConfigStore.latestReportFlow.collectAsStateWithLifecycle()
+          val flowBatch by AiConfigStore.latestBatchFlow.collectAsStateWithLifecycle()
+          val latestAiReport = flowReport ?: remember { AiConfigStore.loadLatestReport(context) }
+          val latestAiBatch = flowBatch ?: remember { AiConfigStore.loadLatestBatch(context) }
           val (previewTitle, previewBody) =
             MarketBriefNotificationManager.formatProfitLossBrief(
               analytics = analytics,
               currencySymbol = currencySymbol,
               appName = customAppName.ifBlank { "LedgeX" },
+              aiReport = latestAiReport,
+              aiBatch = latestAiBatch,
             )
 
           Text(

@@ -21,9 +21,14 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.MainActivity
 import com.example.R
+import com.example.ai.AiAdvisorService
+import com.example.ai.AiAnalysisReport
+import com.example.ai.AiConfigStore
+import com.example.ai.AiMultiProviderBatch
 import com.example.data.PortfolioRepository
 import com.example.model.HoldingPosition
 import com.example.model.PortfolioAnalytics
+import com.example.widget.BaseLedgexWidgetProvider
 import com.example.widget.LedgexWidgetsUpdater
 import java.text.DecimalFormat
 import java.util.Calendar
@@ -57,6 +62,7 @@ object MarketBriefNotificationManager {
   const val CHANNEL_ID = "market_brief_channel"
   const val NOTIFICATION_ID = 2026
   const val WORK_NAME = "daily_market_brief_worker"
+  const val NAV_DEST_ADVISOR = "advisor"
   private const val SLOT_WORK_PREFIX = "daily_market_brief_slot_"
 
   const val PREF_MARKET_BRIEF_ENABLED = "market_brief_enabled"
@@ -200,6 +206,8 @@ object MarketBriefNotificationManager {
     analytics: PortfolioAnalytics,
     currencySymbol: String,
     appName: String = "LedgeX",
+    aiReport: AiAnalysisReport? = null,
+    aiBatch: AiMultiProviderBatch? = null,
   ): Pair<String, String> {
     val sym = currencySymbol.ifBlank { "৳" }
     val totalEquityStr = "$sym${moneyFormat.format(analytics.totalEquity)}"
@@ -229,6 +237,11 @@ object MarketBriefNotificationManager {
           appendLine("Unrealized P/L: ${sym}0.00 (0.00%)")
           appendLine("Best Holding: Unavailable (0 holdings)")
           append("Worst Holding: Unavailable (0 holdings)")
+          if (aiReport != null) {
+            appendLine()
+            appendLine()
+            append(AiAdvisorService.formatBriefSection(aiReport, aiBatch))
+          }
         }
       return title to body
     }
@@ -285,6 +298,11 @@ object MarketBriefNotificationManager {
           appendLine()
           append("Note: Some holdings are missing live market quotes.")
         }
+        if (aiReport != null) {
+          appendLine()
+          appendLine()
+          append(AiAdvisorService.formatBriefSection(aiReport, aiBatch))
+        }
       }
 
     return title to body
@@ -295,15 +313,18 @@ object MarketBriefNotificationManager {
     analytics: PortfolioAnalytics,
     currencySymbol: String,
     appName: String = "LedgeX",
+    aiReport: AiAnalysisReport? = null,
+    aiBatch: AiMultiProviderBatch? = null,
   ): Notification {
     createNotificationChannel(context)
 
-    val (title, body) = formatProfitLossBrief(analytics, currencySymbol, appName)
+    val (title, body) = formatProfitLossBrief(analytics, currencySymbol, appName, aiReport, aiBatch)
 
+    val targetRoute = if (aiReport != null) NAV_DEST_ADVISOR else "overview"
     val intent =
       Intent(context, MainActivity::class.java).apply {
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        putExtra("widget_destination", "overview")
+        putExtra(BaseLedgexWidgetProvider.EXTRA_NAV_DESTINATION, targetRoute)
       }
 
     val pendingIntent =
@@ -314,16 +335,48 @@ object MarketBriefNotificationManager {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
       )
 
-    return NotificationCompat.Builder(context, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_explosive_bull)
-      .setContentTitle(title)
-      .setContentText("Equity ${currencySymbol.ifBlank { "৳" }}${moneyFormat.format(analytics.totalEquity)} • Tap for full 5-metric brief")
-      .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-      .setPriority(NotificationCompat.PRIORITY_HIGH)
-      .setContentIntent(pendingIntent)
-      .setAutoCancel(true)
-      .setCategory(NotificationCompat.CATEGORY_STATUS)
-      .build()
+    val advisorIntent =
+      Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(BaseLedgexWidgetProvider.EXTRA_NAV_DESTINATION, NAV_DEST_ADVISOR)
+      }
+    val advisorPendingIntent =
+      PendingIntent.getActivity(
+        context,
+        1,
+        advisorIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
+    val okProviders = aiBatch?.successfulResults?.size ?: if (aiReport != null) 1 else 0
+    val summaryText =
+      when {
+        okProviders >= 2 ->
+          "Equity ${currencySymbol.ifBlank { "৳" }}${moneyFormat.format(analytics.totalEquity)} • $okProviders AIs synced"
+        aiReport != null ->
+          "Equity ${currencySymbol.ifBlank { "৳" }}${moneyFormat.format(analytics.totalEquity)} • AI Brief synced"
+        else ->
+          "Equity ${currencySymbol.ifBlank { "৳" }}${moneyFormat.format(analytics.totalEquity)} • Tap for full 5-metric brief"
+      }
+
+    val builder =
+      NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_explosive_bull)
+        .setContentTitle(title)
+        .setContentText(summaryText)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .setCategory(NotificationCompat.CATEGORY_STATUS)
+    if (aiReport != null) {
+      builder.addAction(
+        R.drawable.ic_explosive_bull,
+        "Open AI Advisor",
+        advisorPendingIntent,
+      )
+    }
+    return builder.build()
   }
 
   suspend fun checkMarketAndSendBrief(
@@ -341,12 +394,34 @@ object MarketBriefNotificationManager {
       val prefs = context.getSharedPreferences("ledgex_prefs", Context.MODE_PRIVATE)
       val customAppName = prefs.getString("custom_app_name", "LedgeX")?.ifBlank { "LedgeX" } ?: "LedgeX"
 
+      val aiPrefs = AiConfigStore.loadPreferences(context)
+      val selectedReadyProviders = AiConfigStore.resolveSelectedReadyProviders(context)
+      val syncedBatch: AiMultiProviderBatch? =
+        if (aiPrefs.enabled && aiPrefs.syncWithDailyBrief && selectedReadyProviders.isNotEmpty()) {
+          AiAdvisorService.runMultiProviderAnalysis(
+            context = context,
+            repository = repository,
+            providers = selectedReadyProviders,
+          ).getOrNull() ?: AiConfigStore.loadLatestBatch(context)
+        } else {
+          null
+        }
+      val syncedAiReport: AiAnalysisReport? =
+        if (aiPrefs.enabled && aiPrefs.syncWithDailyBrief) {
+          syncedBatch?.successfulResults?.firstOrNull()?.report
+            ?: AiConfigStore.loadLatestReport(context)
+        } else {
+          null
+        }
+
       val notification =
         buildBriefNotification(
           context = context,
           analytics = freshAnalytics,
           currencySymbol = freshSettings.currencySymbol,
           appName = customAppName,
+          aiReport = syncedAiReport,
+          aiBatch = syncedBatch,
         )
 
       val notificationManager = NotificationManagerCompat.from(context)
@@ -363,7 +438,13 @@ object MarketBriefNotificationManager {
       runCatching { LedgexWidgetsUpdater.refreshAllWidgets(context) }
 
       val (title, body) =
-        formatProfitLossBrief(freshAnalytics, freshSettings.currencySymbol, customAppName)
+        formatProfitLossBrief(
+          analytics = freshAnalytics,
+          currencySymbol = freshSettings.currencySymbol,
+          appName = customAppName,
+          aiReport = syncedAiReport,
+          aiBatch = syncedBatch,
+        )
       kotlin.Result.success("$title\n$body")
     } catch (e: Exception) {
       kotlin.Result.failure(e)

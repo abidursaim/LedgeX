@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Refresh
@@ -128,6 +129,7 @@ fun OverviewScreen(
   onOpenAnalytics: () -> Unit,
   onOpenMarketsDb: () -> Unit,
   onOpenMarketTerms: () -> Unit = {},
+  onOpenAiAdvisor: () -> Unit = {},
   onRefreshHeldQuotes: () -> Unit,
   onEditRecord: (LedgerRecord) -> Unit,
   isFloatingNavbar: Boolean = false,
@@ -324,6 +326,26 @@ fun OverviewScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          AppAssistChip(
+            onClick = onOpenAiAdvisor,
+            leadingIcon = {
+              Icon(
+                imageVector = Icons.Rounded.AutoAwesome,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+              )
+            },
+            label = {
+              Text(
+                text = "AI Advisor",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+              )
+            },
+            modifier = Modifier.testTag("overview_ai_advisor_chip"),
+          )
+
           AppAssistChip(
             onClick = onOpenMarketsDb,
             leadingIcon = {

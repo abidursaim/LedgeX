@@ -34,9 +34,16 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -81,6 +88,10 @@ sealed interface ApkUpdateState {
   data class Failed(
     val message: String,
     val fallbackUrl: String? = null,
+    val isSignatureMismatch: Boolean = false,
+    val installedKeyFingerprint: String? = null,
+    val archiveKeyFingerprint: String? = null,
+    val cachedApkFile: File? = null,
   ) : ApkUpdateState
 }
 
@@ -98,7 +109,9 @@ object GitHubUpdateManager {
 
   private const val PREFS_NAME = "ledgex_prefs"
   const val PREF_AUTO_UPDATE_ENABLED = "github_auto_update_enabled"
+  const val PREF_AUTO_DOWNLOAD_ENABLED = "github_auto_download_enabled"
   const val PREF_INCLUDE_PRERELEASES = "github_include_prereleases"
+  const val PREF_DISMISSED_UPDATE_TAG = "github_dismissed_update_tag"
   const val PREF_LAST_CHECKED_MS = "github_update_last_checked_ms"
   private const val PREF_LATEST_TAG = "github_latest_tag"
   private const val PREF_LATEST_TITLE = "github_latest_title"
@@ -117,6 +130,12 @@ object GitHubUpdateManager {
   const val NAV_DEST_SETTINGS_ABOUT = "settings_about"
 
   private const val AUTO_CHECK_INTERVAL_MILLIS = 12L * 60L * 60L * 1000L
+
+  private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+  private var activeDownloadJob: Job? = null
+  private var activeDownloadTag: String? = null
+  private val _apkUpdateState = MutableStateFlow<ApkUpdateState>(ApkUpdateState.Idle)
+  val apkUpdateState: StateFlow<ApkUpdateState> = _apkUpdateState.asStateFlow()
 
   private val client: OkHttpClient by lazy {
     OkHttpClient.Builder()
@@ -465,6 +484,32 @@ object GitHubUpdateManager {
     return prefs.getBoolean(PREF_AUTO_UPDATE_ENABLED, false)
   }
 
+  fun isAutoDownloadEnabled(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getBoolean(PREF_AUTO_DOWNLOAD_ENABLED, true)
+  }
+
+  fun setAutoDownloadEnabled(context: Context, enabled: Boolean) {
+    context
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .putBoolean(PREF_AUTO_DOWNLOAD_ENABLED, enabled)
+      .apply()
+  }
+
+  fun readDismissedUpdateTag(context: Context): String? {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    return prefs.getString(PREF_DISMISSED_UPDATE_TAG, null)?.takeIf { it.isNotBlank() }
+  }
+
+  fun setDismissedUpdateTag(context: Context, tagName: String?) {
+    context
+      .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+      .edit()
+      .putString(PREF_DISMISSED_UPDATE_TAG, tagName.orEmpty())
+      .apply()
+  }
+
   fun readIncludePrereleases(context: Context): Boolean {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     return prefs.getBoolean(PREF_INCLUDE_PRERELEASES, false)
@@ -685,6 +730,95 @@ object GitHubUpdateManager {
     )
   }
 
+  fun parseExpandedAssetsHtml(html: String, baseTagName: String): Pair<String, String>? {
+    val hrefRegex = Regex("""href="(/[^"]*/releases/download/[^"]+\.apk)"""", RegexOption.IGNORE_CASE)
+    val candidates =
+      hrefRegex
+        .findAll(html)
+        .map { match ->
+          val path = match.groupValues[1].trim()
+          val fullUrl = "https://github.com$path"
+          val assetName = path.substringAfterLast('/').substringBefore('?').trim()
+          assetName to fullUrl
+        }
+        .filter { (_, url) -> isSafeGitHubUrl(url) }
+        .toList()
+    if (candidates.isEmpty()) return null
+    val preferred =
+      candidates.firstOrNull { (name, _) ->
+        val lower = name.lowercase(Locale.US)
+        lower.contains("release") && lower.contains("ledgex")
+      }
+        ?: candidates.firstOrNull { (name, _) ->
+          val lower = name.lowercase(Locale.US)
+          lower.contains("ledgex") && !lower.contains("debug")
+        }
+        ?: candidates.firstOrNull { (name, _) ->
+          !name.lowercase(Locale.US).contains("debug")
+        }
+        ?: candidates.first()
+    return sanitizeApkFileName(preferred.first, baseTagName) to preferred.second
+  }
+
+  private fun resolveApkDownloadUrl(release: GitHubReleaseInfo): GitHubReleaseInfo {
+    val existing = release.apkDownloadUrl?.trim()
+    if (!existing.isNullOrBlank() && isSafeGitHubUrl(existing)) {
+      return release
+    }
+
+    // 1. Try GitHub's expanded_assets HTML fragment (works even when REST API is rate-limited)
+    val expandedUrl = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/expanded_assets/${release.tagName}"
+    runCatching {
+      val req =
+        Request.Builder()
+          .url(expandedUrl)
+          .header("User-Agent", "LedgeX-Android/${BuildConfig.VERSION_NAME}")
+          .get()
+          .build()
+      client.newCall(req).execute().use { response ->
+        if (!response.isSuccessful) return@use
+        val parsed = parseExpandedAssetsHtml(response.body?.string().orEmpty(), release.tagName)
+        if (parsed != null) {
+          return release.copy(
+            apkAssetName = parsed.first,
+            apkDownloadUrl = parsed.second,
+          )
+        }
+      }
+    }
+
+    // 2. Fallback: probe the canonical release asset name LedgeX-<tag>.apk via HEAD
+    val guessedName = sanitizeApkFileName(release.apkAssetName, release.tagName)
+    val guessedUrl =
+      "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases/download/${release.tagName}/$guessedName"
+    if (isSafeGitHubUrl(guessedUrl)) {
+      val reachable =
+        runCatching {
+          val headReq =
+            Request.Builder()
+              .url(guessedUrl)
+              .header("User-Agent", "LedgeX-Android/${BuildConfig.VERSION_NAME}")
+              .head()
+              .build()
+          client.newCall(headReq).execute().use { resp ->
+            val len = resp.header("Content-Length")?.toLongOrNull() ?: 0L
+            if (resp.isSuccessful && isSafeGitHubUrl(resp.request.url.toString())) {
+              release.copy(
+                apkAssetName = guessedName,
+                apkDownloadUrl = guessedUrl,
+                apkSizeBytes = if (release.apkSizeBytes > 0L) release.apkSizeBytes else len,
+              )
+            } else {
+              null
+            }
+          }
+        }.getOrNull()
+      if (reachable != null) return reachable
+    }
+
+    return release
+  }
+
   private fun buildGitHubRequest(url: String): Request {
     return Request.Builder()
       .url(url)
@@ -824,6 +958,155 @@ object GitHubUpdateManager {
     }
   }
 
+  fun createAppInfoIntent(context: Context): Intent {
+    return Intent(
+      Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+      Uri.parse("package:${context.packageName}"),
+    ).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+  }
+
+  suspend fun copyApkToUri(
+    context: Context,
+    sourceApk: File,
+    destinationUri: Uri,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        require(sourceApk.exists() && sourceApk.length() > 1024L) {
+          "Downloaded APK file is no longer available."
+        }
+        val output =
+          context.contentResolver.openOutputStream(destinationUri)
+            ?: throw IllegalStateException("Could not open destination file for writing.")
+        output.use { out ->
+          FileInputStream(sourceApk).use { input ->
+            input.copyTo(out)
+          }
+          out.flush()
+        }
+      }
+    }
+
+  fun formatShortFingerprint(hexSha256: String?): String {
+    if (hexSha256.isNullOrBlank()) return "Unknown"
+    val clean = hexSha256.filter { it.isLetterOrDigit() }.uppercase(Locale.US)
+    val prefix = clean.take(12)
+    return prefix.chunked(2).joinToString(":") + if (clean.length > 12) "…" else ""
+  }
+
+  fun startDownload(
+    context: Context,
+    release: GitHubReleaseInfo,
+    force: Boolean = false,
+    onCompleted: ((ApkUpdateState) -> Unit)? = null,
+  ) {
+    val appCtx = context.applicationContext
+    val currentState = _apkUpdateState.value
+    if (
+      !force &&
+        activeDownloadTag == release.tagName &&
+        (currentState is ApkUpdateState.Downloading || currentState is ApkUpdateState.Verifying)
+    ) {
+      return
+    }
+    activeDownloadJob?.cancel()
+    activeDownloadTag = release.tagName
+    activeDownloadJob =
+      updateScope.launch {
+        val finalState =
+          downloadAndPrepareApk(appCtx, release) { progress ->
+            _apkUpdateState.value = progress
+          }
+        if (finalState is ApkUpdateState.ReadyToInstall) {
+          notifyUpdateReady(appCtx, release)
+        }
+        if (onCompleted != null) {
+          withContext(Dispatchers.Main.immediate) { onCompleted(finalState) }
+        }
+      }
+  }
+
+  fun cancelDownload() {
+    activeDownloadJob?.cancel()
+    activeDownloadJob = null
+    activeDownloadTag = null
+    if (_apkUpdateState.value is ApkUpdateState.Downloading || _apkUpdateState.value is ApkUpdateState.Verifying) {
+      _apkUpdateState.value = ApkUpdateState.Idle
+    }
+  }
+
+  fun resetUpdateState() {
+    if (_apkUpdateState.value !is ApkUpdateState.Downloading && _apkUpdateState.value !is ApkUpdateState.Verifying) {
+      _apkUpdateState.value = ApkUpdateState.Idle
+    }
+  }
+
+  fun restoreCachedApkState(context: Context, release: GitHubReleaseInfo) {
+    if (
+      activeDownloadTag == release.tagName &&
+        (_apkUpdateState.value is ApkUpdateState.Downloading || _apkUpdateState.value is ApkUpdateState.Verifying)
+    ) {
+      return
+    }
+    val updatesDir = File(context.cacheDir, "updates")
+    val targetFileName = sanitizeApkFileName(release.apkAssetName, release.tagName)
+    val targetFile = File(updatesDir, targetFileName)
+    if (!targetFile.exists() || targetFile.length() <= 1024L) return
+    if (release.apkSizeBytes > 0L && targetFile.length() != release.apkSizeBytes) return
+
+    val verificationError = verifyDownloadedApk(context, targetFile, release.htmlUrl)
+    _apkUpdateState.value =
+      when {
+        verificationError != null && verificationError.isSignatureMismatch -> verificationError
+        verificationError != null -> ApkUpdateState.Idle
+        canInstallUnknownApps(context) -> ApkUpdateState.ReadyToInstall(targetFile)
+        else -> ApkUpdateState.NeedsInstallPermission(targetFile)
+      }
+  }
+
+  fun notifyUpdateReady(context: Context, release: GitHubReleaseInfo) {
+    val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    createUpdateNotificationChannel(context)
+    val manager = NotificationManagerCompat.from(context)
+    if (!manager.areNotificationsEnabled()) return
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+          PackageManager.PERMISSION_GRANTED
+    ) {
+      return
+    }
+
+    val openIntent =
+      Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        putExtra(BaseLedgexWidgetProvider.EXTRA_NAV_DESTINATION, NAV_DEST_SETTINGS_ABOUT)
+      }
+    val pendingIntent =
+      PendingIntent.getActivity(
+        context,
+        UPDATE_NOTIFICATION_ID,
+        openIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+    val notification =
+      NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_ledgex_monogram)
+        .setContentTitle("LedgeX v${release.versionName} Ready to Install")
+        .setContentText("Update downloaded from GitHub and verified. Tap to install.")
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .setAutoCancel(true)
+        .setContentIntent(pendingIntent)
+        .build()
+
+    runCatching {
+      manager.notify(UPDATE_NOTIFICATION_ID, notification)
+      prefs.edit().putString(PREF_NOTIFIED_VERSION, release.versionName).apply()
+    }
+  }
+
   fun launchApkInstaller(context: Context, apkFile: File): Result<Unit> {
     return runCatching {
       require(apkFile.exists() && apkFile.length() > 0L) {
@@ -846,19 +1129,20 @@ object GitHubUpdateManager {
     onProgress: (ApkUpdateState) -> Unit,
   ): ApkUpdateState =
     withContext(Dispatchers.IO) {
-      val downloadUrl = release.apkDownloadUrl?.trim()
+      val resolvedRelease = resolveApkDownloadUrl(release)
+      val downloadUrl = resolvedRelease.apkDownloadUrl?.trim()
       if (downloadUrl.isNullOrBlank() || !isSafeGitHubUrl(downloadUrl)) {
         val failed =
           ApkUpdateState.Failed(
             message = "No direct APK file is attached to this release. Open GitHub Releases instead.",
-            fallbackUrl = release.htmlUrl,
+            fallbackUrl = resolvedRelease.htmlUrl,
           )
         withContext(Dispatchers.Main.immediate) { onProgress(failed) }
         return@withContext failed
       }
 
       val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-      val targetFileName = sanitizeApkFileName(release.apkAssetName, release.tagName)
+      val targetFileName = sanitizeApkFileName(resolvedRelease.apkAssetName, resolvedRelease.tagName)
       val targetFile = File(updatesDir, targetFileName)
       val tempFile = File(updatesDir, "$targetFileName.part")
 
@@ -871,10 +1155,10 @@ object GitHubUpdateManager {
       if (
         targetFile.exists() &&
           targetFile.length() > 1024L &&
-          (release.apkSizeBytes <= 0L || targetFile.length() == release.apkSizeBytes)
+          (resolvedRelease.apkSizeBytes <= 0L || targetFile.length() == resolvedRelease.apkSizeBytes)
       ) {
         withContext(Dispatchers.Main.immediate) { onProgress(ApkUpdateState.Verifying) }
-        val cachedFailure = verifyDownloadedApk(context, targetFile, release.htmlUrl)
+        val cachedFailure = verifyDownloadedApk(context, targetFile, resolvedRelease.htmlUrl)
         if (cachedFailure == null) {
           val readyState =
             if (canInstallUnknownApps(context)) {
@@ -884,6 +1168,9 @@ object GitHubUpdateManager {
             }
           withContext(Dispatchers.Main.immediate) { onProgress(readyState) }
           return@withContext readyState
+        } else if (cachedFailure.isSignatureMismatch) {
+          withContext(Dispatchers.Main.immediate) { onProgress(cachedFailure) }
+          return@withContext cachedFailure
         } else {
           targetFile.delete()
         }
@@ -972,9 +1259,11 @@ object GitHubUpdateManager {
 
         withContext(Dispatchers.Main.immediate) { onProgress(ApkUpdateState.Verifying) }
 
-        val verificationError = verifyDownloadedApk(context, targetFile, release.htmlUrl)
+        val verificationError = verifyDownloadedApk(context, targetFile, resolvedRelease.htmlUrl)
         if (verificationError != null) {
-          targetFile.delete()
+          if (!verificationError.isSignatureMismatch) {
+            targetFile.delete()
+          }
           withContext(Dispatchers.Main.immediate) { onProgress(verificationError) }
           return@withContext verificationError
         }
@@ -1058,10 +1347,16 @@ object GitHubUpdateManager {
           archiveCerts.isNotEmpty() &&
           installedCerts.intersect(archiveCerts).isEmpty()
       ) {
+        val installedShort = formatShortFingerprint(installedCerts.firstOrNull())
+        val archiveShort = formatShortFingerprint(archiveCerts.firstOrNull())
         return ApkUpdateState.Failed(
           message =
-            "Signature mismatch: your installed build was signed with an older key, so Android will block updating over it. Back up your data if needed, uninstall once, and install the latest release from GitHub so future one-tap updates succeed.",
+            "Package conflict detected: your installed build was signed with a different key than this GitHub release, so Android forbids updating directly over it. Save the APK below, back up your portfolio, uninstall the old app once, and install the new build — future in-app updates will then install smoothly.",
           fallbackUrl = fallbackUrl,
+          isSignatureMismatch = true,
+          installedKeyFingerprint = installedShort,
+          archiveKeyFingerprint = archiveShort,
+          cachedApkFile = apkFile,
         )
       }
     }
@@ -1123,7 +1418,7 @@ object GitHubUpdateManager {
     return signatures
       .mapNotNull { sig ->
         runCatching {
-          digest.digest(sig.toByteArray()).joinToString("") { b -> "%02x".format(b) }
+          digest.digest(sig.toByteArray()).joinToString("") { b -> String.format(Locale.US, "%02x", b) }
         }.getOrNull()
       }
       .toSet()
@@ -1141,7 +1436,22 @@ class AppUpdateWorker(
     }
     val result = GitHubUpdateManager.checkForUpdates(applicationContext)
     if (result.errorMessage == null) {
-      GitHubUpdateManager.notifyIfNewRelease(applicationContext, result)
+      val release = result.release
+      if (
+        result.isUpdateAvailable &&
+          release != null &&
+          GitHubUpdateManager.isAutoDownloadEnabled(applicationContext)
+      ) {
+        val dlState =
+          GitHubUpdateManager.downloadAndPrepareApk(applicationContext, release) {}
+        if (dlState is ApkUpdateState.ReadyToInstall || dlState is ApkUpdateState.NeedsInstallPermission) {
+          GitHubUpdateManager.notifyUpdateReady(applicationContext, release)
+        } else {
+          GitHubUpdateManager.notifyIfNewRelease(applicationContext, result)
+        }
+      } else {
+        GitHubUpdateManager.notifyIfNewRelease(applicationContext, result)
+      }
       return Result.success()
     }
     return Result.retry()

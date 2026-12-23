@@ -165,4 +165,56 @@ class GitHubUpdateManagerTest {
     assertFalse(GitHubUpdateManager.isZipArchiveHeader("<!DOCTYPE html>".toByteArray()))
     assertFalse(GitHubUpdateManager.isZipArchiveHeader(byteArrayOf(0x50, 0x4B)))
   }
+
+  @Test
+  fun parseExpandedAssetsHtml_prefersNonDebugLedgexApkAndRejectsExternalLinks() {
+    val html =
+      """
+      <div>
+        <a href="https://evil.example.com/releases/download/v4.1/LedgeX-v4.1.apk">Bad</a>
+        <a href="/abidursaim/LedgeX-/releases/download/v4.1/LedgeX-v4.1-debug.apk">Debug</a>
+        <a href="/abidursaim/LedgeX-/releases/download/v4.1/LedgeX-v4.1.apk">Release</a>
+        <a href="/abidursaim/LedgeX-/releases/download/v4.1/checksums.txt">Notes</a>
+      </div>
+      """.trimIndent()
+
+    val parsed = GitHubUpdateManager.parseExpandedAssetsHtml(html, "v4.1")
+    assertNotNull(parsed)
+    assertEquals("LedgeX-v4.1.apk", parsed!!.first)
+    assertEquals(
+      "https://github.com/abidursaim/LedgeX-/releases/download/v4.1/LedgeX-v4.1.apk",
+      parsed.second,
+    )
+
+    val noApkHtml = """<a href="/abidursaim/LedgeX-/releases/download/v4.1/checksums.txt">SHA</a>"""
+    assertNull(GitHubUpdateManager.parseExpandedAssetsHtml(noApkHtml, "v4.1"))
+  }
+
+  @Test
+  fun formatShortFingerprint_formatsSha256AndHandlesBlanks() {
+    val hex = "818389f1e6a38e0a9e6504cc4c0f5dc5ee272905f55c50487832bcdfd8797c4a"
+    assertEquals("81:83:89:F1:E6:A3…", GitHubUpdateManager.formatShortFingerprint(hex))
+    assertEquals("Unknown", GitHubUpdateManager.formatShortFingerprint(null))
+    assertEquals("Unknown", GitHubUpdateManager.formatShortFingerprint("   "))
+  }
+
+  @Test
+  fun apkUpdateStateFailed_preservesSignatureMismatchDiagnostics() {
+    val regularFailure = com.example.update.ApkUpdateState.Failed(message = "Network error")
+    assertFalse(regularFailure.isSignatureMismatch)
+    assertNull(regularFailure.installedKeyFingerprint)
+    assertNull(regularFailure.archiveKeyFingerprint)
+    assertNull(regularFailure.cachedApkFile)
+
+    val conflictFailure =
+      com.example.update.ApkUpdateState.Failed(
+        message = "Key conflict",
+        isSignatureMismatch = true,
+        installedKeyFingerprint = "AA:BB:CC:DD:EE:FF…",
+        archiveKeyFingerprint = "81:83:89:F1:E6:A3…",
+      )
+    assertTrue(conflictFailure.isSignatureMismatch)
+    assertEquals("AA:BB:CC:DD:EE:FF…", conflictFailure.installedKeyFingerprint)
+    assertEquals("81:83:89:F1:E6:A3…", conflictFailure.archiveKeyFingerprint)
+  }
 }

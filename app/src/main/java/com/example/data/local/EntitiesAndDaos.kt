@@ -559,6 +559,45 @@ interface ExchangeCatalogDao {
   )
   suspend fun findExactNormalizedSecurity(exchangeCode: String, symbol: String): SecurityCatalogTuple?
 
+  @Query(
+    """
+    SELECT
+      s.securityId AS securityId,
+      s.exchangeCode AS exchangeCode,
+      s.companyId AS companyId,
+      s.symbol AS symbol,
+      s.securityName AS securityName,
+      c.name AS companyName,
+      s.securityType AS securityType,
+      s.marketCategory AS marketCategory,
+      s.board AS board,
+      COALESCE(NULLIF(s.sector, ''), c.sector) AS sector,
+      q.ltp AS ltp,
+      q.ycp AS ycp,
+      q.openPrice AS openPrice,
+      q.highPrice AS highPrice,
+      q.lowPrice AS lowPrice,
+      q.closePrice AS closePrice,
+      q.volume AS volume,
+      q.turnover AS turnover,
+      q.tradeCount AS tradeCount,
+      q.changePct AS changePct,
+      q.quoteTimestampMillis AS quoteTimestampMillis,
+      q.sourceEndpoint AS sourceEndpoint,
+      MAX(s.updatedAtMillis, COALESCE(q.fetchedAtMillis, 0)) AS updatedAtMillis
+    FROM securities s
+    LEFT JOIN companies c ON s.companyId = c.companyId
+    LEFT JOIN latest_quotes q ON s.securityId = q.securityId
+    WHERE s.exchangeCode = :exchangeCode
+    ORDER BY COALESCE(q.turnover, 0) DESC, COALESCE(q.volume, 0) DESC, s.symbol ASC
+    LIMIT :limit
+    """
+  )
+  suspend fun getNormalizedSecuritiesForExchangeOnce(
+    exchangeCode: String,
+    limit: Int = 500,
+  ): List<SecurityCatalogTuple>
+
   @Query("SELECT COUNT(*) FROM securities")
   fun observeNormalizedSecuritiesCount(): Flow<Int>
 

@@ -59,10 +59,12 @@ import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.outlined.Analytics
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Home
@@ -111,6 +113,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -141,12 +144,14 @@ import com.example.ui.components.EncryptionLockSetupOverlay
 import com.example.ui.components.komiHardShadow
 import com.example.ui.components.RecordEntrySheet
 import com.example.ui.components.RoundLedgexLogo
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.UpdatePriceDialog
 import com.example.ui.components.WelcomeOnboardingOverlay
 import com.example.ui.components.adaptiveClickable
 import com.example.ui.components.adaptiveFluentRimBrush
 import com.example.ui.components.adaptivePillShape
 import com.example.ui.components.adaptiveShape
+import com.example.ui.screens.AiAdvisorScreen
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.ExchangesScreen
 import com.example.ui.screens.LedgerScreen
@@ -162,10 +167,12 @@ enum class AppTab(
   val title: String,
   val selectedIcon: ImageVector,
   val unselectedIcon: ImageVector,
+  val pageTitle: String = title,
 ) {
   OVERVIEW("Overview", Icons.Rounded.Home, Icons.Outlined.Home),
   LEDGER("Ledger", Icons.AutoMirrored.Rounded.ReceiptLong, Icons.AutoMirrored.Outlined.ReceiptLong),
   ANALYTICS("Analytics", Icons.Rounded.Analytics, Icons.Outlined.Analytics),
+  ADVISOR("Advisor", Icons.Rounded.AutoAwesome, Icons.Outlined.AutoAwesome, pageTitle = "AI Advisor"),
   SETTINGS("Settings", Icons.Rounded.Settings, Icons.Outlined.Settings),
 }
 
@@ -173,6 +180,7 @@ private enum class ActiveViewKey {
   OVERVIEW,
   LEDGER,
   ANALYTICS,
+  ADVISOR,
   SETTINGS,
   MARKETS_DB,
 }
@@ -302,6 +310,12 @@ fun LedgexApp(
   var autoUpdateEnabled by remember {
     mutableStateOf(GitHubUpdateManager.isAutoUpdateEnabled(context))
   }
+  var autoDownloadEnabled by remember {
+    mutableStateOf(GitHubUpdateManager.isAutoDownloadEnabled(context))
+  }
+  var dismissedUpdateTag by remember {
+    mutableStateOf(GitHubUpdateManager.readDismissedUpdateTag(context))
+  }
   var includePrereleases by remember {
     mutableStateOf(GitHubUpdateManager.readIncludePrereleases(context))
   }
@@ -310,6 +324,7 @@ fun LedgexApp(
     mutableStateOf<AppUpdateCheckResult?>(GitHubUpdateManager.loadCachedState(context))
   }
   var focusAboutToken by remember { mutableIntStateOf(0) }
+  var focusBackupToken by remember { mutableIntStateOf(0) }
 
   val runGitHubUpdateCheck: (Boolean, Boolean) -> Unit = { manual, includePre ->
     if (!isCheckingUpdate) {
@@ -318,10 +333,22 @@ fun LedgexApp(
         val result = GitHubUpdateManager.checkForUpdates(context, includePrereleases = includePre)
         updateResult = result
         isCheckingUpdate = false
-        if (result.isUpdateAvailable && result.release != null) {
+        val rel = result.release
+        if (result.isUpdateAvailable && rel != null) {
+          if (manual && dismissedUpdateTag == rel.tagName) {
+            dismissedUpdateTag = null
+            GitHubUpdateManager.setDismissedUpdateTag(context, null)
+          }
+          GitHubUpdateManager.restoreCachedApkState(context, rel)
+          if (autoDownloadEnabled) {
+            GitHubUpdateManager.startDownload(context, rel)
+          }
           GitHubUpdateManager.notifyIfNewRelease(context, result)
           if (manual) {
-            viewModel.showMessage("Update available: v${result.release.versionName} on GitHub")
+            viewModel.showMessage(
+              if (autoDownloadEnabled) "Update v${rel.versionName} found — downloading from GitHub…"
+              else "Update available: v${rel.versionName} on GitHub"
+            )
           }
         } else if (manual) {
           if (result.errorMessage != null) {
@@ -350,6 +377,11 @@ fun LedgexApp(
         showMarketsDbScreen = false
         ledgerInitialSubTab = 1
         selectedTab = AppTab.LEDGER
+        onWidgetDestinationConsumed()
+      }
+      MarketBriefNotificationManager.NAV_DEST_ADVISOR -> {
+        showMarketsDbScreen = false
+        selectedTab = AppTab.ADVISOR
         onWidgetDestinationConsumed()
       }
       GitHubUpdateManager.NAV_DEST_SETTINGS_ABOUT -> {
@@ -423,10 +455,16 @@ fun LedgexApp(
         )
       updateResult = res
       isCheckingUpdate = false
-      if (res.isUpdateAvailable && res.release != null) {
+      val resRelease = res.release
+      if (res.isUpdateAvailable && resRelease != null) {
+        GitHubUpdateManager.restoreCachedApkState(context, resRelease)
+        if (autoDownloadEnabled) {
+          GitHubUpdateManager.startDownload(context, resRelease)
+        }
         GitHubUpdateManager.notifyIfNewRelease(context, res)
         viewModel.showMessage(
-          "LedgeX v${res.release.versionName} is available on GitHub (Settings > About)"
+          if (autoDownloadEnabled) "LedgeX v${resRelease.versionName} found — downloading from GitHub…"
+          else "LedgeX v${resRelease.versionName} is available on GitHub (Settings > About)"
         )
       }
     }
@@ -714,7 +752,7 @@ fun LedgexApp(
                       }
                     } else {
                       Text(
-                        text = selectedTab.title,
+                        text = selectedTab.pageTitle,
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                       )
@@ -767,7 +805,8 @@ fun LedgexApp(
             floatingActionButton = {
               if (uiState is UiState.Success &&
                   !showMarketsDbScreen &&
-                  selectedTab != AppTab.SETTINGS
+                  selectedTab != AppTab.SETTINGS &&
+                  selectedTab != AppTab.ADVISOR
               ) {
                 val isFabExpanded = selectedTab == AppTab.OVERVIEW && !isOverviewScrolled
                 val fabShape =
@@ -895,6 +934,7 @@ fun LedgexApp(
                     AppTab.OVERVIEW -> ActiveViewKey.OVERVIEW
                     AppTab.LEDGER -> ActiveViewKey.LEDGER
                     AppTab.ANALYTICS -> ActiveViewKey.ANALYTICS
+                    AppTab.ADVISOR -> ActiveViewKey.ADVISOR
                     AppTab.SETTINGS -> ActiveViewKey.SETTINGS
                   }
 
@@ -909,7 +949,8 @@ fun LedgexApp(
                       ActiveViewKey.OVERVIEW -> 0
                       ActiveViewKey.LEDGER -> 1
                       ActiveViewKey.ANALYTICS -> 2
-                      ActiveViewKey.SETTINGS -> 3
+                      ActiveViewKey.ADVISOR -> 3
+                      ActiveViewKey.SETTINGS -> 4
                       ActiveViewKey.MARKETS_DB -> 10
                     }
                   val toIndex =
@@ -917,7 +958,8 @@ fun LedgexApp(
                       ActiveViewKey.OVERVIEW -> 0
                       ActiveViewKey.LEDGER -> 1
                       ActiveViewKey.ANALYTICS -> 2
-                      ActiveViewKey.SETTINGS -> 3
+                      ActiveViewKey.ADVISOR -> 3
+                      ActiveViewKey.SETTINGS -> 4
                       ActiveViewKey.MARKETS_DB -> 10
                     }
 
@@ -992,6 +1034,10 @@ fun LedgexApp(
                       onOpenAnalytics = { selectedTab = AppTab.ANALYTICS },
                       onOpenMarketsDb = { showMarketsDbScreen = true },
                       onOpenMarketTerms = { showMarketTermsScreen = true },
+                      onOpenAiAdvisor = {
+                        showMarketsDbScreen = false
+                        selectedTab = AppTab.ADVISOR
+                      },
                       onRefreshHeldQuotes = {
                         viewModel.refreshActiveHoldingsQuotes(dashboard.analytics.holdings)
                       },
@@ -1045,6 +1091,57 @@ fun LedgexApp(
                       state = dashboard,
                       onSelectAccount = { id -> viewModel.selectBrokerageAccount(id) },
                       onUpdatePrice = { holding -> priceTargetHolding = holding },
+                      isFloatingNavbar = isOverlayNavbar,
+                      onBarVisibilityChange = { visible -> barsVisible = visible },
+                    )
+
+                  ActiveViewKey.ADVISOR ->
+                    AiAdvisorScreen(
+                      repository = viewModel.repository,
+                      currencySymbol = dashboard.settings.currencySymbol,
+                      availableMarkets = dashboard.exchanges.map { it.code },
+                      onQuickBuy = { symbol, market, price ->
+                        editingRecord = null
+                        prefilledHolding = null
+                        prefilledCatalogItem =
+                          StockCatalogItem(
+                            catalogId = "${market}_$symbol",
+                            exchangeCode = market,
+                            symbol = symbol,
+                            companyName = symbol,
+                            shareCategory = "",
+                            lastPrice = price,
+                            changePct = 0.0,
+                            updatedAtMillis = System.currentTimeMillis(),
+                          )
+                        sheetInitialType = RecordType.BUY
+                        showRecordSheet = true
+                      },
+                      onQuickSell = { symbol, market, price ->
+                        val matched =
+                          dashboard.analytics.holdings.firstOrNull {
+                            it.symbol.equals(symbol, ignoreCase = true) &&
+                              (market.isBlank() || it.marketType.equals(market, ignoreCase = true))
+                          }
+                        editingRecord = null
+                        prefilledHolding = matched
+                        prefilledCatalogItem =
+                          if (matched == null) {
+                            StockCatalogItem(
+                              catalogId = "${market}_$symbol",
+                              exchangeCode = market,
+                              symbol = symbol,
+                              companyName = symbol,
+                              shareCategory = "",
+                              lastPrice = price,
+                              changePct = 0.0,
+                              updatedAtMillis = System.currentTimeMillis(),
+                            )
+                          } else null
+                        sheetInitialType = RecordType.SELL
+                        showRecordSheet = true
+                      },
+                      onShowMessage = { msg -> viewModel.showMessage(msg) },
                       isFloatingNavbar = isOverlayNavbar,
                       onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
@@ -1319,6 +1416,7 @@ fun LedgexApp(
                         }
                       },
                       autoUpdateEnabled = autoUpdateEnabled,
+                      autoDownloadEnabled = autoDownloadEnabled,
                       includePrereleases = includePrereleases,
                       isCheckingUpdate = isCheckingUpdate,
                       updateResult = updateResult,
@@ -1330,6 +1428,14 @@ fun LedgexApp(
                           else "Auto-check for GitHub updates disabled"
                         )
                       },
+                      onAutoDownloadToggle = { enabled ->
+                        autoDownloadEnabled = enabled
+                        GitHubUpdateManager.setAutoDownloadEnabled(context, enabled)
+                        viewModel.showMessage(
+                          if (enabled) "Auto-download of GitHub updates enabled"
+                          else "Auto-download disabled — you'll be prompted first"
+                        )
+                      },
                       onIncludePrereleasesToggle = { includePre ->
                         includePrereleases = includePre
                         GitHubUpdateManager.setIncludePrereleases(context, includePre)
@@ -1337,6 +1443,7 @@ fun LedgexApp(
                       },
                       onCheckForUpdatesNow = { runGitHubUpdateCheck(true, includePrereleases) },
                       focusAboutToken = focusAboutToken,
+                      focusBackupToken = focusBackupToken,
                       isFloatingNavbar = isOverlayNavbar,
                       onBarVisibilityChange = { visible -> barsVisible = visible },
                     )
@@ -1499,7 +1606,7 @@ fun LedgexApp(
             border = pillBorder,
             modifier =
               Modifier.navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .let { base ->
                   when (tokens.style) {
                     AppThemeStyle.FLUENT ->
@@ -1518,12 +1625,12 @@ fun LedgexApp(
                 .testTag("floating_pill_navbar"),
           ) {
             Row(
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+              horizontalArrangement = Arrangement.spacedBy(4.dp),
               verticalAlignment = Alignment.CenterVertically,
             ) {
               AppTab.entries.forEach { tab ->
-                val selected = selectedTab == tab
+                val selected = !showMarketsDbScreen && selectedTab == tab
                 val fluentActiveBg =
                   if (tokens.isDark) Color(0xFF383838) else Color(0xFFEAEAEA)
                 val itemBg by
@@ -1553,7 +1660,7 @@ fun LedgexApp(
                   shape = itemShape,
                   modifier =
                     Modifier.height(48.dp)
-                      .sizeIn(minWidth = 52.dp)
+                      .sizeIn(minWidth = 48.dp)
                       .animateContentSize(
                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow)
                       )
@@ -1566,9 +1673,9 @@ fun LedgexApp(
                 ) {
                   Box(contentAlignment = Alignment.Center) {
                     Row(
-                      modifier = Modifier.padding(horizontal = if (selected) 16.dp else 14.dp),
+                      modifier = Modifier.padding(horizontal = if (selected) 12.dp else 10.dp),
                       verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                      horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                       Icon(
                         imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
@@ -1583,6 +1690,8 @@ fun LedgexApp(
                           fontWeight = FontWeight.SemiBold,
                           color = itemFg,
                           maxLines = 1,
+                          softWrap = false,
+                          overflow = TextOverflow.Ellipsis,
                         )
                       }
                     }
@@ -1665,7 +1774,7 @@ fun LedgexApp(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               AppTab.entries.forEach { tab ->
-                val selected = selectedTab == tab
+                val selected = !showMarketsDbScreen && selectedTab == tab
                 val fluentActiveBg =
                   if (tokens.isDark) Color(0xFF383838) else Color(0xFFEAEAEA)
                 val itemBg by
@@ -1889,6 +1998,35 @@ fun LedgexApp(
       },
       onRequestBiometricUnlock = { triggerBiometricUnlock(true) },
     )
+
+    val availableRelease = updateResult?.release
+    if (
+      !showOpeningSplash &&
+        !showWelcomeOverlay &&
+        !showMarketTermsScreen &&
+        !isLocked &&
+        !showVaultSetupOverlay &&
+        pendingEncryptedBackup == null &&
+        updateResult?.isUpdateAvailable == true &&
+        availableRelease != null &&
+        dismissedUpdateTag != availableRelease.tagName
+    ) {
+      UpdateAvailableDialog(
+        release = availableRelease,
+        onDismiss = {
+          dismissedUpdateTag = availableRelease.tagName
+          GitHubUpdateManager.setDismissedUpdateTag(context, availableRelease.tagName)
+        },
+        onNavigateToBackup = {
+          dismissedUpdateTag = availableRelease.tagName
+          GitHubUpdateManager.setDismissedUpdateTag(context, availableRelease.tagName)
+          showMarketsDbScreen = false
+          selectedTab = AppTab.SETTINGS
+          focusBackupToken++
+        },
+        onBeforeExternalAction = { suppressNextBackgroundLock = true },
+      )
+    }
 
     AppOpeningSplashOverlay(
       visible = showOpeningSplash,

@@ -213,6 +213,44 @@ class PortfolioRepository(
       limit = 90,
     ).map { list -> list.map { it.toDomain() } }
 
+  suspend fun getMarketSnapshotForAi(
+    exchangeCode: String,
+    limit: Int = 500,
+  ): List<StockCatalogItem> =
+    withContext(Dispatchers.IO) {
+      catalogDao
+        .getNormalizedSecuritiesForExchangeOnce(
+          exchangeCode = exchangeCode.trim().uppercase(Locale.US),
+          limit = limit,
+        )
+        .map { it.toDomain() }
+    }
+
+  suspend fun getHistoricalPricesForAi(
+    exchangeCode: String,
+    symbol: String,
+    limit: Int = 90,
+  ): List<HistoricalPriceBar> =
+    withContext(Dispatchers.IO) {
+      catalogDao
+        .getHistoricalPricesOnce(
+          exchangeCode = exchangeCode.trim().uppercase(Locale.US),
+          symbol = symbol.trim().uppercase(Locale.US),
+          limit = limit,
+        )
+        .map { it.toDomain() }
+    }
+
+  suspend fun getRecordsSnapshot(): List<LedgerRecord> =
+    withContext(Dispatchers.IO) {
+      portfolioDao.getRecordsOnce().mapNotNull { it.unsealOrNull()?.toDomain() }
+    }
+
+  suspend fun getExchangesSnapshot(): List<ExchangeDatabase> =
+    withContext(Dispatchers.IO) {
+      catalogDao.getExchangesOnce().map { it.toDomain() }
+    }
+
   suspend fun ensureInitialDefaults() =
     withContext(Dispatchers.IO) {
       migrateLegacyVaultDbToPlainIfPossible()

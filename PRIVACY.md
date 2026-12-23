@@ -47,15 +47,22 @@ During initial setup or region selection (`CountrySuggestionsCatalog.detectBestR
   - **Custom Exchange / Proxy URL**: Any custom feed URL or market relay proxy URL you explicitly configure in Exchanges settings.
 - **TLS AIA Intermediate Certificate Fetching**: `network_security_config.xml` restricts cleartext HTTP globally (`cleartextTrafficPermitted="false"`), except for specific public Certificate Authority AIA endpoints (`crt.sectigo.com`, `crt.comodoca.com`, `crt.usertrust.com`, `cacerts.digicert.com`, `aia.entrust.net`, `secure.globalsign.com`, `pki.goog`, `i.lencr.org`) so `StockExchangeSyncService`'s `AiaResolvingTrustManager` can resolve missing intermediate X.509 certificates while still enforcing full chain verification against the Android system trust store.
 
-### B. GitHub Releases Update Checker (`GitHubUpdateManager`)
-- **Current Default Behavior**: Automatic periodic update checking (`AppUpdateWorker`) and launch-time checking (`isAutoCheckDue`) are **disabled by default** (`github_auto_update_enabled = false`, strictly opt-in). No GitHub API requests are made unless you manually tap **Check for Updates** or explicitly enable automatic update checks in **Settings → About**.
-- **Endpoints contacted**: `https://api.github.com/repos/abidursaim/LedgeX-/releases/latest`, `/releases?per_page=10`, and `https://github.com/abidursaim/LedgeX-/releases.atom` with `User-Agent: LedgeX-Android/<versionName>`.
-- **Data sent**: Standard HTTPS connection metadata (IP address and `User-Agent`). No device identifiers or financial records are sent. Checking for updates only displays version metadata and links to GitHub Releases; LedgeX does **not** automatically download or install APKs in the background.
+### B. GitHub Releases Update Checker & In-App Updater (`GitHubUpdateManager`)
+- **Current Default Behavior**: Automatic periodic update checking (`AppUpdateWorker`) and launch-time checking (`isAutoCheckDue`) are **disabled by default** (`github_auto_update_enabled = false`, strictly opt-in). No GitHub API requests are made unless you manually tap **Check Now** or explicitly enable automatic update checks in **Settings → About**.
+- **Optional Automatic Download**: When you enable automatic update checks (or run a manual check), **Auto-download updates** (`github_auto_download_enabled`, on by default) downloads and verifies new release APKs into app cache (`cacheDir/updates/`) so you can install with one tap. You can turn this off anytime in **Settings → About**. LedgeX **never** installs an APK silently without your explicit tap and Android's system package installer confirmation.
+- **Endpoints contacted**: `https://api.github.com/repos/abidursaim/LedgeX-/releases/latest`, `/releases?per_page=10`, `https://github.com/abidursaim/LedgeX-/releases.atom`, `https://github.com/abidursaim/LedgeX-/releases/expanded_assets/<tag>`, and HTTPS GitHub release asset downloads (`github.com` / `*.githubusercontent.com`) with `User-Agent: LedgeX-Android/<versionName>`.
+- **Data sent**: Standard HTTPS connection metadata (IP address and `User-Agent`). No device identifiers or financial records are sent.
 
 ### C. Remote Backup Sync (Disabled Until User-Configured)
 - **Providers**: Nextcloud (WebDAV), generic WebDAV, or Custom HTTP (`PUT`/`GET`).
 - **When triggered**: Only after you enter a server URL and run Test/Backup/Restore or enable Auto-sync after configuring a server.
 - **Data sent**: Your `ledgex_backup.json` snapshot (accounts, ledger records, quotes, and non-secret app settings) plus the HTTP Basic/Bearer authorization header to the exact endpoint you configured.
+
+### D. Optional AI Market Advisor (Disabled Until User Adds a Provider)
+- **Providers**: User-configured Bring-Your-Own-Key (BYOK) endpoints for OpenRouter (free & paid), Google Gemini, OpenAI, Anthropic Claude, or Custom OpenAI-Compatible APIs (e.g. Groq, DeepSeek, or local Ollama/LM Studio).
+- **Key Storage**: API keys are encrypted locally using Android Keystore (`AES/GCM/NoPadding` in `AiKeyStore`) and are never hardcoded, bundled, or sent to any developer-controlled server.
+- **When triggered**: Only when you tap **Analyze**, run **Test Connection**, or have **Sync with Daily Brief notification** enabled with a configured provider.
+- **Data sent**: Selected market catalog candidates around your chosen price band, portfolio totals/holdings, trade history summaries, and historical price bar stats are sent directly via HTTPS (or localhost for local models) to the exact AI provider endpoint you configured.
 
 ---
 

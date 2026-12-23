@@ -144,12 +144,15 @@ fun AboutDeveloperCreditsCard(
   onDevUnlocked: () -> Unit = {},
   isDevUnlocked: Boolean = false,
   autoUpdateEnabled: Boolean = false,
+  autoDownloadEnabled: Boolean = true,
   includePrereleases: Boolean = false,
   isCheckingUpdate: Boolean = false,
   updateResult: AppUpdateCheckResult? = null,
   onAutoUpdateToggle: (Boolean) -> Unit = {},
+  onAutoDownloadToggle: (Boolean) -> Unit = {},
   onIncludePrereleasesToggle: (Boolean) -> Unit = {},
   onCheckForUpdatesNow: () -> Unit = {},
+  onNavigateToBackup: () -> Unit = {},
   onBeforeExternalAction: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
@@ -471,12 +474,15 @@ fun AboutDeveloperCreditsCard(
 
           SettingsGitHubUpdateCard(
             autoUpdateEnabled = autoUpdateEnabled,
+            autoDownloadEnabled = autoDownloadEnabled,
             includePrereleases = includePrereleases,
             isCheckingUpdate = isCheckingUpdate,
             updateResult = updateResult,
             onAutoUpdateToggle = onAutoUpdateToggle,
+            onAutoDownloadToggle = onAutoDownloadToggle,
             onIncludePrereleasesToggle = onIncludePrereleasesToggle,
             onCheckForUpdatesNow = onCheckForUpdatesNow,
+            onNavigateToBackup = onNavigateToBackup,
             onBeforeExternalAction = onBeforeExternalAction,
           )
 

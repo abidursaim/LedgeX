@@ -204,13 +204,16 @@ fun SettingsScreen(
   selectedThemeStyle: AppThemeStyle = AppThemeStyle.MATERIAL,
   onThemeStyleChange: (AppThemeStyle) -> Unit = {},
   autoUpdateEnabled: Boolean = true,
+  autoDownloadEnabled: Boolean = true,
   includePrereleases: Boolean = false,
   isCheckingUpdate: Boolean = false,
   updateResult: AppUpdateCheckResult? = null,
   onAutoUpdateToggle: (Boolean) -> Unit = {},
+  onAutoDownloadToggle: (Boolean) -> Unit = {},
   onIncludePrereleasesToggle: (Boolean) -> Unit = {},
   onCheckForUpdatesNow: () -> Unit = {},
   focusAboutToken: Int = 0,
+  focusBackupToken: Int = 0,
   isFloatingNavbar: Boolean = false,
   onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -220,13 +223,23 @@ fun SettingsScreen(
   val listState = rememberLazyListState()
   var expandedSection by remember {
     mutableStateOf<SettingsAccordionSection?>(
-      if (focusAboutToken > 0) SettingsAccordionSection.ABOUT else null
+      when {
+        focusBackupToken > 0 -> SettingsAccordionSection.BACKUP
+        focusAboutToken > 0 -> SettingsAccordionSection.ABOUT
+        else -> null
+      }
     )
   }
   LaunchedEffect(focusAboutToken) {
     if (focusAboutToken > 0) {
       expandedSection = SettingsAccordionSection.ABOUT
       runCatching { listState.animateScrollToItem(6) }
+    }
+  }
+  LaunchedEffect(focusBackupToken) {
+    if (focusBackupToken > 0) {
+      expandedSection = SettingsAccordionSection.BACKUP
+      runCatching { listState.animateScrollToItem(5) }
     }
   }
 
@@ -1180,12 +1193,15 @@ fun SettingsScreen(
             onDevUnlocked = onDevUnlocked,
             isDevUnlocked = showDevOptions,
             autoUpdateEnabled = autoUpdateEnabled,
+            autoDownloadEnabled = autoDownloadEnabled,
             includePrereleases = includePrereleases,
             isCheckingUpdate = isCheckingUpdate,
             updateResult = updateResult,
             onAutoUpdateToggle = onAutoUpdateToggle,
+            onAutoDownloadToggle = onAutoDownloadToggle,
             onIncludePrereleasesToggle = onIncludePrereleasesToggle,
             onCheckForUpdatesNow = onCheckForUpdatesNow,
+            onNavigateToBackup = { expandedSection = SettingsAccordionSection.BACKUP },
             onBeforeExternalAction = onBeforeExternalPicker,
           )
         }

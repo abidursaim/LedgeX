@@ -85,10 +85,10 @@ jobs:
         run: |
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              echo "Restoring persistent signing keystore from debug.keystore.base64"
+              echo "Signing source: restoring persistent debug.keystore from debug.keystore.base64"
               tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
             else
-              echo "Generating fallback debug keystore"
+              echo "::warning::Signing source: generating EPHEMERAL debug.keystore — APKs built with it will conflict with previous installs!"
               keytool -genkeypair \
                 -v \
                 -keystore debug.keystore \
@@ -100,6 +100,8 @@ jobs:
                 -validity 10000 \
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
+          else
+            echo "Signing source: using committed debug.keystore from repository"
           fi
           keytool -list -keystore debug.keystore -storepass android >/dev/null
 
@@ -128,6 +130,7 @@ jobs:
           fi
 
           if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ]; then
+            echo "Signing source: GitHub Actions KEYSTORE_BASE64 secret"
             echo "${KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 -d > release.jks
             export KEYSTORE_PATH="${PWD}/release.jks"
             export KEY_PASSWORD="${KEY_PASSWORD:-$STORE_PASSWORD}"
@@ -138,6 +141,8 @@ jobs:
                 export KEY_ALIAS="${DETECTED_ALIAS}"
               fi
             fi
+          else
+            echo "Signing source: no KEYSTORE_BASE64 secret configured; using repository debug.keystore"
           fi
 
           ./gradlew assembleRelease --no-daemon --no-configuration-cache --stacktrace
@@ -171,7 +176,7 @@ jobs:
 
           rm -f release.jks
           ls -lh "${OUT_APK}"
-          "${BUILD_TOOLS_DIR}/apksigner" verify --verbose "${OUT_APK}"
+          "${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "${OUT_APK}"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4

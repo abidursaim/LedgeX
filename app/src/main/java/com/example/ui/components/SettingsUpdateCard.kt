@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -35,16 +34,15 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,58 +55,87 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.update.ApkUpdateState
 import com.example.update.AppUpdateCheckResult
 import com.example.update.GitHubUpdateManager
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsGitHubUpdateCard(
   autoUpdateEnabled: Boolean,
+  autoDownloadEnabled: Boolean = true,
   includePrereleases: Boolean,
   isCheckingUpdate: Boolean,
   updateResult: AppUpdateCheckResult?,
   onAutoUpdateToggle: (Boolean) -> Unit,
+  onAutoDownloadToggle: (Boolean) -> Unit = {},
   onIncludePrereleasesToggle: (Boolean) -> Unit,
   onCheckForUpdatesNow: () -> Unit,
+  onNavigateToBackup: () -> Unit = {},
   onBeforeExternalAction: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
-  val coroutineScope = rememberCoroutineScope()
   var expandNotes by remember { mutableStateOf(false) }
+  var awaitingUserInstallLaunch by remember { mutableStateOf(false) }
 
   val release = updateResult?.release
   val hasUpdate = updateResult?.isUpdateAvailable == true && release != null
   val errorMessage = updateResult?.errorMessage
   val lastCheckedMillis = updateResult?.checkedAtMillis ?: 0L
 
-  var apkUpdateState by remember(release?.tagName) { mutableStateOf<ApkUpdateState>(ApkUpdateState.Idle) }
-  var downloadJob by remember(release?.tagName) { mutableStateOf<Job?>(null) }
+  val apkUpdateState by GitHubUpdateManager.apkUpdateState.collectAsStateWithLifecycle()
 
-  DisposableEffect(release?.tagName) {
-    onDispose { downloadJob?.cancel() }
+  LaunchedEffect(release?.tagName) {
+    if (release != null && hasUpdate) {
+      GitHubUpdateManager.restoreCachedApkState(context, release)
+    }
+  }
+  val launchPermissionOrInstall: (File) -> Unit = { file ->
+    if (GitHubUpdateManager.canInstallUnknownApps(context)) {
+      onBeforeExternalAction()
+      GitHubUpdateManager.launchApkInstaller(context, file).onFailure { err ->
+        Toast.makeText(
+          context,
+          err.localizedMessage ?: "Unable to open Android package installer.",
+          Toast.LENGTH_LONG,
+        ).show()
+      }
+    } else {
+      onBeforeExternalAction()
+      val launched =
+        runCatching {
+          context.startActivity(
+            GitHubUpdateManager.createManageUnknownSourcesIntent(context)
+          )
+        }.isSuccess
+      if (!launched) {
+        Toast.makeText(
+          context,
+          "Could not open Android's Install Unknown Apps setting.",
+          Toast.LENGTH_LONG,
+        ).show()
+      }
+    }
   }
 
-  DisposableEffect(lifecycleOwner, apkUpdateState) {
+  DisposableEffect(lifecycleOwner, apkUpdateState, release?.tagName) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
         val pending = apkUpdateState as? ApkUpdateState.NeedsInstallPermission
         if (pending != null && GitHubUpdateManager.canInstallUnknownApps(context)) {
-          apkUpdateState = ApkUpdateState.ReadyToInstall(pending.apkFile)
-          onBeforeExternalAction()
-          GitHubUpdateManager.launchApkInstaller(context, pending.apkFile).onFailure { err ->
-            apkUpdateState =
-              ApkUpdateState.Failed(
-                message = err.localizedMessage ?: "Unable to open Android package installer.",
-                fallbackUrl = release?.htmlUrl,
-              )
+          if (release != null) {
+            GitHubUpdateManager.restoreCachedApkState(context, release)
+          }
+          if (awaitingUserInstallLaunch) {
+            awaitingUserInstallLaunch = false
+            launchPermissionOrInstall(pending.apkFile)
           }
         }
       }
@@ -270,6 +297,31 @@ fun SettingsGitHubUpdateCard(
 
       Row(
         modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+          Text(
+            text = "Auto-download updates",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+          )
+          Text(
+            text = "Downloads & verifies new APKs automatically (asks before installing)",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+        AppSwitch(
+          checked = autoDownloadEnabled,
+          onCheckedChange = onAutoDownloadToggle,
+          enabled = autoUpdateEnabled,
+          modifier = Modifier.testTag("settings_auto_download_switch"),
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -389,334 +441,180 @@ fun SettingsGitHubUpdateCard(
                 }
               }
 
-              val launchPermissionOrInstall: (java.io.File) -> Unit = { file ->
-                if (GitHubUpdateManager.canInstallUnknownApps(context)) {
-                  apkUpdateState = ApkUpdateState.ReadyToInstall(file)
-                  onBeforeExternalAction()
-                  GitHubUpdateManager.launchApkInstaller(context, file).onFailure { err ->
-                    apkUpdateState =
-                      ApkUpdateState.Failed(
-                        message = err.localizedMessage ?: "Unable to launch Android installer.",
-                        fallbackUrl = release.htmlUrl,
-                      )
-                  }
-                } else {
-                  apkUpdateState = ApkUpdateState.NeedsInstallPermission(file)
-                  onBeforeExternalAction()
-                  val launched =
-                    runCatching {
-                      context.startActivity(
-                        GitHubUpdateManager.createManageUnknownSourcesIntent(context)
-                      )
-                    }.isSuccess
-                  if (!launched) {
-                    apkUpdateState =
-                      ApkUpdateState.Failed(
-                        message =
-                          "Could not open Android's Install Unknown Apps setting. Open Releases to install manually.",
-                        fallbackUrl = release.htmlUrl,
-                      )
+              val startOneTapUpdate: (Boolean) -> Unit = { force ->
+                awaitingUserInstallLaunch = true
+                GitHubUpdateManager.startDownload(context, release, force = force) { finalState ->
+                  if (awaitingUserInstallLaunch) {
+                    when (finalState) {
+                      is ApkUpdateState.ReadyToInstall -> {
+                        awaitingUserInstallLaunch = false
+                        launchPermissionOrInstall(finalState.apkFile)
+                      }
+
+                      is ApkUpdateState.NeedsInstallPermission -> {
+                        launchPermissionOrInstall(finalState.apkFile)
+                      }
+
+                      else -> awaitingUserInstallLaunch = false
+                    }
                   }
                 }
               }
 
-              val startOneTapUpdate: () -> Unit = {
-                if (release.apkDownloadUrl != null) {
-                  downloadJob?.cancel()
-                  downloadJob =
-                    coroutineScope.launch {
-                      val finalState =
-                        GitHubUpdateManager.downloadAndPrepareApk(context, release) { progress ->
-                          apkUpdateState = progress
-                        }
-                      when (finalState) {
-                        is ApkUpdateState.ReadyToInstall -> {
-                          onBeforeExternalAction()
-                          GitHubUpdateManager.launchApkInstaller(context, finalState.apkFile)
-                            .onFailure { err ->
-                              apkUpdateState =
-                                ApkUpdateState.Failed(
-                                  message =
-                                    err.localizedMessage
-                                      ?: "Unable to launch Android package installer.",
-                                  fallbackUrl = release.htmlUrl,
-                                )
-                            }
-                        }
+              ApkUpdateStatusSection(
+                apkUpdateState = apkUpdateState,
+                releaseTagName = release.tagName,
+                showReleasesInConflictPanel = true,
+                onOpenReleases = { openSafeUrl(release.htmlUrl) },
+                onNavigateToBackup = onNavigateToBackup,
+                onBeforeExternalAction = onBeforeExternalAction,
+              )
 
-                        is ApkUpdateState.NeedsInstallPermission -> {
-                          onBeforeExternalAction()
-                          runCatching {
-                            context.startActivity(
-                              GitHubUpdateManager.createManageUnknownSourcesIntent(context)
-                            )
-                          }
-                        }
-
-                        else -> Unit
+              val isSignatureMismatch =
+                (apkUpdateState as? ApkUpdateState.Failed)?.isSignatureMismatch == true
+              if (!isSignatureMismatch) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  when (val state = apkUpdateState) {
+                    is ApkUpdateState.Downloading,
+                    ApkUpdateState.Verifying -> {
+                      AppOutlinedButton(
+                        onClick = {
+                          awaitingUserInstallLaunch = false
+                          GitHubUpdateManager.cancelDownload()
+                        },
+                        materialShape = RoundedCornerShape(100.dp),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_download_update_button"),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.Close,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                          text =
+                            if (state is ApkUpdateState.Downloading) "Cancel Download"
+                            else "Verifying…",
+                          style = MaterialTheme.typography.labelMedium,
+                          maxLines = 1,
+                        )
                       }
                     }
-                } else {
-                  openSafeUrl(release.htmlUrl)
-                }
-              }
 
-              when (val state = apkUpdateState) {
-                is ApkUpdateState.Downloading -> {
-                  Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (state.progressPercent != null) {
-                      AppLinearProgressIndicator(
-                        progress = { state.progressPercent / 100f },
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
-                      )
-                    } else {
-                      LinearProgressIndicator(
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
-                        modifier = Modifier.fillMaxWidth().height(6.dp),
-                      )
+                    is ApkUpdateState.NeedsInstallPermission -> {
+                      AppButton(
+                        onClick = {
+                          awaitingUserInstallLaunch = true
+                          launchPermissionOrInstall(state.apkFile)
+                        },
+                        materialShape = RoundedCornerShape(100.dp),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_download_update_button"),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.Security,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                          text = "Allow & Install",
+                          style = MaterialTheme.typography.labelMedium,
+                          maxLines = 1,
+                        )
+                      }
                     }
-                    val downloadedLabel =
-                      GitHubUpdateManager.formatByteSize(state.downloadedBytes).ifBlank { "0 KB" }
-                    val totalLabel = GitHubUpdateManager.formatByteSize(state.totalBytes)
-                    val pctPrefix = state.progressPercent?.let { "$it% • " } ?: ""
-                    val sizeText =
-                      if (totalLabel.isNotBlank()) "$downloadedLabel / $totalLabel"
-                      else downloadedLabel
-                    Text(
-                      text = "Downloading update… $pctPrefix$sizeText",
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.Medium,
-                      color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                  }
-                }
 
-                ApkUpdateState.Verifying -> {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                  ) {
-                    CircularProgressIndicator(
-                      strokeWidth = 2.dp,
-                      modifier = Modifier.size(16.dp),
-                      color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    Text(
-                      text = "Verifying APK integrity & signature…",
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.Medium,
-                      color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                  }
-                }
+                    is ApkUpdateState.ReadyToInstall -> {
+                      AppButton(
+                        onClick = { launchPermissionOrInstall(state.apkFile) },
+                        materialShape = RoundedCornerShape(100.dp),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_download_update_button"),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.InstallMobile,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                          text = "Install v${release.versionName}",
+                          style = MaterialTheme.typography.labelMedium,
+                          maxLines = 1,
+                        )
+                      }
+                    }
 
-                is ApkUpdateState.NeedsInstallPermission -> {
-                  Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                  ) {
-                    Row(
-                      modifier = Modifier.padding(10.dp),
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Security,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                      )
-                      Text(
-                        text =
-                          "Allow LedgeX to install app updates in Android Settings, then return — the installer will open automatically.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f),
-                      )
+                    is ApkUpdateState.Failed -> {
+                      AppButton(
+                        onClick = { startOneTapUpdate(true) },
+                        materialShape = RoundedCornerShape(100.dp),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_download_update_button"),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.Refresh,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                          text = "Retry Update",
+                          style = MaterialTheme.typography.labelMedium,
+                          maxLines = 1,
+                        )
+                      }
+                    }
+
+                    ApkUpdateState.Idle -> {
+                      AppButton(
+                        onClick = { startOneTapUpdate(false) },
+                        materialShape = RoundedCornerShape(100.dp),
+                        modifier =
+                          Modifier.weight(1f)
+                            .heightIn(min = 48.dp)
+                            .testTag("settings_download_update_button"),
+                      ) {
+                        Icon(
+                          imageVector = Icons.Rounded.InstallMobile,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                          text = "Update Now",
+                          style = MaterialTheme.typography.labelMedium,
+                          maxLines = 1,
+                        )
+                      }
                     }
                   }
-                }
-
-                is ApkUpdateState.ReadyToInstall -> {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  AppOutlinedButton(
+                    onClick = { openSafeUrl(release.htmlUrl) },
+                    materialShape = RoundedCornerShape(100.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                   ) {
                     Icon(
-                      imageVector = Icons.Rounded.CheckCircle,
-                      contentDescription = null,
-                      tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                      imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                      contentDescription = "Open GitHub release page",
                       modifier = Modifier.size(16.dp),
                     )
-                    Text(
-                      text = "Update downloaded & verified. Tap Install if the prompt didn't open.",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
+                    Spacer(modifier = Modifier.size(4.dp))
+                    Text("Notes", style = MaterialTheme.typography.labelMedium)
                   }
-                }
-
-                is ApkUpdateState.Failed -> {
-                  Surface(
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
-                    shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                  ) {
-                    Text(
-                      text = state.message,
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onErrorContainer,
-                      modifier = Modifier.padding(10.dp),
-                    )
-                  }
-                }
-
-                ApkUpdateState.Idle -> Unit
-              }
-
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                when (val state = apkUpdateState) {
-                  is ApkUpdateState.Downloading,
-                  ApkUpdateState.Verifying -> {
-                    AppOutlinedButton(
-                      onClick = {
-                        downloadJob?.cancel()
-                        downloadJob = null
-                        apkUpdateState = ApkUpdateState.Idle
-                      },
-                      materialShape = RoundedCornerShape(100.dp),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .testTag("settings_download_update_button"),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                      )
-                      Spacer(modifier = Modifier.size(6.dp))
-                      Text(
-                        text = if (state is ApkUpdateState.Downloading) "Cancel Download" else "Verifying…",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                      )
-                    }
-                  }
-
-                  is ApkUpdateState.NeedsInstallPermission -> {
-                    AppButton(
-                      onClick = { launchPermissionOrInstall(state.apkFile) },
-                      materialShape = RoundedCornerShape(100.dp),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .testTag("settings_download_update_button"),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Security,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                      )
-                      Spacer(modifier = Modifier.size(6.dp))
-                      Text(
-                        text = "Allow & Install",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                      )
-                    }
-                  }
-
-                  is ApkUpdateState.ReadyToInstall -> {
-                    AppButton(
-                      onClick = { launchPermissionOrInstall(state.apkFile) },
-                      materialShape = RoundedCornerShape(100.dp),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .testTag("settings_download_update_button"),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.InstallMobile,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                      )
-                      Spacer(modifier = Modifier.size(6.dp))
-                      Text(
-                        text = "Install v${release.versionName}",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                      )
-                    }
-                  }
-
-                  is ApkUpdateState.Failed -> {
-                    AppButton(
-                      onClick = startOneTapUpdate,
-                      materialShape = RoundedCornerShape(100.dp),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .testTag("settings_download_update_button"),
-                    ) {
-                      Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                      )
-                      Spacer(modifier = Modifier.size(6.dp))
-                      Text(
-                        text = "Retry Update",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                      )
-                    }
-                  }
-
-                  ApkUpdateState.Idle -> {
-                    AppButton(
-                      onClick = startOneTapUpdate,
-                      materialShape = RoundedCornerShape(100.dp),
-                      modifier =
-                        Modifier.weight(1f)
-                          .heightIn(min = 48.dp)
-                          .testTag("settings_download_update_button"),
-                    ) {
-                      Icon(
-                        imageVector =
-                          if (release.apkDownloadUrl != null) Icons.Rounded.InstallMobile
-                          else Icons.Rounded.CloudDownload,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                      )
-                      Spacer(modifier = Modifier.size(6.dp))
-                      Text(
-                        text = if (release.apkDownloadUrl != null) "Update Now" else "Get Update",
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                      )
-                    }
-                  }
-                }
-                AppOutlinedButton(
-                  onClick = { openSafeUrl(release.htmlUrl) },
-                  materialShape = RoundedCornerShape(100.dp),
-                  modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = "Open GitHub release page",
-                    modifier = Modifier.size(16.dp),
-                  )
-                  Spacer(modifier = Modifier.size(4.dp))
-                  Text("Notes", style = MaterialTheme.typography.labelMedium)
                 }
               }
             }

@@ -1,0 +1,6 @@
+LedgeX v4.2 (Build 10) — Minor Update
+
+- Multi-Provider AI Market Advisor: Dedicated AI Advisor tab supporting OpenRouter (free models), Google Gemini, OpenAI, Anthropic Claude, and custom OpenAI-compatible APIs (Groq, DeepSeek, Ollama, LM Studio) with Android Keystore AES-256-GCM API key encryption.
+- Multi-AI Compare & Consensus: Run multiple AI providers in parallel, compare buy picks and sell/trim alerts side-by-side, inspect consensus symbols, and browse up to 10 saved reports with 90-day holding history analysis.
+- Daily Brief Sync & Deep-Link: Always-visible Sync toggle on the AI Advisor page puts multi-AI consensus directly inside Daily Brief notifications with an "Open AI Advisor" shortcut.
+- GitHub Auto-Download Updater & UI Polish: Added automatic background APK download option and upgrade signing compatibility, plus unified adaptive roundness, spacing, word-wrap fixes, and input validation across the Advisor UI.

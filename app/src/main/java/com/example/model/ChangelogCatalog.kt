@@ -49,16 +49,46 @@ object ChangelogCatalog {
     get() = BuildConfig.VERSION_CODE
 
   val majorReleaseSummary: String =
-    "LedgeX v4.1 brings an LX Purple default opening theme matching the indigo-violet-gold emblem, Backup-Only AES-256-GCM encryption (separate from Biometric App Lock), Seedvault-style 12-box & WhatsApp-style 64-char key UIs, an opt-in Screen Capture Shield, and fixed system Light/Dark LX icon switching."
+    "LedgeX v4.2 introduces a dedicated Multi-Provider AI Market Advisor (OpenRouter free models, Gemini, OpenAI, Claude & custom APIs) with parallel comparison & consensus, Daily Brief syncing with direct deep-links, automatic GitHub APK download updates, and full adaptive UI polish."
 
   fun entries(activeVersion: String = currentVersion): List<ChangelogEntry> =
     listOf(
       ChangelogEntry(
         version = activeVersion,
-        title = "LX Purple Theme, Backup-Only Vault & Key Grids",
+        title = "Multi-Provider AI Advisor & Daily Brief Sync",
         badge = "MINOR RELEASE",
         summary = majorReleaseSummary,
         isMinorRelease = true,
+        highlights =
+          listOf(
+            ChangelogHighlight(
+              category = ChangelogCategory.ARCHITECTURE,
+              description =
+                "Added a dedicated AI Advisor tab with 3-step guided setup (Provider → Strategy → Insights) supporting OpenRouter ':free' models, Google Gemini, OpenAI, Anthropic Claude, and custom OpenAI-compatible APIs (Groq, DeepSeek, Ollama, LM Studio) with API keys encrypted on-device in Android Keystore.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.UNIQUENESS,
+              description =
+                "Run multiple AI providers in parallel to compare buy ideas and sell/trim alerts side-by-side with a Multi-AI Consensus banner, 90-day holding history analysis, quick Buy/Sell logging, sorting/filtering tabs (Overview, Buys, Holdings, History), and up to 10 saved reports.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.SECURITY,
+              description =
+                "Added an always-visible Sync advice with Daily Brief toggle on the AI Advisor page (removing the duplicate Settings button) so daily notifications include multi-AI consensus and an 'Open AI Advisor' shortcut, with zero developer relay servers.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.PERFORMANCE,
+              description =
+                "Added opt-in automatic GitHub APK download updates with signing compatibility fixes, plus unified adaptive corner roundness across Material 3, Fluent 2, and Komi Retro, clean word-wrap guards, 16dp/8dp spacing, price-range validation, and reactive background sync.",
+            ),
+          ),
+      ),
+      ChangelogEntry(
+        version = "4.1",
+        title = "LX Purple Theme, Backup-Only Vault & Key Grids",
+        badge = "RELEASE",
+        summary =
+          "LedgeX v4.1 brings an LX Purple default opening theme matching the indigo-violet-gold emblem, Backup-Only AES-256-GCM encryption (separate from Biometric App Lock), Seedvault-style 12-box & WhatsApp-style 64-char key UIs, an opt-in Screen Capture Shield, and fixed system Light/Dark LX icon switching.",
         highlights =
           listOf(
             ChangelogHighlight(

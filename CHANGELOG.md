@@ -2,6 +2,29 @@
 
 All notable releases of **LedgeX** are documented in this file.
 
+## [4.2] (Build 10) — Minor Release
+
+### Dedicated Multi-Provider AI Market Advisor
+- **Dedicated `AI Advisor` Tab**: Promoted the AI Market Advisor to a full top-level workspace with a 3-step guided setup (**Provider → Strategy → Insights**), keeping all strategy settings editable anytime.
+- **Bring Your Own Key (BYOK) Multi-Provider Support**: Connect one or multiple providers side-by-side — **OpenRouter** (including free `:free` models like Llama 3.3, DeepSeek R1, Gemini Flash & Qwen), **Google Gemini**, **OpenAI**, **Anthropic Claude**, and **Custom OpenAI-Compatible APIs** (Groq, DeepSeek, Ollama, LM Studio). API keys stay encrypted locally with **Android Keystore (`AES-256-GCM`)** and are never sent to any developer-controlled server.
+- **Parallel Execution, Compare & Consensus**: Run multiple AI providers simultaneously against a single shared portfolio and market scan, inspect agreed buy ideas and sell/trim alerts in the **Multi-AI Consensus** banner, switch seamlessly between Compare and per-provider reports, and retry failed runs individually.
+- **Smart Market Scanning & Holdings Review**: Configure target exchange (`DSE`, `CSE`, `NASDAQ`, `NYSE`, etc.), min/max price-per-share band (with inline range validation), risk profile, investment horizon, max buy picks, and focus presets. Analyzes 90-day historical price bars and realized/unrealized P/L to deliver `SELL`, `TRIM`, `HOLD`, or `ADD` recommendations with urgency badges and quick Buy/Sell order logging.
+- **Interactive Reports & History**: Dedicated **Overview**, **Buys** (sort by conviction or lowest price with missing quotes sorted last), **Holdings** (filter All / Sell / Hold / Add), and **History** tabs storing up to 10 saved reports with a **Back to Latest** banner, copy, and share actions.
+
+### Daily Brief Sync & Direct Deep-Link
+- **Always-Visible Advisor Sync Toggle**: Moved Daily Brief AI synchronization control into a clear toggle directly on the **AI Advisor** page (removing the duplicate configuration button from **Settings → Market Brief**).
+- **Multi-AI Consensus Notifications**: Daily Brief notifications automatically embed the latest multi-AI consensus buy picks and sell watch alerts (with reactive live preview in Settings) and include an **"Open AI Advisor"** action button routing straight to the Advisor tab.
+
+### In-App GitHub Auto-Download Updater & Signing Fix
+- **Automatic APK Download Option**: When update checks find a newer GitHub release, optional **Auto-download updates** streams and verifies the release APK into app cache for instant one-tap installation via Android's package installer (`FileProvider`).
+- **Resolved Upgrade Conflicts**: Hardened release signing compatibility to prevent `"App not installed"` conflicts when upgrading from older releases such as `v3.2.1`.
+
+### Advisor UI Polish & Accuracy Fixes
+- **Adaptive Design & Layout Consistency**: Unified corner roundness (`adaptiveShape`, `adaptivePillShape`, `adaptiveFieldShape`) across Material 3, Windows 11 Fluent 2, and Komi Retro themes; standardized `16dp` card padding and `8dp` chip spacing; prevented badge, pill, and button word-wrapping on narrow screens; and fixed provider chip dividers.
+- **State & Formatting Accuracy**: Preserved typed price/goal inputs when toggling strategy chips, added inline `Max < Min` range validation, synced the Advisor screen reactively with background Daily Brief runs, guarded missing/zero quotes cleanly (avoiding misleading `-100.00%` or `0.00` outputs), and clarified provider readiness and history state banners.
+
+---
+
 ## [4.1] (Build 9) — Minor Release
 
 ### Backup-Only Encryption & Decoupled App Lock

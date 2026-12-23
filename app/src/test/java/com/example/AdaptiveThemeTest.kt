@@ -60,22 +60,28 @@ class AdaptiveThemeTest {
 
   @Test
   fun changelogCatalog_listsCurrentMajorReleaseFirst() {
-    val entries = ChangelogCatalog.entries("4.1")
+    val entries = ChangelogCatalog.entries("4.2")
     assertTrue(entries.isNotEmpty())
-    assertEquals(8, entries.size)
-    assertEquals("4.1", entries[0].version)
+    assertEquals(9, entries.size)
+    assertEquals("4.2", entries[0].version)
     assertTrue(entries[0].isMinorRelease)
     assertTrue(entries[0].highlights.size >= 4)
-    assertEquals("4.0", entries[1].version)
-    assertTrue(entries[1].isMajorRelease)
-    assertEquals("3.2", entries[2].version)
-    assertEquals("3.1", entries[3].version)
-    assertEquals("3.0", entries[4].version)
-    assertEquals("2.9.0", entries[5].version)
-    assertEquals("2.0.0", entries[6].version)
-    assertEquals("1.0.0", entries[7].version)
+    assertEquals("4.1", entries[1].version)
+    assertEquals("4.0", entries[2].version)
+    assertTrue(entries[2].isMajorRelease)
+    assertEquals("3.2", entries[3].version)
+    assertEquals("3.1", entries[4].version)
+    assertEquals("3.0", entries[5].version)
+    assertEquals("2.9.0", entries[6].version)
+    assertEquals("2.0.0", entries[7].version)
+    assertEquals("1.0.0", entries[8].version)
     assertTrue(
       entries[0].highlights.any {
+        it.description.contains("AI Advisor", ignoreCase = true)
+      }
+    )
+    assertTrue(
+      entries[1].highlights.any {
         it.description.contains("Purple", ignoreCase = true)
       }
     )

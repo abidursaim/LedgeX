@@ -11,7 +11,7 @@ Track your investments. Understand your portfolio. Keep control of your financia
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-4.1-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX-/releases)
+[![Version](https://img.shields.io/badge/version-4.2-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX-/releases)
 [![Encryption](https://img.shields.io/badge/vault-AES--256--GCM-6D28D9?style=for-the-badge)](#-privacy-app-lock--backup-encryption)
 [![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android-orange?style=for-the-badge)](https://developer.android.com/)
@@ -137,11 +137,21 @@ LedgeX supports portable encrypted backups and scheduled local snapshots without
 - **Scheduled Local Folder Snapshots**: Pick any device or SD card folder (`OpenDocumentTree`) to automatically save encrypted `ledgex_auto_backup.json` snapshots on your chosen schedule (`LocalAutoBackupManager`).
 - **Optional Remote Sync**: User-configured Nextcloud, WebDAV, or Custom HTTP (`PUT`/`GET`) synchronization of encrypted backups, with server credentials encrypted locally using Android Keystore (`AES/GCM/NoPadding`).
 
+### 🤖 Multi-Provider AI Market Advisor (Optional BYOK)
+
+Optional bring-your-own-key assistant built as a dedicated **AI Advisor** tab (`AiAdvisorScreen`):
+
+- **Multiple AI Providers**: Connect **OpenRouter** (free `:free` models), **Google Gemini**, **OpenAI**, **Anthropic Claude**, or any **Custom OpenAI-Compatible API** (Groq, DeepSeek, local Ollama / LM Studio). API keys are encrypted locally using **Android Keystore (`AES-256-GCM`)**.
+- **3-Step Guided Setup**: Configure provider(s), target exchange (`DSE`, `CSE`, `NASDAQ`, `NYSE`, etc.), min/max share price range, risk profile, investment horizon, max buy picks, and sector/style focus presets — editable anytime.
+- **Parallel Multi-AI Compare & Consensus**: Run multiple providers in parallel, inspect side-by-side results and a **Multi-AI Consensus** banner highlighting agreed buys and sell/trim alerts, and browse up to 10 saved reports.
+- **Holdings Review & Quick Actions**: Evaluates your current holdings using 90-day price history bars and P/L to suggest `SELL`, `TRIM`, `HOLD`, or `ADD` actions with quick Buy/Sell order logging, sorting, filtering, copy, and share.
+- **Daily Brief Sync Toggle**: Toggle directly on the AI Advisor page to include multi-AI consensus picks and sell alerts inside daily Market Brief notifications with an **Open AI Advisor** shortcut.
+
 ### 🔄 In-App Self-Updater & Notifications
 
 - Opt-in GitHub Releases update checker with Atom feed fallback for API rate limits.
-- **One-Tap Update Now**: Downloads the signed GitHub Release APK, verifies signature compatibility, and launches Android's installer directly.
-- Retry controls and scheduled portfolio performance notifications.
+- **One-Tap & Auto-Download Updates**: Optionally auto-downloads and verifies signed GitHub Release APKs in app cache, checks signature compatibility, and launches Android's installer directly via `FileProvider`.
+- Retry controls, scheduled portfolio performance notifications, and direct **Open AI Advisor** notification actions.
 
 ### 🌍 Country-Aware Experience
 
@@ -189,9 +199,10 @@ LedgeX follows an **offline-first** architecture. See [PRIVACY.md](PRIVACY.md) f
 Network access is strictly used for:
 
 1. **Market Data Synchronization (Optional)**: Public exchange feeds (`old.dsebd.org`, `dse.com.bd`, `dsebd.org`, `cse.com.bd`, `nasdaqtrader.com`, `api.nasdaq.com`), individual ticker quote refresh (`query1.finance.yahoo.com`, `stooq.com`), or a user-configured exchange URL / relay proxy.
-2. **GitHub Releases Update Checker & Optional One-Tap Installer (Opt-In)**: Checks `api.github.com` / `github.com` for newer releases only when triggered manually or if you opt into automatic checks in **Settings → About** (disabled by default; APK downloads happen strictly when you tap **Update Now**).
+2. **GitHub Releases Update Checker & Optional Auto-Download Installer (Opt-In)**: Checks `api.github.com` / `github.com` for newer releases only when triggered manually or if you opt into automatic checks in **Settings → About** (disabled by default; APK downloads occur automatically only when opt-in checks + auto-download are enabled or when you tap **Update Now**, and never install silently).
 3. **Remote Backup Sync (Optional & User-Configured)**: Uploads/downloads `ledgex_backup.json` strictly to the Nextcloud, WebDAV, or Custom HTTP URL you configure.
-4. **TLS AIA Intermediate Certificate Lookup**: Resolves missing intermediate X.509 certificates over HTTP from allowlisted public CA hosts in `network_security_config.xml` when verifying exchange HTTPS chains against Android's system trust store.
+4. **AI Market Advisor (Optional & User-Configured BYOK)**: Sends selected market candidates, portfolio holdings, trade history summaries, and price bar stats directly via HTTPS (or localhost for local models) solely to the AI provider endpoint(s) you configure (OpenRouter, Gemini, OpenAI, Claude, or Custom OpenAI-compatible URL).
+5. **TLS AIA Intermediate Certificate Lookup**: Resolves missing intermediate X.509 certificates over HTTP from allowlisted public CA hosts in `network_security_config.xml` when verifying exchange HTTPS chains against Android's system trust store.
 
 ---
 
@@ -231,8 +242,8 @@ Network access is strictly used for:
 ### Download
 
 1. Visit the [LedgeX Releases](https://github.com/abidursaim/LedgeX-/releases) page.
-2. Select the latest stable release (e.g., `v4.1`).
-3. Download the release APK (`LedgeX-v4.1.apk`).
+2. Select the latest stable release (e.g., `v4.2`).
+3. Download the release APK (`LedgeX-v4.2.apk`).
 4. Install it on your Android device (or tap **Update Now** inside **Settings → About** once installed).
 
 You may need to enable installation from unknown sources. GitHub Actions CI (`.github/workflows/build-apk.yml`) builds a signed release APK, uploads a workflow artifact, and publishes the release asset as `LedgeX-<tag>.apk`.

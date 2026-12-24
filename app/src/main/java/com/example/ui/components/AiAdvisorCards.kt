@@ -684,6 +684,10 @@ fun AiReportMetricsStrip(
   modifier: Modifier = Modifier,
 ) {
   val sellCount = remember(report.holdingAdvice) { report.holdingAdvice.count { it.isSellSignal } }
+  val holdingsMetricLabel = if (report.historyBarsAnalyzed > 0) "Bars" else "Holdings"
+  val holdingsMetricValue =
+    if (report.historyBarsAnalyzed > 0) report.historyBarsAnalyzed
+    else report.analyzedHoldingsCount.takeIf { it > 0 } ?: report.holdingAdvice.size
   Row(
     modifier = modifier.fillMaxWidth(),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -706,8 +710,8 @@ fun AiReportMetricsStrip(
       modifier = Modifier.weight(1f),
     )
     MetricMiniTile(
-      label = "Bars",
-      value = report.historyBarsAnalyzed.toString(),
+      label = holdingsMetricLabel,
+      value = holdingsMetricValue.toString(),
       modifier = Modifier.weight(1f),
     )
   }
@@ -792,8 +796,8 @@ fun AiDailyBriefBanner(
     modifier = Modifier.fillMaxWidth().testTag("ai_daily_brief_banner"),
   ) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -825,12 +829,54 @@ fun AiDailyBriefBanner(
           softWrap = false,
         )
       }
-      Text(
-        text = report.briefHeadline,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = contentColor,
-      )
+      if ((report.isDseMarketClosed && report.marketCode.equals("DSE", ignoreCase = true)) || report.isCachedMarketData) {
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          if (report.isDseMarketClosed && report.marketCode.equals("DSE", ignoreCase = true)) {
+            Surface(
+              color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f),
+              shape = adaptivePillShape(),
+            ) {
+              Text(
+                text = "DSE Closed",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+              )
+            }
+          }
+          if (report.isCachedMarketData) {
+            Surface(
+              color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.85f),
+              shape = adaptivePillShape(),
+            ) {
+              Text(
+                text = "Cached Quotes",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+              )
+            }
+          }
+        }
+      }
+      if (report.briefHeadline.isNotBlank()) {
+        Text(
+          text = report.briefHeadline,
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.SemiBold,
+          color = contentColor,
+        )
+      }
       report.briefBullets.forEach { bullet ->
         Text(
           text = "• $bullet",
@@ -885,8 +931,9 @@ fun AiBuySuggestionCard(
   currencySymbol: String,
   onCopyPick: () -> Unit,
   onQuickBuy: () -> Unit,
+  defaultExpanded: Boolean = true,
 ) {
-  var expanded by remember(pick.symbol, pick.exchangeCode) { mutableStateOf(true) }
+  var expanded by remember(pick.symbol, pick.exchangeCode, defaultExpanded) { mutableStateOf(defaultExpanded) }
   val convictionFraction = (pick.convictionScore.coerceIn(0, 100)) / 100f
   val cardShape = adaptiveShape(18.dp)
 

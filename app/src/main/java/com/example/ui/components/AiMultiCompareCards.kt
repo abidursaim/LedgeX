@@ -39,6 +39,7 @@ import java.util.Locale
 @Composable
 fun AiConsensusBanner(
   batch: AiMultiProviderBatch,
+  onViewFullAdvice: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val totalOk = batch.successfulResults.size
@@ -144,6 +145,24 @@ fun AiConsensusBanner(
               }
             }
           }
+        }
+      }
+
+      if (onViewFullAdvice != null) {
+        AppFilledTonalButton(
+          onClick = onViewFullAdvice,
+          materialShape = adaptivePillShape(),
+          contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("ai_view_full_advice_button"),
+        ) {
+          Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(16.dp))
+          Spacer(modifier = Modifier.size(6.dp))
+          Text(
+            text = "Open Full Suggestions & Holdings Plan",
+            style = MaterialTheme.typography.labelMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
     }

@@ -185,9 +185,18 @@ fun AiAdvisorScreen(
 
   var latestBatch by remember { mutableStateOf(AiConfigStore.loadLatestBatch(context)) }
   var activeReport by remember {
+    val initialBatch = AiConfigStore.loadLatestBatch(context)
+    val initialActiveProviderId = providers.firstOrNull { it.isActive }?.id
+    val preferredFromBatch =
+      initialBatch?.results
+        ?.firstOrNull { it.report != null && initialActiveProviderId != null && it.providerId == initialActiveProviderId }
+        ?.report
+        ?: initialBatch?.successfulResults?.firstOrNull()?.report
     mutableStateOf(
-      AiConfigStore.loadLatestBatch(context)?.successfulResults?.firstOrNull()?.report
-        ?: AiConfigStore.loadLatestReport(context)
+      AiConfigStore.loadLatestReport(context)?.let { saved ->
+        if (preferredFromBatch == null || saved.generatedAtMillis >= preferredFromBatch.generatedAtMillis) saved
+        else preferredFromBatch
+      } ?: preferredFromBatch
     )
   }
   var reportHistory by remember { mutableStateOf(AiConfigStore.loadReportHistory(context)) }
@@ -203,24 +212,30 @@ fun AiAdvisorScreen(
   // Keep UI synchronized with background Daily Brief runs without overriding history preview
   LaunchedEffect(flowBatch) {
     val externalBatch = flowBatch ?: return@LaunchedEffect
-    if (externalBatch.createdAtMillis > (latestBatch?.createdAtMillis ?: 0L)) {
+    val isNewerBatch = externalBatch.createdAtMillis > (latestBatch?.createdAtMillis ?: 0L)
+    val isDifferentBatch = externalBatch.batchId.isNotBlank() && externalBatch.batchId != latestBatch?.batchId
+    if (isNewerBatch || isDifferentBatch) {
       latestBatch = externalBatch
       reportHistory = AiConfigStore.loadReportHistory(context)
       if (viewingHistoryReport == null) {
         val okRuns = externalBatch.successfulResults
+        val activeId = providers.firstOrNull { it.isActive }?.id
+        val primaryRun =
+          okRuns.firstOrNull { activeId != null && it.providerId == activeId }
+            ?: okRuns.firstOrNull()
         selectedBatchProviderId =
-          if (externalBatch.results.size > 1) null else okRuns.firstOrNull()?.providerId
-        activeReport = okRuns.firstOrNull()?.report ?: activeReport
+          if (externalBatch.results.size > 1) null else primaryRun?.providerId
+        activeReport = primaryRun?.report ?: activeReport
       }
     }
   }
 
   LaunchedEffect(flowReport) {
     val externalReport = flowReport ?: return@LaunchedEffect
-    if (externalReport.generatedAtMillis > (activeReport?.generatedAtMillis ?: 0L) &&
+    if (externalReport.generatedAtMillis >= (activeReport?.generatedAtMillis ?: 0L) &&
         viewingHistoryReport == null) {
       reportHistory = AiConfigStore.loadReportHistory(context)
-      if (latestBatch == null || latestBatch?.results?.size == 1) {
+      if (latestBatch == null || latestBatch?.results?.size == 1 || activeReport == null) {
         activeReport = externalReport
       }
     }
@@ -405,10 +420,12 @@ fun AiAdvisorScreen(
         activeReport
       }
 
+  val hasAnySavedReport =
+    activeReport != null || latestBatch?.successfulResults?.isNotEmpty() == true
   val setupStep =
     when {
       providers.isEmpty() -> 1
-      !prefs.setupCompleted -> 2
+      !prefs.setupCompleted && !hasAnySavedReport -> 2
       else -> 3
     }
 
@@ -735,7 +752,7 @@ fun AiAdvisorScreen(
 
       // Stage 3: Dedicated Multi-Provider Workspace
       if (setupStep == 3) {
-        // Provider selector + Add AI + Edit Settings header card
+        // Compact control header card so analyzed results stay prominent above the fold
         item(key = "workspace_header") {
           AppCard(
             materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -743,22 +760,22 @@ fun AiAdvisorScreen(
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
-              modifier = Modifier.fillMaxWidth().padding(16.dp),
-              verticalArrangement = Arrangement.spacedBy(12.dp),
+              modifier = Modifier.fillMaxWidth().padding(14.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text =
                       when {
-                        selectedProviders.size > 1 -> "${selectedProviders.size} of ${providers.size} AIs selected"
+                        selectedProviders.size > 1 -> "${selectedProviders.size} of ${providers.size} AIs"
                         providers.size > 1 && selectedProviders.size == 1 ->
-                          "${selectedProviders.first().displayName} (1 of ${providers.size})"
-                        else -> selectedProviders.firstOrNull()?.displayName ?: "No AI selected"
+                          "${selectedProviders.first().displayName} (1/${providers.size})"
+                        else -> selectedProviders.firstOrNull()?.displayName ?: "AI Advisor"
                       },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
@@ -767,7 +784,7 @@ fun AiAdvisorScreen(
                   )
                   Text(
                     text =
-                      if (selectedProviders.size > 1) "Tap chips to choose which models run in parallel"
+                      if (selectedProviders.size > 1) "Parallel multi-AI analysis"
                       else selectedProviders.firstOrNull()?.effectiveModelId?.substringAfterLast('/') ?: "",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -775,13 +792,26 @@ fun AiAdvisorScreen(
                     overflow = TextOverflow.Ellipsis,
                   )
                 }
+                AppTextButton(
+                  onClick = { showSettingsEditor = !showSettingsEditor },
+                  contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("ai_toggle_settings_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.size(4.dp))
+                  Text(if (showSettingsEditor) "Hide" else "Edit", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                }
                 AppFilledTonalButton(
                   onClick = {
                     dialogInitialType = AiProviderType.OPENROUTER
                     showAddProviderDialog = true
                   },
                   materialShape = adaptivePillShape(),
-                  contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                   modifier = Modifier.heightIn(min = 48.dp).testTag("ai_add_provider_button"),
                 ) {
                   Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -846,21 +876,30 @@ fun AiAdvisorScreen(
                 )
               }
 
-              // Always-visible Daily Brief sync toggle
+              // Compact strategy summary + Daily Brief sync switch
+              val priceSummary =
+                if (prefs.maxPricePerShare <= 0.0) {
+                  "${formatSharePrice(prefs.minPricePerShare, currencySymbol)}+"
+                } else {
+                  "${formatSharePrice(prefs.minPricePerShare, currencySymbol)}–${formatSharePrice(prefs.maxPricePerShare, currencySymbol)}"
+                }
+              val activeMarketLabel =
+                if (marketOptions.isEmpty()) "No market added"
+                else prefs.selectedMarketCode
               Surface(
                 color =
                   if (prefs.syncWithDailyBrief) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
                   } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
                   },
-                shape = adaptiveShape(14.dp, fluentCorner = 6.dp, komiCorner = 2.dp),
+                shape = adaptiveShape(12.dp, fluentCorner = 6.dp, komiCorner = 2.dp),
                 modifier = Modifier.fillMaxWidth(),
               ) {
                 Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                  modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                   verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(12.dp),
+                  horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                   Icon(
                     imageVector = Icons.Rounded.NotificationsActive,
@@ -868,32 +907,35 @@ fun AiAdvisorScreen(
                     tint =
                       if (prefs.syncWithDailyBrief) MaterialTheme.colorScheme.primary
                       else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                   )
-                  Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                  Column(modifier = Modifier.weight(1f)) {
                     Text(
-                      text = "Sync advice with Daily Brief",
-                      style = MaterialTheme.typography.bodyMedium,
+                      text = "$activeMarketLabel • $priceSummary • ${prefs.maxBuySuggestions} picks • ${prefs.riskProfile.label}",
+                      style = MaterialTheme.typography.labelSmall,
                       fontWeight = FontWeight.SemiBold,
+                      color = MaterialTheme.colorScheme.onSurface,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                       text =
-                        if (prefs.syncWithDailyBrief) {
-                          "Daily notifications include selected AIs & consensus"
-                        } else {
-                          "Off — alerts show portfolio metrics only"
-                        },
+                        if (prefs.syncWithDailyBrief) "Daily Brief sync ON"
+                        else "Daily Brief sync OFF",
                       style = MaterialTheme.typography.labelSmall,
                       color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 2,
+                      maxLines = 1,
                     )
                   }
                   AppSwitch(
                     checked = prefs.syncWithDailyBrief,
                     onCheckedChange = { checked ->
-                      persistPrefs(mergeCurrentInputs(prefs, true).copy(syncWithDailyBrief = checked))
+                      persistPrefs(
+                        mergeCurrentInputs(prefs, true).copy(
+                          enabled = if (checked) true else prefs.enabled,
+                          syncWithDailyBrief = checked,
+                        )
+                      )
                       onShowMessage(
                         if (checked) "AI advice synced with Daily Brief notifications"
                         else "AI advice paused for Daily Brief notifications"
@@ -901,43 +943,6 @@ fun AiAdvisorScreen(
                     },
                     modifier = Modifier.testTag("ai_page_sync_daily_brief_switch"),
                   )
-                }
-              }
-
-              // Compact editable settings strip
-              val priceSummary =
-                if (prefs.maxPricePerShare <= 0.0) {
-                  "${formatSharePrice(prefs.minPricePerShare, currencySymbol)}+"
-                } else {
-                  "${formatSharePrice(prefs.minPricePerShare, currencySymbol)}–${formatSharePrice(prefs.maxPricePerShare, currencySymbol)}"
-                }
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                val activeMarketLabel =
-                  if (marketOptions.isEmpty()) "No market added"
-                  else prefs.selectedMarketCode
-                Text(
-                  text = "$activeMarketLabel • $priceSummary • ${prefs.riskProfile.label} • ${prefs.maxBuySuggestions} picks",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 2,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier = Modifier.weight(1f),
-                )
-                AppTextButton(
-                  onClick = { showSettingsEditor = !showSettingsEditor },
-                  modifier = Modifier.heightIn(min = 48.dp).testTag("ai_toggle_settings_button"),
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                  )
-                  Spacer(modifier = Modifier.size(4.dp))
-                  Text(if (showSettingsEditor) "Hide" else "Edit", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                 }
               }
 
@@ -990,7 +995,7 @@ fun AiAdvisorScreen(
                 onClick = { runAnalysisFor(selectedProviders, true) },
                 enabled = !isAnalyzing,
                 materialShape = adaptivePillShape(),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("ai_analyze_now_button"),
               ) {
                 if (isAnalyzing) {
@@ -1131,7 +1136,20 @@ fun AiAdvisorScreen(
         // Compare mode body
         if (isCompareMode && batch != null) {
           item(key = "consensus_banner") {
-            AiConsensusBanner(batch = batch)
+            AiConsensusBanner(
+              batch = batch,
+              onViewFullAdvice = {
+                val activeId = providers.firstOrNull { it.isActive }?.id
+                val targetRun =
+                  batch.successfulResults.firstOrNull { activeId != null && it.providerId == activeId }
+                    ?: batch.successfulResults.firstOrNull()
+                if (targetRun?.report != null) {
+                  selectedBatchProviderId = targetRun.providerId
+                  activeReport = targetRun.report
+                  reportTab = AdvisorReportTab.OVERVIEW
+                }
+              },
+            )
           }
           items(batch.results, key = { "cmp_${it.providerId}" }) { run ->
             AiProviderComparisonCard(
@@ -1279,6 +1297,13 @@ fun AiAdvisorScreen(
                     coroutineScope.launch {
                       val res = MarketBriefNotificationManager.checkMarketAndSendBrief(context, repository)
                       isSendingBrief = false
+                      val refreshedBatch = AiConfigStore.loadLatestBatch(context)
+                      val refreshedReport = AiConfigStore.loadLatestReport(context)
+                      if (refreshedBatch != null) latestBatch = refreshedBatch
+                      if (refreshedReport != null && viewingHistoryReport == null) {
+                        activeReport = refreshedReport
+                      }
+                      reportHistory = AiConfigStore.loadReportHistory(context)
                       onShowMessage(
                         when {
                           res.isSuccess && prefs.syncWithDailyBrief ->
@@ -1295,69 +1320,202 @@ fun AiAdvisorScreen(
                   onShareReport = { shareReport(shownReport) },
                 )
               }
-              item(key = "summary_card") {
-                AppCard(
-                  materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                  materialShape = adaptiveShape(18.dp),
-                  modifier = Modifier.fillMaxWidth(),
-                ) {
-                  Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+              val pulseText = shownReport.marketPulse.ifBlank { shownReport.marketOutlook }
+              if (pulseText.isNotBlank() ||
+                  shownReport.portfolioHealthSummary.isNotBlank() ||
+                  shownReport.lessonsFromHistory.isNotBlank() ||
+                  (shownReport.rawFallbackText.isNotBlank() &&
+                    shownReport.buySuggestions.isEmpty() &&
+                    shownReport.holdingAdvice.isEmpty())) {
+                item(key = "summary_card") {
+                  AppCard(
+                    materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    materialShape = adaptiveShape(18.dp),
+                    modifier = Modifier.fillMaxWidth().testTag("ai_market_pulse_card"),
                   ) {
-                    if (shownReport.marketOutlook.isNotBlank()) {
-                      Text("Market Outlook", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                      Text(
-                        text = shownReport.marketOutlook,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
-                    if (shownReport.portfolioHealthSummary.isNotBlank()) {
-                      Text("Portfolio Health", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                      Text(
-                        text = shownReport.portfolioHealthSummary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      )
-                    }
-                    if (shownReport.lessonsFromHistory.isNotBlank()) {
-                      Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                      ) {
-                        Icon(
-                          imageVector = Icons.Rounded.History,
-                          contentDescription = null,
-                          tint = MaterialTheme.colorScheme.primary,
-                          modifier = Modifier.size(16.dp),
-                        )
+                    Column(
+                      modifier = Modifier.fillMaxWidth().padding(14.dp),
+                      verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                      if (pulseText.isNotBlank()) {
                         Text(
-                          text = "Lessons Learned From Your History",
+                          text = "Market Pulse",
                           style = MaterialTheme.typography.labelLarge,
                           fontWeight = FontWeight.Bold,
                         )
+                        Text(
+                          text = pulseText,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                       }
-                      Text(
-                        text = shownReport.lessonsFromHistory,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      if (shownReport.portfolioHealthSummary.isNotBlank()) {
+                        Text(
+                          text = "Portfolio Health",
+                          style = MaterialTheme.typography.labelLarge,
+                          fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                          text = shownReport.portfolioHealthSummary,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      }
+                      if (shownReport.lessonsFromHistory.isNotBlank()) {
+                        Row(
+                          verticalAlignment = Alignment.CenterVertically,
+                          horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                          Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                          )
+                          Text(
+                            text = "Lessons Learned From Your History",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                          )
+                        }
+                        Text(
+                          text = shownReport.lessonsFromHistory,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      }
+                      if (shownReport.rawFallbackText.isNotBlank() &&
+                          shownReport.buySuggestions.isEmpty() &&
+                          shownReport.holdingAdvice.isEmpty()) {
+                        Text(text = shownReport.rawFallbackText, style = MaterialTheme.typography.bodySmall)
+                      }
+                    }
+                  }
+                }
+              }
+
+              // Inline Top Suggested Stocks (Buys) right on the main Advisor page
+              if (shownReport.buySuggestions.isNotEmpty()) {
+                item(key = "overview_buys_header") {
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("ai_overview_buys_section"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Text(
+                      text = "Top Suggested Stocks (${shownReport.buySuggestions.size})",
+                      style = MaterialTheme.typography.titleSmall,
+                      fontWeight = FontWeight.Bold,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(1f),
+                    )
+                    AppTextButton(
+                      onClick = { reportTab = AdvisorReportTab.BUYS },
+                      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("ai_overview_open_buys_tab"),
+                    ) {
+                      Text("Sort & Expand", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                    }
+                  }
+                }
+                items(
+                  shownReport.buySuggestions,
+                  key = { "ov_buy_${it.symbol}_${it.exchangeCode}" },
+                ) { pick ->
+                  AiBuySuggestionCard(
+                    pick = pick,
+                    currencySymbol = shownReport.currencySymbol,
+                    defaultExpanded = false,
+                    onCopyPick = {
+                      val priceLabel = formatSharePrice(pick.currentPrice, shownReport.currencySymbol)
+                      copyText(
+                        pick.symbol,
+                        "${pick.symbol} (${pick.exchangeCode}) — $priceLabel | Entry: ${pick.suggestedEntryRange} | Target: ${pick.targetPrice.ifBlank { "—" }} | ${pick.thesis}",
                       )
+                    },
+                    onQuickBuy = { onQuickBuy(pick.symbol, pick.exchangeCode, pick.currentPrice) },
+                  )
+                }
+              }
+
+              // Inline Daily Holdings Action Plan right on the main Advisor page
+              if (shownReport.holdingAdvice.isNotEmpty()) {
+                item(key = "overview_holdings_header") {
+                  val sellAlertsCount = shownReport.holdingAdvice.count { it.isSellSignal }
+                  Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag("ai_overview_holdings_section"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                      Text(
+                        text = "Daily Holdings Action Plan (${shownReport.holdingAdvice.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                      if (sellAlertsCount > 0) {
+                        Text(
+                          text = "$sellAlertsCount action alert${if (sellAlertsCount == 1) "" else "s"} expanded below",
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.error,
+                          maxLines = 1,
+                        )
+                      }
                     }
-                    if (shownReport.rawFallbackText.isNotBlank() &&
-                        shownReport.buySuggestions.isEmpty() &&
-                        shownReport.holdingAdvice.isEmpty()) {
-                      Text(text = shownReport.rawFallbackText, style = MaterialTheme.typography.bodySmall)
+                    AppTextButton(
+                      onClick = { reportTab = AdvisorReportTab.HOLDINGS },
+                      contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("ai_overview_open_holdings_tab"),
+                    ) {
+                      Text("Filter", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                     }
+                  }
+                }
+                items(
+                  shownReport.holdingAdvice,
+                  key = { "ov_hold_${it.symbol}_${it.exchangeCode}" },
+                ) { advice ->
+                  AiHoldingAdviceCard(
+                    advice = advice,
+                    currencySymbol = shownReport.currencySymbol,
+                    onCopyAdvice = {
+                      val pnlLabel =
+                        if (advice.currentPrice > 0.0) " (${String.format(Locale.US, "%+.2f%%", advice.unrealizedPnLPct)})"
+                        else " (quote unavailable)"
+                      copyText(
+                        advice.symbol,
+                        "${advice.symbol}: ${advice.recommendation}$pnlLabel — ${advice.rationale}",
+                      )
+                    },
+                    onQuickSell = { onQuickSell(advice.symbol, advice.exchangeCode, advice.currentPrice) },
+                    onQuickBuyMore = { onQuickBuy(advice.symbol, advice.exchangeCode, advice.currentPrice) },
+                  )
+                }
+              }
+
+              item(key = "overview_footer_disclaimer") {
+                AppCard(
+                  materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                  materialShape = adaptiveShape(14.dp, fluentCorner = 6.dp, komiCorner = 2.dp),
+                  modifier = Modifier.fillMaxWidth(),
+                ) {
+                  Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                  ) {
                     Text(
                       text = "${shownReport.providerLabel} • ${shownReport.modelId}",
                       style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.SemiBold,
                       color = MaterialTheme.colorScheme.primary,
                     )
                     Text(
                       text = shownReport.disclaimer,
                       style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                      color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                     )
                   }
                 }

@@ -81,7 +81,15 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore or verify signing keystore
+      - name: Restore cached CI signing keystore
+        id: keystore_cache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ci-keystore/debug.keystore
+          key: ledgex-ci-debug-keystore-v1
+
+      - name: Restore or prepare signing keystore
+        id: keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
@@ -92,6 +100,8 @@ jobs:
             if [ ! -f debug.keystore ]; then
               if [ -f debug.keystore.base64 ]; then
                 tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+              elif [ -f .ci-keystore/debug.keystore ]; then
+                cp .ci-keystore/debug.keystore debug.keystore
               else
                 keytool -genkeypair \
                   -keystore debug.keystore \
@@ -109,11 +119,33 @@ jobs:
           elif [ -f debug.keystore.base64 ]; then
             echo "Signing source: restoring persistent debug.keystore from debug.keystore.base64"
             tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ -f .ci-keystore/debug.keystore ]; then
+            echo "Signing source: restoring cached CI debug.keystore (ledgex-ci-debug-keystore-v1)"
+            cp .ci-keystore/debug.keystore debug.keystore
+            echo "::warning::Using cached CI keystore. To make this permanent across >7-day cache expirations, upload debug.keystore.base64 to the repo root or set KEYSTORE_BASE64 + STORE_PASSWORD in GitHub Secrets."
           else
-            echo "::error::No persistent signing key found! Refusing to generate a random ephemeral keystore because it causes Android 'package conflicts with an existing package' on every update. Fix permanently by either (1) committing debug.keystore.base64 to the repo root, or (2) adding KEYSTORE_BASE64 and STORE_PASSWORD in GitHub Settings -> Secrets and variables -> Actions."
-            exit 1
+            echo "::warning::No KEYSTORE_BASE64 secret, debug.keystore.base64, or cached keystore found — generating a CI keystore and caching it so upcoming builds share the same signature. For permanent signing, upload debug.keystore.base64 to the repo root or set KEYSTORE_BASE64 + STORE_PASSWORD in GitHub Secrets."
+            mkdir -p .ci-keystore
+            keytool -genkeypair \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US" >/dev/null
+            cp debug.keystore .ci-keystore/debug.keystore
+            echo "save_ci_keystore=true" >> "$GITHUB_OUTPUT"
           fi
           keytool -list -keystore debug.keystore -storepass android >/dev/null
+
+      - name: Save CI signing keystore to cache
+        if: steps.keystore.outputs.save_ci_keystore == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ci-keystore/debug.keystore
+          key: ledgex-ci-debug-keystore-v1
 
       - name: Run unit tests
         run: |

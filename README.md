@@ -292,7 +292,7 @@ export KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
 
-> **Preventing APK update conflicts in CI:** Never let GitHub Actions generate a random ephemeral keystore per release. Either keep `debug.keystore.base64` committed at the repo root or set `KEYSTORE_BASE64`, `STORE_PASSWORD` (and optionally `KEY_PASSWORD`, `KEY_ALIAS`) in **GitHub Settings → Secrets and variables → Actions**; the workflow now fails fast instead of publishing conflicting signatures.
+> **Preventing APK update conflicts in CI:** To keep one permanent signing key across every release (and never expire from GitHub's 7-day cache), either upload `debug.keystore.base64` to the repo root or set `KEYSTORE_BASE64`, `STORE_PASSWORD` (and optionally `KEY_PASSWORD`, `KEY_ALIAS`) in **GitHub Settings → Secrets and variables → Actions**. If neither is set, CI automatically caches its generated keystore (`ledgex-ci-debug-keystore-v1`) so frequent builds stay consistent without failing.
 
 **4. Output APK paths**
 

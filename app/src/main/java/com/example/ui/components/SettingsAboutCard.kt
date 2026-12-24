@@ -154,6 +154,7 @@ fun AboutDeveloperCreditsCard(
   onCheckForUpdatesNow: () -> Unit = {},
   onNavigateToBackup: () -> Unit = {},
   onBeforeExternalAction: () -> Unit = {},
+  flatInAccordion: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -211,44 +212,30 @@ fun AboutDeveloperCreditsCard(
   val tertiaryColor = MaterialTheme.colorScheme.tertiary
   val secondaryColor = MaterialTheme.colorScheme.secondary
 
-  AnimatedVisibility(
-    visible = isVisible,
-    enter =
-      fadeIn(animationSpec = tween(450)) +
-        expandVertically(animationSpec = spring(stiffness = Spring.StiffnessLow)),
-  ) {
-    AppCard(
-      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-      materialShape = RoundedCornerShape(26.dp),
-      materialBorder =
-        BorderStroke(
-          1.dp,
-          MaterialTheme.colorScheme.primary.copy(alpha = 0.16f + (0.12f * shimmerShift)),
-        ),
-      modifier = modifier.fillMaxWidth().animateContentSize().testTag("settings_credits_card"),
-    ) {
-      Column(modifier = Modifier.fillMaxWidth()) {
-        // Animated gradient accent strip
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .height(5.dp)
-              .background(
-                Brush.horizontalGradient(
-                  colors =
-                    listOf(
-                      primaryColor.copy(alpha = 0.45f + 0.45f * shimmerShift),
-                      tertiaryColor,
-                      secondaryColor.copy(alpha = 0.85f - 0.35f * shimmerShift),
-                    )
-                )
+  val innerContent: @Composable () -> Unit = {
+    Column(modifier = Modifier.fillMaxWidth()) {
+      // Animated gradient accent strip
+      Box(
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(if (flatInAccordion) 3.dp else 5.dp)
+            .clip(RoundedCornerShape(100.dp))
+            .background(
+              Brush.horizontalGradient(
+                colors =
+                  listOf(
+                    primaryColor.copy(alpha = 0.45f + 0.45f * shimmerShift),
+                    tertiaryColor,
+                    secondaryColor.copy(alpha = 0.85f - 0.35f * shimmerShift),
+                  )
               )
-        )
+            )
+      )
 
-        Column(
-          modifier = Modifier.padding(20.dp),
-          verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
+      Column(
+        modifier = Modifier.padding(if (flatInAccordion) 4.dp else 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+      ) {
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -356,121 +343,117 @@ fun AboutDeveloperCreditsCard(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
 
+          AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
           // App Version Row (7-tap Easter egg unlock for App Disguise options)
-          AppCard(
-            onClick = {
-              if (!isDevUnlocked) {
-                versionTapCount++
-                if (versionTapCount in 4..6) {
-                  Toast.makeText(
-                    context,
-                    "Tap ${7 - versionTapCount} more times to unlock App Disguise",
-                    Toast.LENGTH_SHORT,
-                  ).show()
-                } else if (versionTapCount >= 7) {
-                  versionTapCount = 0
-                  onDevUnlocked()
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(adaptiveShape(12.dp, fluentCorner = 6.dp))
+                .adaptiveClickable {
+                  if (!isDevUnlocked) {
+                    versionTapCount++
+                    if (versionTapCount in 4..6) {
+                      Toast.makeText(
+                        context,
+                        "Tap ${7 - versionTapCount} more times to unlock App Disguise",
+                        Toast.LENGTH_SHORT,
+                      ).show()
+                    } else if (versionTapCount >= 7) {
+                      versionTapCount = 0
+                      onDevUnlocked()
+                    }
+                  }
                 }
-              }
-            },
-            materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            materialShape = RoundedCornerShape(16.dp),
-            materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            fluentCornerRadius = 6.dp,
-            modifier = Modifier.fillMaxWidth().testTag("settings_app_version_row"),
+                .padding(horizontal = 4.dp, vertical = 10.dp)
+                .testTag("settings_app_version_row"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Info,
-                contentDescription = "App Version",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
+            Icon(
+              imageVector = Icons.Rounded.Info,
+              contentDescription = "App Version",
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "App Version",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            if (isDevUnlocked) {
+              Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = adaptivePillShape(),
+              ) {
                 Text(
-                  text = "App Version",
+                  text = "Disguise Unlocked",
                   style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                  text = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = FontWeight.SemiBold,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer,
                   maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
+                  softWrap = false,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                 )
-              }
-              if (isDevUnlocked) {
-                Surface(
-                  color = MaterialTheme.colorScheme.primaryContainer,
-                  shape = adaptivePillShape(),
-                ) {
-                  Text(
-                    text = "Disguise Unlocked",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                  )
-                }
               }
             }
           }
 
-          // Clickable Email Pill
-          AppCard(
-            onClick = {
-              val intent =
-                Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:abidursaim@gmail.com")).apply {
-                  putExtra(Intent.EXTRA_SUBJECT, "LedgeX App Feedback")
+          // Clickable Email Row
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(adaptiveShape(12.dp, fluentCorner = 6.dp))
+                .adaptiveClickable {
+                  val intent =
+                    Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:abidursaim@gmail.com")).apply {
+                      putExtra(Intent.EXTRA_SUBJECT, "LedgeX App Feedback")
+                    }
+                  runCatching { context.startActivity(intent) }
                 }
-              runCatching { context.startActivity(intent) }
-            },
-            materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            materialShape = RoundedCornerShape(16.dp),
-            materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-            fluentCornerRadius = 6.dp,
-            modifier = Modifier.fillMaxWidth().testTag("settings_email_button"),
+                .padding(horizontal = 4.dp, vertical = 10.dp)
+                .testTag("settings_email_button"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.Email,
-                contentDescription = "Email Abidur Saim",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
+            Icon(
+              imageVector = Icons.Rounded.Email,
+              contentDescription = "Email Abidur Saim",
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Developer Email",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
-              Column(modifier = Modifier.weight(1f)) {
-                Text(
-                  text = "Developer Email",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                  text = "abidursaim@gmail.com",
-                  style = MaterialTheme.typography.bodyMedium,
-                  fontWeight = FontWeight.SemiBold,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-              Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
-                modifier = Modifier.size(16.dp),
+              Text(
+                text = "abidursaim@gmail.com",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
+            Icon(
+              imageVector = Icons.Rounded.AutoAwesome,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.tertiary,
+              modifier = Modifier.size(16.dp),
+            )
           }
+
+          AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
           SettingsGitHubUpdateCard(
             autoUpdateEnabled = autoUpdateEnabled,
@@ -484,7 +467,10 @@ fun AboutDeveloperCreditsCard(
             onCheckForUpdatesNow = onCheckForUpdatesNow,
             onNavigateToBackup = onNavigateToBackup,
             onBeforeExternalAction = onBeforeExternalAction,
+            flat = true,
           )
+
+          AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
           // Major Release Spotlight Banner (Theme-Aware across Material 3, Fluent, & Komi)
           MajorReleaseSpotlightBanner(
@@ -493,89 +479,86 @@ fun AboutDeveloperCreditsCard(
             onOpenChangelog = { showChangelogDialog = true },
           )
 
-          // Interactive expandable Tech Stack & Highlights
-          AppCard(
-            onClick = { showHighlights = !showHighlights },
-            materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            materialShape = RoundedCornerShape(16.dp),
-            fluentCornerRadius = 6.dp,
-            modifier = Modifier.fillMaxWidth().testTag("settings_about_highlights_toggle"),
+          // Interactive expandable Tech Stack & Highlights (clean flat row)
+          Column(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(adaptiveShape(12.dp, fluentCorner = 6.dp))
+                .adaptiveClickable { showHighlights = !showHighlights }
+                .padding(horizontal = 4.dp, vertical = 10.dp)
+                .testTag("settings_about_highlights_toggle"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Column(
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
             ) {
               Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.Code,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
-                  )
-                  Text(
-                    text = "Architecture & Highlights (v${BuildConfig.VERSION_NAME})",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                  )
-                }
                 Icon(
-                  imageVector =
-                    if (showHighlights) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                  contentDescription = if (showHighlights) "Collapse" else "Expand",
-                  modifier = Modifier.size(20.dp),
+                  imageVector = Icons.Rounded.Code,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(
+                  text = "Architecture & Highlights (v${BuildConfig.VERSION_NAME})",
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
                 )
               }
+              Icon(
+                imageVector =
+                  if (showHighlights) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = if (showHighlights) "Collapse" else "Expand",
+                modifier = Modifier.size(20.dp),
+              )
+            }
 
-              AnimatedVisibility(
-                visible = showHighlights,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+            AnimatedVisibility(
+              visible = showHighlights,
+              enter = expandVertically() + fadeIn(),
+              exit = shrinkVertically() + fadeOut(),
+            ) {
+              Column(
+                modifier = Modifier.padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
-                Column(
-                  modifier = Modifier.padding(top = 4.dp),
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                Text(
+                  text =
+                    "• Full-app Adaptive Theme Engine: Material 3 (Default), Windows 11 Fluent Acrylic, & Komi Retro (Chakra Petch & IBM Plex Mono)\n" +
+                      "• Offline-first Room DB with zero proprietary cloud/analytics SDKs & opt-in GitHub update checks\n" +
+                      "• Theme-matched home-screen widgets with protective auto-cover masking & Right Side Pill nav\n" +
+                      "• Local JSON/CSV/TSV/ZIP Storage Access Framework export & optional Nextcloud/WebDAV sync",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                  Text(
-                    text =
-                      "• Full-app Adaptive Theme Engine: Material 3 (Default), Windows 11 Fluent Acrylic, & Komi Retro (Chakra Petch & IBM Plex Mono)\n" +
-                        "• Offline-first Room DB with zero proprietary cloud/analytics SDKs & opt-in GitHub update checks\n" +
-                        "• Theme-matched home-screen widgets with protective auto-cover masking & Right Side Pill nav\n" +
-                        "• Local JSON/CSV/TSV/ZIP Storage Access Framework export & optional Nextcloud/WebDAV sync",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                  )
-                  FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                  ) {
-                    listOf(
-                      "Kotlin + Compose",
-                      "Material 3 + Fluent + Komi",
-                      "Room Offline DB",
-                      "DSE & CSE Sync",
-                      "Biometric Lock",
-                      "Nextcloud / WebDAV",
-                    ).forEach { chip ->
-                      Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = adaptivePillShape(),
-                      ) {
-                        Text(
-                          text = chip,
-                          style = MaterialTheme.typography.labelSmall,
-                          fontWeight = FontWeight.Medium,
-                          color = MaterialTheme.colorScheme.onSecondaryContainer,
-                          modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                      }
+                  listOf(
+                    "Kotlin + Compose",
+                    "Material 3 + Fluent + Komi",
+                    "Room Offline DB",
+                    "DSE & CSE Sync",
+                    "Biometric Lock",
+                    "Nextcloud / WebDAV",
+                  ).forEach { chip ->
+                    Surface(
+                      color = MaterialTheme.colorScheme.secondaryContainer,
+                      shape = adaptivePillShape(),
+                    ) {
+                      Text(
+                        text = chip,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                      )
                     }
                   }
                 }
@@ -672,6 +655,29 @@ fun AboutDeveloperCreditsCard(
         }
       }
     }
+
+  AnimatedVisibility(
+    visible = isVisible,
+    enter = fadeIn(animationSpec = tween(420)) + expandVertically(),
+  ) {
+    if (flatInAccordion) {
+      Box(
+        modifier = modifier.fillMaxWidth().animateContentSize().testTag("settings_credits_card"),
+      ) {
+        innerContent()
+      }
+    } else {
+      AppCard(
+        materialShape = RoundedCornerShape(24.dp),
+        materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        materialShadowElevation = 2.dp,
+        materialBorder =
+          BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = modifier.fillMaxWidth().animateContentSize().testTag("settings_credits_card"),
+      ) {
+        innerContent()
+      }
+    }
   }
 
   if (showChangelogDialog) {
@@ -702,13 +708,9 @@ private fun MajorReleaseSpotlightBanner(
       }
   )
 
-  AppCard(
-    materialContainerColor = bannerTint,
-    materialShape = RoundedCornerShape(18.dp),
-    materialBorder =
-      BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-    tintColor = bannerTint,
-    fluentCornerRadius = 6.dp,
+  Surface(
+    color = bannerTint,
+    shape = adaptiveShape(16.dp, fluentCorner = 6.dp),
     modifier = modifier.fillMaxWidth().testTag("major_release_spotlight_banner"),
   ) {
     Column(

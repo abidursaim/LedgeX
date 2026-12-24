@@ -91,6 +91,7 @@ import com.example.ui.components.AppButton
 import com.example.ui.components.AppCard
 import com.example.ui.components.AppFilledTonalButton
 import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppHorizontalDivider
 import com.example.ui.components.AppOutlinedButton
 import com.example.ui.components.AppSwitch
 import com.example.ui.components.AppTextButton
@@ -876,6 +877,10 @@ fun AiAdvisorScreen(
                 )
               }
 
+              AppHorizontalDivider(
+                materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+              )
+
               // Compact strategy summary + Daily Brief sync switch
               val priceSummary =
                 if (prefs.maxPricePerShare <= 0.0) {
@@ -886,64 +891,55 @@ fun AiAdvisorScreen(
               val activeMarketLabel =
                 if (marketOptions.isEmpty()) "No market added"
                 else prefs.selectedMarketCode
-              Surface(
-                color =
-                  if (prefs.syncWithDailyBrief) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                  } else {
-                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
-                  },
-                shape = adaptiveShape(12.dp, fluentCorner = 6.dp, komiCorner = 2.dp),
-                modifier = Modifier.fillMaxWidth(),
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Row(
-                  modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                  Icon(
-                    imageVector = Icons.Rounded.NotificationsActive,
-                    contentDescription = null,
-                    tint =
+                Icon(
+                  imageVector = Icons.Rounded.NotificationsActive,
+                  contentDescription = null,
+                  tint =
+                    if (prefs.syncWithDailyBrief) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                  modifier = Modifier.size(18.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = "$activeMarketLabel • $priceSummary • ${prefs.maxBuySuggestions} picks • ${prefs.riskProfile.label}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                  Text(
+                    text =
+                      if (prefs.syncWithDailyBrief) "Daily Brief sync ON"
+                      else "Daily Brief sync OFF",
+                    style = MaterialTheme.typography.labelSmall,
+                    color =
                       if (prefs.syncWithDailyBrief) MaterialTheme.colorScheme.primary
                       else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp),
-                  )
-                  Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                      text = "$activeMarketLabel • $priceSummary • ${prefs.maxBuySuggestions} picks • ${prefs.riskProfile.label}",
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.SemiBold,
-                      color = MaterialTheme.colorScheme.onSurface,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                      text =
-                        if (prefs.syncWithDailyBrief) "Daily Brief sync ON"
-                        else "Daily Brief sync OFF",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 1,
-                    )
-                  }
-                  AppSwitch(
-                    checked = prefs.syncWithDailyBrief,
-                    onCheckedChange = { checked ->
-                      persistPrefs(
-                        mergeCurrentInputs(prefs, true).copy(
-                          enabled = if (checked) true else prefs.enabled,
-                          syncWithDailyBrief = checked,
-                        )
-                      )
-                      onShowMessage(
-                        if (checked) "AI advice synced with Daily Brief notifications"
-                        else "AI advice paused for Daily Brief notifications"
-                      )
-                    },
-                    modifier = Modifier.testTag("ai_page_sync_daily_brief_switch"),
+                    maxLines = 1,
                   )
                 }
+                AppSwitch(
+                  checked = prefs.syncWithDailyBrief,
+                  onCheckedChange = { checked ->
+                    persistPrefs(
+                      mergeCurrentInputs(prefs, true).copy(
+                        enabled = if (checked) true else prefs.enabled,
+                        syncWithDailyBrief = checked,
+                      )
+                    )
+                    onShowMessage(
+                      if (checked) "AI advice synced with Daily Brief notifications"
+                      else "AI advice paused for Daily Brief notifications"
+                    )
+                  },
+                  modifier = Modifier.testTag("ai_page_sync_daily_brief_switch"),
+                )
               }
 
               AnimatedVisibility(
@@ -951,28 +947,34 @@ fun AiAdvisorScreen(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
               ) {
-                AiScannerSettingsCard(
-                  title = "Edit Scanner Strategy",
-                  subtitle = null,
-                  prefs = prefs,
-                  currencySymbol = currencySymbol,
-                  marketOptions = marketOptions,
-                  minPriceText = minPriceText,
-                  maxPriceText = maxPriceText,
-                  goalNoteText = goalNoteText,
-                  onMinPriceChange = {
-                    minPriceText = it
-                    if (errorText != null) errorText = null
-                  },
-                  onMaxPriceChange = {
-                    maxPriceText = it
-                    if (errorText != null) errorText = null
-                  },
-                  onGoalNoteChange = { goalNoteText = it },
-                  onPrefsChange = { next -> persistPrefs(mergeCurrentInputs(next, true)) },
-                  onOpenMarketsDb = onOpenMarketsDb,
-                  showDailyBriefToggle = false,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                  AppHorizontalDivider(
+                    materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                  )
+                  AiScannerSettingsCard(
+                    title = "Edit Scanner Strategy",
+                    subtitle = null,
+                    prefs = prefs,
+                    currencySymbol = currencySymbol,
+                    marketOptions = marketOptions,
+                    minPriceText = minPriceText,
+                    maxPriceText = maxPriceText,
+                    goalNoteText = goalNoteText,
+                    onMinPriceChange = {
+                      minPriceText = it
+                      if (errorText != null) errorText = null
+                    },
+                    onMaxPriceChange = {
+                      maxPriceText = it
+                      if (errorText != null) errorText = null
+                    },
+                    onGoalNoteChange = { goalNoteText = it },
+                    onPrefsChange = { next -> persistPrefs(mergeCurrentInputs(next, true)) },
+                    onOpenMarketsDb = onOpenMarketsDb,
+                    showDailyBriefToggle = false,
+                    flatContainer = true,
+                  )
+                }
               }
 
               val activeMaxLabel =

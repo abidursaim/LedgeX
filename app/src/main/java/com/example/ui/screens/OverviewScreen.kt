@@ -80,6 +80,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.model.AppThemeStyle
 import com.example.model.HistoricalPriceBar
 import com.example.model.HoldingPnLFilter
@@ -93,6 +94,7 @@ import com.example.ui.components.AppAssistChip
 import com.example.ui.components.AppCard
 import com.example.ui.components.AppFilledTonalButton
 import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppHorizontalDivider
 import com.example.ui.components.AppOutlinedButton
 import com.example.ui.components.AppTextButton
 import com.example.ui.components.BrokerageAccountFilterStrip
@@ -840,112 +842,113 @@ private fun HomeQuickLookupCard(
         }
 
         if (filteredResults.isNotEmpty()) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            filteredResults.forEach { item ->
-              AppCard(
-                onClick = { onInspectStock(item, false) },
-                materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                materialShape = RoundedCornerShape(16.dp),
+          Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            filteredResults.forEachIndexed { index, item ->
+              if (index > 0) {
+                AppHorizontalDivider(
+                  materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                )
+              }
+              Row(
                 modifier =
                   Modifier.fillMaxWidth()
+                    .clip(adaptiveShape(12.dp, fluentCorner = 6.dp))
+                    .adaptiveClickable { onInspectStock(item, false) }
+                    .padding(horizontal = 4.dp, vertical = 10.dp)
                     .testTag("home_lookup_result_${item.exchangeCode}_${item.symbol}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
               ) {
-                Row(
-                  modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(10.dp),
+                Surface(
+                  color = MaterialTheme.colorScheme.primaryContainer,
+                  shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
+                  modifier = Modifier.size(38.dp),
                 ) {
-                  Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
-                    modifier = Modifier.size(38.dp),
-                  ) {
-                    Box(contentAlignment = Alignment.Center) {
-                      Text(
-                        text = item.symbol.take(4),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                      )
-                    }
-                  }
-
-                  Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                      verticalAlignment = Alignment.CenterVertically,
-                      horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                      Text(
-                        text = item.symbol,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                      )
-                      Surface(
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        shape = adaptivePillShape(),
-                      ) {
-                        Text(
-                          text =
-                            if (item.shareCategory.isNotBlank())
-                              "${item.exchangeCode} • ${item.shareCategory}"
-                            else item.exchangeCode,
-                          style = MaterialTheme.typography.labelSmall,
-                          color = MaterialTheme.colorScheme.onSecondaryContainer,
-                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        )
-                      }
-                    }
+                  Box(contentAlignment = Alignment.Center) {
                     Text(
-                      text =
-                        buildString {
-                          append(item.companyName)
-                          if (!item.sector.isNullOrBlank()) {
-                            append(" • ")
-                            append(item.sector)
-                          }
-                        },
-                      style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                      maxLines = 1,
-                      overflow = TextOverflow.Ellipsis,
+                      text = item.symbol.take(4),
+                      style = MaterialTheme.typography.labelSmall,
+                      fontWeight = FontWeight.Bold,
+                      color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                   }
+                }
 
-                  Column(horizontalAlignment = Alignment.End) {
-                    val price = item.resolvedPrice
+                Column(modifier = Modifier.weight(1f)) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
                     Text(
-                      text =
-                        if (price != null) FormatUtils.formatCurrency(price, currencySymbol)
-                        else "--",
-                      style = MaterialTheme.typography.titleSmall.tabularMono(),
+                      text = item.symbol,
+                      style = MaterialTheme.typography.titleSmall,
                       fontWeight = FontWeight.Bold,
                     )
-                    val chg = item.changePctNullable ?: item.changePct.takeIf { it != 0.0 }
-                    if (chg != null) {
+                    Surface(
+                      color = MaterialTheme.colorScheme.secondaryContainer,
+                      shape = adaptivePillShape(),
+                    ) {
                       Text(
-                        text = FormatUtils.formatPercent(chg),
-                        style = MaterialTheme.typography.labelSmall.tabularMono(),
-                        color = if (chg >= 0.0) financial.gain else financial.loss,
+                        text =
+                          if (item.shareCategory.isNotBlank())
+                            "${item.exchangeCode} • ${item.shareCategory}"
+                          else item.exchangeCode,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                       )
                     }
                   }
+                  Text(
+                    text =
+                      buildString {
+                        append(item.companyName)
+                        if (!item.sector.isNullOrBlank()) {
+                          append(" • ")
+                          append(item.sector)
+                        }
+                      },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
 
-                  AppFilledTonalButton(
-                    onClick = { onBuyStock(item) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp),
-                  ) {
-                    Text("Buy", style = MaterialTheme.typography.labelSmall)
+                Column(horizontalAlignment = Alignment.End) {
+                  val price = item.resolvedPrice
+                  Text(
+                    text =
+                      if (price != null) FormatUtils.formatCurrency(price, currencySymbol)
+                      else "--",
+                    style = MaterialTheme.typography.titleSmall.tabularMono(),
+                    fontWeight = FontWeight.Bold,
+                  )
+                  val chg = item.changePctNullable ?: item.changePct.takeIf { it != 0.0 }
+                  if (chg != null) {
+                    Text(
+                      text = FormatUtils.formatPercent(chg),
+                      style = MaterialTheme.typography.labelSmall.tabularMono(),
+                      color = if (chg >= 0.0) financial.gain else financial.loss,
+                    )
                   }
+                }
+
+                AppFilledTonalButton(
+                  onClick = { onBuyStock(item) },
+                  contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                  modifier = Modifier.minimumInteractiveComponentSize().height(34.dp),
+                ) {
+                  Text("Buy", style = MaterialTheme.typography.labelSmall)
                 }
               }
             }
           }
         } else {
           val targetEx = selectedExchange.ifBlank { "DSE" }
-          AppCard(
-            materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-            materialShape = RoundedCornerShape(16.dp),
+          Surface(
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
@@ -1252,7 +1255,10 @@ fun HoldingCard(
           AppOutlinedButton(
             onClick = onSell,
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp),
-            modifier = Modifier.height(36.dp).testTag("sell_holding_${holding.symbol}"),
+            modifier =
+              Modifier.minimumInteractiveComponentSize()
+                .height(36.dp)
+                .testTag("sell_holding_${holding.symbol}"),
           ) {
             Text("Sell", style = MaterialTheme.typography.labelMedium)
           }

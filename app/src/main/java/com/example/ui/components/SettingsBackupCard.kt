@@ -36,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -80,6 +81,7 @@ fun SettingsBackupCard(
   onRunLocalAutoBackupNow: () -> Unit,
   onClearLocalAutoBackupFolder: () -> Unit,
   onBeforeExternalPicker: () -> Unit,
+  flatInAccordion: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -175,13 +177,11 @@ fun SettingsBackupCard(
       BackupProviderType.LOCAL_FILE -> false
     }
 
-  AppCard(
-    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    materialShape = RoundedCornerShape(24.dp),
-    modifier = modifier.fillMaxWidth().animateContentSize().testTag("drive_sync_card"),
-  ) {
+  val contentColumn: @Composable () -> Unit = {
     Column(
-      modifier = Modifier.padding(18.dp),
+      modifier =
+        if (flatInAccordion) modifier.fillMaxWidth().animateContentSize().testTag("drive_sync_card")
+        else Modifier.padding(18.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
@@ -230,12 +230,11 @@ fun SettingsBackupCard(
         }
       }
 
-      AppCard(
-        materialContainerColor =
-          if (backupKeyConfigured) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-          else MaterialTheme.colorScheme.surfaceContainer,
-        materialShape = RoundedCornerShape(16.dp),
-        fluentCornerRadius = 6.dp,
+      Surface(
+        color =
+          if (backupKeyConfigured) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+          else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
         modifier = Modifier.fillMaxWidth().testTag("backup_encryption_status_card"),
       ) {
         Column(
@@ -752,6 +751,18 @@ fun SettingsBackupCard(
           }
         }
       }
+    }
+  }
+
+  if (flatInAccordion) {
+    contentColumn()
+  } else {
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      materialShape = RoundedCornerShape(24.dp),
+      modifier = modifier.fillMaxWidth().animateContentSize().testTag("drive_sync_card"),
+    ) {
+      contentColumn()
     }
   }
 }

@@ -78,6 +78,7 @@ fun SettingsGitHubUpdateCard(
   onCheckForUpdatesNow: () -> Unit,
   onNavigateToBackup: () -> Unit = {},
   onBeforeExternalAction: () -> Unit = {},
+  flat: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -187,23 +188,11 @@ fun SettingsGitHubUpdateCard(
     }
   }
 
-  AppCard(
-    materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-    materialShape = RoundedCornerShape(18.dp),
-    materialBorder =
-      BorderStroke(
-        width = 1.dp,
-        color =
-          if (hasUpdate) {
-            MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-          } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-          },
-      ),
-    modifier = modifier.fillMaxWidth().testTag("settings_github_update_card"),
-  ) {
+  val contentColumn: @Composable () -> Unit = {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      modifier =
+        if (flat) modifier.fillMaxWidth().testTag("settings_github_update_card")
+        else Modifier.fillMaxWidth().padding(14.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       Row(
@@ -377,12 +366,9 @@ fun SettingsGitHubUpdateCard(
             if (sizeLabel.isNotBlank()) add(sizeLabel)
             if (release.isPrerelease) add("Pre-release")
           }
-          AppCard(
-            materialContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-            materialShape = RoundedCornerShape(14.dp),
-            materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-            tintColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-            fluentCornerRadius = 6.dp,
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+            shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
             modifier = Modifier.fillMaxWidth().testTag("settings_update_available_banner"),
           ) {
             Column(
@@ -628,11 +614,9 @@ fun SettingsGitHubUpdateCard(
         exit = shrinkVertically() + fadeOut(),
       ) {
         if (errorMessage != null) {
-          AppCard(
-            materialContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-            materialShape = RoundedCornerShape(12.dp),
-            tintColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
-            fluentCornerRadius = 6.dp,
+          Surface(
+            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+            shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Column(
@@ -686,11 +670,9 @@ fun SettingsGitHubUpdateCard(
         enter = expandVertically() + fadeIn(),
         exit = shrinkVertically() + fadeOut(),
       ) {
-        AppCard(
-          materialContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-          materialShape = RoundedCornerShape(12.dp),
-          tintColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
-          fluentCornerRadius = 6.dp,
+        Surface(
+          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+          shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
@@ -746,6 +728,28 @@ fun SettingsGitHubUpdateCard(
           }
         }
       }
+    }
+  }
+
+  if (flat) {
+    contentColumn()
+  } else {
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+      materialShape = RoundedCornerShape(18.dp),
+      materialBorder =
+        BorderStroke(
+          width = 1.dp,
+          color =
+            if (hasUpdate) {
+              MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            } else {
+              MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            },
+        ),
+      modifier = modifier.fillMaxWidth().testTag("settings_github_update_card"),
+    ) {
+      contentColumn()
     }
   }
 }

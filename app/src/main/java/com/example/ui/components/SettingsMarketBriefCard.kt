@@ -88,6 +88,7 @@ fun SettingsMarketBriefCard(
     intervalHours: Int,
   ) -> Unit,
   onPullMarketAndSendBriefNow: (onFinished: (Boolean, String) -> Unit) -> Unit,
+  flatInAccordion: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
@@ -134,14 +135,10 @@ fun SettingsMarketBriefCard(
       }
     }
 
-  AppCard(
-    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    materialShape = RoundedCornerShape(24.dp),
-    modifier = modifier.fillMaxWidth(),
-  ) {
+  val contentColumn: @Composable () -> Unit = {
     Column(
-      modifier = Modifier.padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(14.dp),
+      modifier = if (flatInAccordion) modifier.fillMaxWidth() else Modifier.padding(18.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -211,37 +208,24 @@ fun SettingsMarketBriefCard(
         )
       }
 
-      // Active Local Timezone Badge
-      Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
-        border = adaptiveContainerBorder(),
-        modifier = Modifier.fillMaxWidth(),
+      // Active Local Timezone row (clean inline strip without box border)
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Icon(
-            imageVector = Icons.Rounded.Public,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(18.dp),
-          )
-          Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Device Regional Time Zone",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-              text = timezoneSummary,
-              style = MaterialTheme.typography.bodySmall,
-              fontWeight = FontWeight.SemiBold,
-            )
-          }
-        }
+        Icon(
+          imageVector = Icons.Rounded.Public,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.size(16.dp),
+        )
+        Text(
+          text = "Time zone: $timezoneSummary",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          fontWeight = FontWeight.Medium,
+        )
       }
 
       AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -282,7 +266,7 @@ fun SettingsMarketBriefCard(
 
           currentTimes.forEachIndexed { index, slot ->
             val slotLabel = MarketBriefNotificationManager.ordinalSlotLabel(index)
-            AppCard(
+            Surface(
               onClick = {
                 pickerTarget =
                   TimePickerTarget(
@@ -292,14 +276,12 @@ fun SettingsMarketBriefCard(
                     title = "Set $slotLabel Sync Brief Time",
                   )
               },
-              materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-              materialShape = RoundedCornerShape(18.dp),
-              materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-              fluentCornerRadius = 6.dp,
+              color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+              shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
               modifier = Modifier.fillMaxWidth().testTag("brief_slot_card_$index"),
             ) {
               Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
               ) {
@@ -345,7 +327,7 @@ fun SettingsMarketBriefCard(
                       pushScheduleUpdate(marketBriefEnabled, updated, true, currentInterval)
                       statusMessage = "Removed $slotLabel brief time."
                     },
-                    modifier = Modifier.size(36.dp).testTag("remove_brief_slot_$index"),
+                    modifier = Modifier.size(48.dp).testTag("remove_brief_slot_$index"),
                   ) {
                     Icon(
                       imageVector = Icons.Rounded.Close,
@@ -452,7 +434,7 @@ fun SettingsMarketBriefCard(
           }
 
           val anchorSlot = currentTimes.first()
-          AppCard(
+          Surface(
             onClick = {
               pickerTarget =
                 TimePickerTarget(
@@ -462,10 +444,8 @@ fun SettingsMarketBriefCard(
                   title = "Set Sync Start Time",
                 )
             },
-            materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            materialShape = RoundedCornerShape(18.dp),
-            materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-            fluentCornerRadius = 6.dp,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f),
+            shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
             modifier = Modifier.fillMaxWidth().testTag("interval_anchor_clock_card"),
           ) {
             Row(
@@ -503,11 +483,10 @@ fun SettingsMarketBriefCard(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
 
-      // Live 5-Metric Brief Notification Preview
-      AppCard(
-        materialShape = RoundedCornerShape(16.dp),
-        materialColors = CardDefaults.outlinedCardColors(),
-        materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+      // Live 5-Metric Brief Notification Preview (subtle tonal surface, no inner card border)
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f),
+        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(
@@ -608,6 +587,18 @@ fun SettingsMarketBriefCard(
           )
         }
       }
+    }
+  }
+
+  if (flatInAccordion) {
+    contentColumn()
+  } else {
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      materialShape = RoundedCornerShape(24.dp),
+      modifier = modifier.fillMaxWidth(),
+    ) {
+      contentColumn()
     }
   }
 

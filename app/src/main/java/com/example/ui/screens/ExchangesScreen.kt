@@ -52,6 +52,7 @@ import com.example.ui.components.AppButton
 import com.example.ui.components.AppCard
 import com.example.ui.components.AppFilledTonalButton
 import com.example.ui.components.AppFilterChip
+import com.example.ui.components.AppHorizontalDivider
 import com.example.ui.components.AppOutlinedButton
 import com.example.ui.components.AppSegmentedButtonRow
 import com.example.ui.components.AppSegmentedOption
@@ -684,71 +685,73 @@ private fun CountrySuggestedExchangesCard(
         }
       }
 
-      suggestedExchanges.forEach { preset ->
+      suggestedExchanges.forEachIndexed { index, preset ->
         val alreadyAdded = preset.code in activeExchangeCodes
-        AppCard(
-          materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-          materialShape = RoundedCornerShape(16.dp),
-          fluentCornerRadius = 6.dp,
-          modifier = Modifier.fillMaxWidth(),
+        if (index > 0) {
+          AppHorizontalDivider(
+            materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+          )
+        } else {
+          AppHorizontalDivider(
+            materialColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+          )
+        }
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
           ) {
+            Text(
+              text = preset.code,
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = preset.displayName,
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = preset.description,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          if (alreadyAdded) {
             Surface(
-              color = MaterialTheme.colorScheme.secondaryContainer,
-              shape = adaptiveShape(10.dp, fluentCorner = 4.dp),
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+              shape = adaptivePillShape(),
             ) {
               Text(
-                text = preset.code,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-              )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = preset.displayName,
-                style = MaterialTheme.typography.labelLarge,
+                text = "Added",
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              Text(
-                text = preset.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
               )
             }
-            if (alreadyAdded) {
-              Surface(
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                shape = adaptivePillShape(),
-              ) {
-                Text(
-                  text = "Added",
-                  style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.SemiBold,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-              }
-            } else {
-              AppFilledTonalButton(
-                onClick = { onAddSuggestedExchange(preset) },
-                materialShape = RoundedCornerShape(100.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                modifier = Modifier.testTag("add_suggested_exchange_${preset.code}"),
-              ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.size(4.dp))
-                Text(if (preset.isLiveSyncReady) "Add & Pull" else "Add")
-              }
+          } else {
+            AppFilledTonalButton(
+              onClick = { onAddSuggestedExchange(preset) },
+              materialShape = RoundedCornerShape(100.dp),
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+              modifier = Modifier.testTag("add_suggested_exchange_${preset.code}"),
+            ) {
+              Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.size(4.dp))
+              Text(if (preset.isLiveSyncReady) "Add & Pull" else "Add")
             }
           }
         }

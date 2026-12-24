@@ -50,15 +50,14 @@ fun SettingsWidgetPrivacyCard(
   globalPrivacyEnabled: Boolean,
   onGlobalPrivacyChange: (Boolean) -> Unit,
   onResetWidgetsHidden: () -> Unit,
+  flatInAccordion: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
-  AppCard(
-    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    materialShape = RoundedCornerShape(24.dp),
-    modifier = modifier.fillMaxWidth().testTag("settings_widget_privacy_card"),
-  ) {
+  val contentColumn: @Composable () -> Unit = {
     Column(
-      modifier = Modifier.padding(18.dp),
+      modifier =
+        if (flatInAccordion) modifier.fillMaxWidth().testTag("settings_widget_privacy_card")
+        else Modifier.padding(18.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Row(
@@ -110,14 +109,13 @@ fun SettingsWidgetPrivacyCard(
         )
       }
 
-      AppCard(
-        materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-        materialShape = RoundedCornerShape(14.dp),
-        fluentCornerRadius = 6.dp,
+      Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
+        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(
-          modifier = Modifier.padding(12.dp),
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           Text(
@@ -150,6 +148,18 @@ fun SettingsWidgetPrivacyCard(
       }
     }
   }
+
+  if (flatInAccordion) {
+    contentColumn()
+  } else {
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      materialShape = RoundedCornerShape(24.dp),
+      modifier = modifier.fillMaxWidth().testTag("settings_widget_privacy_card"),
+    ) {
+      contentColumn()
+    }
+  }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -163,6 +173,7 @@ fun SettingsHiddenOptionsCard(
   onApplyIdentity: (id: String, inAppName: String) -> Unit,
   onRestoreOriginal: () -> Unit,
   onLockHiddenSettings: () -> Unit,
+  flatInAccordion: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val normalizedCurrentIcon = remember(selectedLauncherIcon) {
@@ -188,14 +199,11 @@ fun SettingsHiddenOptionsCard(
   var editingInAppName by remember(customAppName) { mutableStateOf(customAppName) }
   var disguiseFeedback by remember { mutableStateOf<String?>(null) }
 
-  AppCard(
-    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    materialShape = RoundedCornerShape(24.dp),
-    materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-    modifier = modifier.fillMaxWidth().testTag("settings_hidden_options_card"),
-  ) {
+  val contentColumn: @Composable () -> Unit = {
     Column(
-      modifier = Modifier.padding(18.dp),
+      modifier =
+        if (flatInAccordion) modifier.fillMaxWidth().testTag("settings_hidden_options_card")
+        else Modifier.padding(18.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Column(modifier = Modifier.fillMaxWidth()) {
@@ -247,21 +255,14 @@ fun SettingsHiddenOptionsCard(
                 AppThemeStyle.FLUENT -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
                 AppThemeStyle.KOMI -> BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
               }
-            AppCard(
+            Surface(
               onClick = { onThemeStyleChange(style) },
-              selected = isSelected,
-              materialContainerColor = optionTint,
-              materialContentColor = optionContent,
-              materialShape = RoundedCornerShape(16.dp),
-              materialBorder =
-                BorderStroke(
-                  width = if (isSelected) 1.5.dp else 1.dp,
-                  color =
-                    if (isSelected) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-                ),
-              tintColor = optionTint,
-              fluentCornerRadius = 6.dp,
+              color = optionTint,
+              contentColor = optionContent,
+              shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
+              border =
+                if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                else null,
               modifier = Modifier.fillMaxWidth().testTag("theme_style_${style.name.lowercase()}"),
             ) {
               Row(
@@ -333,35 +334,31 @@ fun SettingsHiddenOptionsCard(
         val previewOption: LauncherIdentityOption =
           remember(pendingStockIcon) { LauncherIconManager.findOption(pendingStockIcon) }
 
-        AppCard(
-          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-          materialShape = RoundedCornerShape(20.dp),
-          materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-          tintColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-          modifier = Modifier.fillMaxWidth().testTag("launcher_icon_live_preview"),
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(adaptiveShape(14.dp, fluentCorner = 6.dp))
+              .padding(vertical = 4.dp)
+              .testTag("launcher_icon_live_preview"),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-          ) {
-            LauncherIconPreviewBadge(option = previewOption, sizeDp = 52)
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-              Text(
-                text = previewOption.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-              )
-              Text(
-                text =
-                  if (previewOption.isDisguise) "Disguise Active (${previewOption.launcherLabel})"
-                  else "${previewOption.subtitle} • App label: ${customAppName.ifBlank { "LedgeX" }}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-              )
-            }
+          LauncherIconPreviewBadge(option = previewOption, sizeDp = 52)
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+              text = previewOption.title,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text =
+                if (previewOption.isDisguise) "Disguise Active (${previewOption.launcherLabel})"
+                else "${previewOption.subtitle} • App label: ${customAppName.ifBlank { "LedgeX" }}",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
 
@@ -373,24 +370,21 @@ fun SettingsHiddenOptionsCard(
             val isSelected = pendingStockIcon == opt.id
             val optTint =
               if (isSelected) MaterialTheme.colorScheme.primaryContainer
-              else MaterialTheme.colorScheme.surfaceContainerHigh
+              else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
             val optContent =
               if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer
               else MaterialTheme.colorScheme.onSurface
-            AppCard(
+            Surface(
               onClick = {
                 pendingStockIcon = opt.id
                 iconAppliedFeedback = null
               },
-              selected = isSelected,
-              materialContainerColor = optTint,
-              materialContentColor = optContent,
-              materialShape = RoundedCornerShape(16.dp),
-              materialBorder =
-                if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-              tintColor = optTint,
-              fluentCornerRadius = 6.dp,
+              color = optTint,
+              contentColor = optContent,
+              shape = adaptiveShape(16.dp, fluentCorner = 6.dp),
+              border =
+                if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                else null,
               modifier = Modifier.width(106.dp).testTag("launcher_icon_preset_${opt.id}"),
             ) {
               Column(
@@ -442,11 +436,9 @@ fun SettingsHiddenOptionsCard(
 
         AnimatedVisibility(visible = iconAppliedFeedback != null) {
           iconAppliedFeedback?.let { feedbackMsg ->
-            AppCard(
-              materialContainerColor = MaterialTheme.colorScheme.primaryContainer,
-              materialShape = RoundedCornerShape(12.dp),
-              tintColor = MaterialTheme.colorScheme.primaryContainer,
-              fluentCornerRadius = 6.dp,
+            Surface(
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+              shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Text(
@@ -476,30 +468,23 @@ fun SettingsHiddenOptionsCard(
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        AppCard(
-          materialContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-          materialShape = RoundedCornerShape(18.dp),
-          tintColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
-          modifier = Modifier.fillMaxWidth(),
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            LauncherIconPreviewBadge(option = chosenDisguise, sizeDp = 52)
-            Column(modifier = Modifier.weight(1f)) {
-              Text(
-                text = chosenDisguise.launcherLabel,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-              )
-              Text(
-                text = "${chosenDisguise.subtitle} • Launcher Alias Active on Apply",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
+          LauncherIconPreviewBadge(option = chosenDisguise, sizeDp = 52)
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = chosenDisguise.launcherLabel,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+            )
+            Text(
+              text = "${chosenDisguise.subtitle} • Launcher Alias Active on Apply",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
 
@@ -511,25 +496,22 @@ fun SettingsHiddenOptionsCard(
             val selected = pendingIdentityId == option.id
             val optTint =
               if (selected) MaterialTheme.colorScheme.primaryContainer
-              else MaterialTheme.colorScheme.surfaceContainerHigh
+              else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
             val optContent =
               if (selected) MaterialTheme.colorScheme.onPrimaryContainer
               else MaterialTheme.colorScheme.onSurface
-            AppCard(
+            Surface(
               onClick = {
                 pendingIdentityId = option.id
                 editingInAppName = option.launcherLabel
                 disguiseFeedback = null
               },
-              selected = selected,
-              materialContainerColor = optTint,
-              materialContentColor = optContent,
-              materialShape = RoundedCornerShape(16.dp),
-              materialBorder =
-                if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-              tintColor = optTint,
-              fluentCornerRadius = 6.dp,
+              color = optTint,
+              contentColor = optContent,
+              shape = adaptiveShape(16.dp, fluentCorner = 6.dp),
+              border =
+                if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                else null,
               modifier = Modifier.width(106.dp).testTag("disguise_preset_${option.id}"),
             ) {
               Column(
@@ -599,11 +581,9 @@ fun SettingsHiddenOptionsCard(
 
         AnimatedVisibility(visible = disguiseFeedback != null) {
           disguiseFeedback?.let { msg ->
-            AppCard(
-              materialContainerColor = MaterialTheme.colorScheme.primaryContainer,
-              materialShape = RoundedCornerShape(12.dp),
-              tintColor = MaterialTheme.colorScheme.primaryContainer,
-              fluentCornerRadius = 6.dp,
+            Surface(
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+              shape = adaptiveShape(12.dp, fluentCorner = 6.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Text(
@@ -628,6 +608,19 @@ fun SettingsHiddenOptionsCard(
         Spacer(modifier = Modifier.width(6.dp))
         Text("Hide Unlocked Developer Options", fontWeight = FontWeight.SemiBold)
       }
+    }
+  }
+
+  if (flatInAccordion) {
+    contentColumn()
+  } else {
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      materialShape = RoundedCornerShape(24.dp),
+      materialBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+      modifier = modifier.fillMaxWidth().testTag("settings_hidden_options_card"),
+    ) {
+      contentColumn()
     }
   }
 }

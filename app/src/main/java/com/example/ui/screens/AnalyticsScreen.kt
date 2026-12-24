@@ -61,6 +61,7 @@ import com.example.ui.components.CashVsInvestedBar
 import com.example.ui.components.DonutSlice
 import com.example.ui.components.EquityCurveChart
 import com.example.ui.components.adaptivePillShape
+import com.example.ui.components.adaptiveShape
 import com.example.ui.theme.LedgexThemeTokens
 import com.example.ui.theme.tabularMono
 import java.util.Locale
@@ -367,12 +368,10 @@ fun AnalyticsScreen(
             val netPositive = analytics.totalNetPnL >= 0.0
             val bannerBg = if (netPositive) financial.gainContainer else financial.lossContainer
             val bannerFg = if (netPositive) financial.onGainContainer else financial.onLossContainer
-            AppCard(
-              materialContainerColor = bannerBg,
-              materialContentColor = bannerFg,
-              materialShape = RoundedCornerShape(18.dp),
-              tintColor = bannerBg,
-              fluentCornerRadius = 6.dp,
+            Surface(
+              color = bannerBg,
+              contentColor = bannerFg,
+              shape = adaptiveShape(16.dp, fluentCorner = 6.dp),
               modifier = Modifier.fillMaxWidth(),
             ) {
               Row(

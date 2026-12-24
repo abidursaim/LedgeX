@@ -1488,11 +1488,12 @@ private fun LedgerDetailCard(
 
       if (type == RecordType.BUY || type == RecordType.SELL) {
         val tokens = LocalDesignTokens.current
-        AppCard(
-          materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-          materialShape = RoundedCornerShape(14.dp),
-          tintColor = if (tokens.style == AppThemeStyle.FLUENT) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surfaceContainer,
-          fluentCornerRadius = 6.dp,
+        Surface(
+          color =
+            if (tokens.style == AppThemeStyle.FLUENT)
+              MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            else MaterialTheme.colorScheme.surfaceContainer,
+          shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
@@ -1862,13 +1863,12 @@ private fun LedgerHoldingPnLCard(
         }
       }
 
-      AppCard(
-        materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-        materialShape = RoundedCornerShape(14.dp),
-        tintColor =
-          if (tokens.style == AppThemeStyle.FLUENT) MaterialTheme.colorScheme.surfaceVariant
+      Surface(
+        color =
+          if (tokens.style == AppThemeStyle.FLUENT)
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
           else MaterialTheme.colorScheme.surfaceContainer,
-        fluentCornerRadius = 6.dp,
+        shape = adaptiveShape(14.dp, fluentCorner = 6.dp),
         modifier = Modifier.fillMaxWidth(),
       ) {
         Column(

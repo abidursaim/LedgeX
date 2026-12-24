@@ -60,15 +60,12 @@ fun SettingsAppearanceCard(
   onColorThemeChange: (ColorThemePreset) -> Unit,
   onFontPresetChange: (FontPreset) -> Unit,
   onNavbarStyleChange: (NavbarStyle) -> Unit = {},
+  flatInAccordion: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
-  AppCard(
-    materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    materialShape = RoundedCornerShape(24.dp),
-    modifier = modifier.fillMaxWidth(),
-  ) {
+  val contentColumn: @Composable () -> Unit = {
     Column(
-      modifier = Modifier.padding(18.dp),
+      modifier = if (flatInAccordion) modifier.fillMaxWidth() else Modifier.padding(18.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Text(
@@ -212,21 +209,18 @@ fun SettingsAppearanceCard(
           val previewFamily = displayFontForPreset(preset)
           val presetTint =
             if (selected) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.surfaceContainerHigh
+            else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
           val presetContent =
             if (selected) MaterialTheme.colorScheme.onPrimaryContainer
             else MaterialTheme.colorScheme.onSurface
-          AppCard(
+          Surface(
             onClick = { onFontPresetChange(preset) },
-            selected = selected,
-            materialContainerColor = presetTint,
-            materialContentColor = presetContent,
-            materialBorder =
+            color = presetTint,
+            contentColor = presetContent,
+            border =
               if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
               else null,
-            materialShape = RoundedCornerShape(18.dp),
-            tintColor = presetTint,
-            fluentCornerRadius = 6.dp,
+            shape = adaptiveShape(16.dp, fluentCorner = 6.dp),
             modifier = Modifier.testTag("font_preset_${preset.name.lowercase()}"),
           ) {
             Column(
@@ -285,7 +279,7 @@ fun SettingsAppearanceCard(
               animateColorAsState(
                 targetValue =
                   if (selected) MaterialTheme.colorScheme.primaryContainer
-                  else MaterialTheme.colorScheme.surfaceContainerHigh,
+                  else MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
                 label = "navbarCardBg",
               )
             val contentColor =
@@ -305,17 +299,14 @@ fun SettingsAppearanceCard(
                 NavbarStyle.VERTICAL_PILL -> "Horizontal pill"
               }
 
-            AppCard(
+            Surface(
               onClick = { onNavbarStyleChange(style) },
-              selected = selected,
-              materialContainerColor = cardBg,
-              materialContentColor = contentColor,
-              materialShape = RoundedCornerShape(18.dp),
-              materialBorder =
+              color = cardBg,
+              contentColor = contentColor,
+              shape = adaptiveShape(16.dp, fluentCorner = 6.dp),
+              border =
                 if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-              tintColor = cardBg,
-              fluentCornerRadius = 6.dp,
+                else null,
               modifier = Modifier.weight(1f).testTag("navbar_style_${style.name.lowercase()}"),
             ) {
               Column(
@@ -471,6 +462,18 @@ fun SettingsAppearanceCard(
           modifier = Modifier.testTag("hide_bars_on_scroll_switch"),
         )
       }
+    }
+  }
+
+  if (flatInAccordion) {
+    contentColumn()
+  } else {
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+      materialShape = RoundedCornerShape(24.dp),
+      modifier = modifier.fillMaxWidth(),
+    ) {
+      contentColumn()
     }
   }
 }

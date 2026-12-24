@@ -382,6 +382,7 @@ fun AiScannerSettingsCard(
   onPrefsChange: (AiPreferences) -> Unit,
   onOpenMarketsDb: () -> Unit = {},
   showDailyBriefToggle: Boolean = true,
+  flatContainer: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val parsedMin = minPriceText.trim().toDoubleOrNull()
@@ -389,13 +390,10 @@ fun AiScannerSettingsCard(
   val isRangeInvalid =
     parsedMin != null && parsedMax != null && parsedMax > 0.0 && parsedMax < parsedMin
 
-  AppCard(
-    materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-    materialShape = adaptiveShape(18.dp),
-    modifier = modifier.fillMaxWidth(),
-  ) {
+  val settingsBody: @Composable () -> Unit = {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(16.dp),
+      modifier =
+        Modifier.fillMaxWidth().let { if (flatContainer) it else it.padding(16.dp) },
       verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -674,6 +672,20 @@ fun AiScannerSettingsCard(
           )
         }
       }
+    }
+  }
+
+  if (flatContainer) {
+    Box(modifier = modifier.fillMaxWidth()) {
+      settingsBody()
+    }
+  } else {
+    AppCard(
+      materialContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+      materialShape = adaptiveShape(18.dp),
+      modifier = modifier.fillMaxWidth(),
+    ) {
+      settingsBody()
     }
   }
 }

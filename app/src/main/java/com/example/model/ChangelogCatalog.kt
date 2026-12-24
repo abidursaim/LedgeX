@@ -49,16 +49,46 @@ object ChangelogCatalog {
     get() = BuildConfig.VERSION_CODE
 
   val majorReleaseSummary: String =
-    "LedgeX v4.2 introduces a dedicated Multi-Provider AI Market Advisor (OpenRouter free models, Gemini, OpenAI, Claude & custom APIs) with parallel comparison & consensus, Daily Brief syncing with direct deep-links, automatic GitHub APK download updates, and full adaptive UI polish."
+    "LedgeX v4.3 adds live DSE market data fetching with a fallback cache chain, a 6-step pre-filter & BRAC EPL commission-aware prompt, OpenRouter 'openrouter/free' auto-retries, step-by-step progress & market status badges, full Daily Brief sync parity, and exact Light/Dark LX launcher icons."
 
   fun entries(activeVersion: String = currentVersion): List<ChangelogEntry> =
     listOf(
       ChangelogEntry(
         version = activeVersion,
-        title = "Multi-Provider AI Advisor & Daily Brief Sync",
+        title = "Live DSE Advisor, Sync Parity & Exact LX Icons",
         badge = "MINOR RELEASE",
         summary = majorReleaseSummary,
         isMinorRelease = true,
+        highlights =
+          listOf(
+            ChangelogHighlight(
+              category = ChangelogCategory.ARCHITECTURE,
+              description =
+                "Added live DSE share-price fetching (Direct → proxy → AllOrigins → timestamped local cache) with a 6-step pre-filter sending only top 20 liquid candidates, top 5 gainers/losers, and live holdings with net P/L after ~0.70% BRAC EPL round-trip commission.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.UNIQUENESS,
+              description =
+                "Enforced strict DSE & BRAC EPL advisor rules (Sun–Thu trading hours, T+2 / T+3 settlement, exact pick counts 3/5/7, structured HOLD / TAKE PARTIAL PROFIT / TRIM / EXIT / STOP-LOSS ALERT labels) and switched OpenRouter default to 'openrouter/free' with 2 automatic retries on 429 or empty responses.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.SECURITY,
+              description =
+                "Synced Daily Brief notifications now match the primary AI Advisor report — displaying all suggested buys, sell/alert and HOLD positions, DSE Closed / Cached indicators, buy/alert summary counts, and BRAC EPL order-book depth reminders.",
+            ),
+            ChangelogHighlight(
+              category = ChangelogCategory.THEMES,
+              description =
+                "Added 3-step live analysis progress with market closed/cached badges, plus exact unmodified Light (default) and Dark LX launcher icons scaled cleanly inside the adaptive icon safe zone.",
+            ),
+          ),
+      ),
+      ChangelogEntry(
+        version = "4.2",
+        title = "Multi-Provider AI Advisor & Daily Brief Sync",
+        badge = "RELEASE",
+        summary =
+          "LedgeX v4.2 introduces a dedicated Multi-Provider AI Market Advisor (OpenRouter free models, Gemini, OpenAI, Claude & custom APIs) with parallel comparison & consensus, Daily Brief syncing with direct deep-links, automatic GitHub APK download updates, and full adaptive UI polish.",
         highlights =
           listOf(
             ChangelogHighlight(

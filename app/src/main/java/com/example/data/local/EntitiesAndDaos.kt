@@ -627,6 +627,19 @@ interface ExchangeCatalogDao {
   )
   suspend fun findExactStock(exchangeCode: String, symbol: String): StockCatalogEntity?
 
+  @Query(
+    """
+    SELECT * FROM stock_catalog
+    WHERE exchangeCode = :exchangeCode
+    ORDER BY symbol ASC
+    LIMIT :limit
+    """
+  )
+  suspend fun getLegacyStocksForExchangeOnce(
+    exchangeCode: String,
+    limit: Int = 500,
+  ): List<StockCatalogEntity>
+
   @Query("SELECT COUNT(*) FROM stock_catalog")
   fun observeTotalCatalogCount(): Flow<Int>
 

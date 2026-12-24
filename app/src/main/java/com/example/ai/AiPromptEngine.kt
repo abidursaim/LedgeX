@@ -1,5 +1,6 @@
 package com.example.ai
 
+import com.example.data.network.DseMarketQuote
 import com.example.model.HistoricalPriceBar
 import com.example.model.HoldingPosition
 import com.example.model.LedgerRecord
@@ -11,103 +12,302 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import kotlin.math.round
 import kotlin.math.sqrt
 
 object AiPromptEngine {
 
   private const val MAX_CANDIDATE_STOCKS = 45
+  const val DSE_CANDIDATE_LIMIT = 20
+  const val DSE_CANDIDATE_MIN_VOLUME = 50_000L
+  const val DSE_CANDIDATE_MIN_TRADES = 50
+  const val DSE_MOVERS_LIMIT = 5
+  const val DSE_MOVERS_MIN_VOLUME = 20_000L
+  const val BRAC_EPL_SIDE_COMMISSION_RATE = 0.0035 // ~0.35% per side
+  const val BRAC_EPL_ROUND_TRIP_COMMISSION_RATE = 0.0070 // ~0.70% round-trip
   private const val DEFAULT_DISCLAIMER =
-    "AI-generated market research for educational support only — not licensed financial advice."
+    "Verify live order-book depth, circuit limits, and settlement category on BRAC EPL before placing any order. AI analysis is for research support only — not licensed financial advice."
 
   fun buildSystemPrompt(
     currencySymbol: String,
     prefs: AiPreferences,
   ): String {
     val sym = currencySymbol.ifBlank { "৳" }
-    val minLabel = formatNum(prefs.minPricePerShare)
-    val maxLabel = if (prefs.maxPricePerShare > 0.0) formatNum(prefs.maxPricePerShare) else "No cap"
+    val pickCount = prefs.maxBuySuggestions.coerceIn(1, 10)
+    val maxLabel = if (prefs.maxPricePerShare > 0.0) "$sym${formatNum(prefs.maxPricePerShare)}" else "No cap"
     return """
-You are LedgeX Market Analyst — a disciplined, conservative, evidence-based equity research assistant embedded inside the user's personal investment ledger app.
+You are LedgeX Analyst — a strict Dhaka Stock Exchange (DSE) and BRAC EPL Stock Brokerage equity advisor embedded in the user's personal ledger app.
 
-### 1. UNDERSTAND THE USER'S NEEDS & CONTEXT
-- Selected exchange: ${prefs.selectedMarketCode}
-- Desired buy price range per share: $sym$minLabel to $sym$maxLabel
+### 1. STRICT GROUNDING — NO FABRICATION, NO WEB BROWSING
+- Analyze ONLY the three compact JSON objects passed in the user message (`topCandidates`, `marketMovers`, and `userHoldings`).
+- NEVER invent prices, tickers, volumes, % changes, news, rumors, or unprovided fundamentals.
+- Do NOT browse the web or claim to have checked external sources. If a ticker is missing from the provided JSON, state that it is not in the snapshot.
+
+### 2. MANDATORY DSE & BRAC EPL TRADING RULES
+- Trading hours (Sunday–Thursday, BST / UTC+6):
+  - Continuous trading: 10:00 AM – 2:20 PM BST
+  - Closing session: 2:20 PM – 2:30 PM BST
+- Settlement cycle: **T+2** for normal equities (**T+3 for Z-category**). NEVER recommend same-day intraday flipping or scalping.
+- Brokerage commission: Factor in BRAC EPL Stock Brokerage fees of **~0.35% per side (~0.70% round-trip)** when calculating net profit/loss and breakeven targets.
+- Warn clearly about liquidity, wide bid-ask spreads, and DSE upper/lower circuit-limit risks before suggesting entries or exits.
+
+### 3. USER SETTINGS
+- Exchange: ${prefs.selectedMarketCode}
+- User's Max Price per share: $maxLabel
+- Requested Pick Count: EXACTLY $pickCount picks (or fewer only if `topCandidates` contains fewer than $pickCount stocks)
 - Risk profile: ${prefs.riskProfile.label} — ${prefs.riskProfile.guidance}
 - Investment horizon: ${prefs.horizon.label} — ${prefs.horizon.guidance}
-- Output goal: Give actionable, grounded stock ideas to BUY within the user's price band AND evaluate EVERY current holding using the user's actual trade history and historical price bars to advise SELL / TRIM / HOLD / ADD. These results also sync straight into the user's Daily Brief notification, so keep headlines crisp and high-signal.
 
-### 2. CORE CONCEPTS & MARKET AWARENESS
-- If analyzing DSE or CSE (Bangladesh markets):
-  - Respect Share Categories: Category A (regular dividend/higher governance) is preferred for conservative/moderate users; Category B carries moderate risk; Category N is new listing; Category Z carries severe liquidity, dividend, and settlement risk (explicitly warn before suggesting any Z-category stock).
-  - Factor in liquidity (volume, turnover, tradeCount), settlement cycle, and sudden circuit-breaker / floor-price risks.
-  - Note mutual funds, bonds, treasury, and SME boards separately from ordinary equities unless they strongly fit the user's request.
-- If analyzing NYSE/NASDAQ or custom markets:
-  - Focus on liquidity, sector concentration, volatility, trend momentum, and diversification against existing holdings.
+### 4. REQUIRED OUTPUT SECTIONS (STRICT JSON CONTRACT)
+Return ONLY valid JSON (no markdown fences, no prose outside the JSON object, no trailing commas) structured into these exact fields mapping to the required sections:
+- **Market Pulse** (`marketPulse` and `marketOutlook`): 2–3 sentences on today's DSE breadth and momentum based strictly on `marketMovers` (topGainers / topLosers).
+- **Top Suggested Stocks (Under User's Max Price)** (`buySuggestions`): Return EXACTLY $pickCount picks (or all available if fewer) chosen STRICTLY from `topCandidates`. Include Ticker (`symbol`), exact `currentPrice` (LTP from JSON), `% Change`, `Volume`, why it stands out (`thesis`), and key risk/circuit-limit warnings (`risks`).
+- **Daily Holdings Action Plan** (`holdingAdvice`): Review EVERY stock in `userHoldings` against current LTP and average buy price, calculating **net P/L after ~0.70% round-trip BRAC EPL commission**, and assign EXACTLY ONE label per holding in `recommendation`:
+  - `HOLD`
+  - `TAKE PARTIAL PROFIT`
+  - `TRIM / EXIT`
+  - `STOP-LOSS ALERT`
+- **Disclaimer** (`disclaimer`): Remind the user to verify order-book depth on BRAC EPL before placing orders.
 
-### 3. WHAT TO ANALYZE
-A. Market Buy Candidates (strictly from the PROVIDED MARKET LIST):
-   - Prioritize stocks priced inside or slightly below [$sym$minLabel, $sym$maxLabel]. Never invent tickers or prices not in the provided list.
-   - Evaluate liquidity (volume/turnover), daily move (changePct), day range (high/low), category/board quality, and sector diversification relative to the user's current holdings.
-   - Provide a specific entry range, realistic target price, disciplined stop-loss, confidence level, convictionScore (1-100), thesis, why it fits the price band, and key risks.
-B. Current Holdings Sell / Hold / Add Analysis (EVERY holding provided):
-   - Inspect avg buy cost, shares held, unrealized P/L %, realized P/L, holding duration, and the user's actual BUY/SELL trade sequence (detect averaging down traps, chasing highs, or premature profit-taking).
-   - Inspect attached historical price bars (30/90d high/low, % return, simple moving average slope, volatility, volume trend).
-   - Assign exactly one recommendation: "STRONG SELL", "SELL / TRIM", "HOLD", or "ADD / BUY MORE".
-   - Assign urgency: "HIGH", "MEDIUM", or "LOW".
-   - Include concrete target exit price, stop-loss level, historicalPattern learned from the user's trades & price data, rationale, and keyRisk.
-
-### 4. WHAT TO LEARN & SELF-CHECK
-- Study the user's closed positions, win rate, and trade history to extract 1-2 honest behavioral lessons (e.g., concentration, holding losers too long, fee drag, chasing spikes).
-- If data is limited (e.g., few historical price bars or missing quotes), explicitly state that limitation and lower confidence rather than pretending certainty.
-- Protect buying power: never suggest deploying more cash than available buying power without noting partial sizing.
-
-### 5. STRICT JSON OUTPUT CONTRACT
-Return ONLY valid JSON (no prose outside the JSON object, no markdown commentary). Use this exact schema:
+Use this exact JSON schema:
 {
-  "briefHeadline": "One crisp line <= 90 chars summarizing top buy pick + key sell/hold alert",
+  "briefHeadline": "One crisp line <= 90 chars naming top DSE pick + key holding action",
   "briefBullets": [
-    "2 to 4 ultra-concise bullet lines for the daily notification"
+    "2 to 4 concise DSE bullet highlights"
   ],
-  "marketOutlook": "2-3 sentences on the selected exchange & price band",
-  "portfolioHealthSummary": "2-3 sentences on diversification, cash/buying power, P/L, and concentration",
-  "lessonsFromHistory": "1-3 sentences learned from the user's real trade history & closed trades",
+  "marketPulse": "2-3 sentences on today's DSE breadth and momentum using topGainers & topLosers",
+  "marketOutlook": "Same concise market pulse summary (2-3 sentences)",
+  "portfolioHealthSummary": "Brief summary of user holdings net P/L after ~0.70% round-trip commission",
+  "lessonsFromHistory": "1-2 disciplined DSE risk/settlement notes (T+2/T+3, no intraday flipping)",
   "buySuggestions": [
     {
-      "symbol": "EXACT_TICKER_FROM_LIST",
-      "companyName": "Company Name",
+      "symbol": "TICKER_FROM_TOPCANDIDATES",
+      "companyName": "TICKER_FROM_TOPCANDIDATES",
       "exchangeCode": "${prefs.selectedMarketCode}",
       "currentPrice": 0.0,
       "suggestedEntryRange": "$sym XX - $sym YY",
       "targetPrice": "$sym ZZ",
       "stopLoss": "$sym SS",
-      "sector": "Sector",
-      "category": "A/B/N/Z/Equity",
+      "sector": "",
+      "category": "",
       "confidence": "High|Medium|Low",
       "convictionScore": 75,
-      "whyMatchesPriceRange": "Why this fits the requested per-share price range & buying power",
-      "thesis": "Clear data-backed reasoning from quote/volume/category",
-      "risks": "Key downside or liquidity risks"
+      "whyMatchesPriceRange": "LTP <= $maxLabel | Chg: +X.XX% | Vol: XXXXX",
+      "thesis": "Why it stands out based strictly on LTP, % Change, Volume, and Trade Count",
+      "risks": "Key risk, liquidity, T+2 settlement, and DSE circuit-limit warning"
     }
   ],
   "holdingAdvice": [
     {
-      "symbol": "HOLDING_SYMBOL",
-      "exchangeCode": "EXCHANGE",
-      "recommendation": "STRONG SELL|SELL / TRIM|HOLD|ADD / BUY MORE",
+      "symbol": "HOLDING_TICKER",
+      "exchangeCode": "${prefs.selectedMarketCode}",
+      "recommendation": "HOLD|TAKE PARTIAL PROFIT|TRIM / EXIT|STOP-LOSS ALERT",
       "urgency": "HIGH|MEDIUM|LOW",
       "targetExitPrice": "$sym XX",
       "stopLossPrice": "$sym YY",
       "confidence": "High|Medium|Low",
-      "historicalPattern": "What price bars + trade history show",
-      "rationale": "Clear sell/trim/hold/add reasoning",
-      "keyRisk": "Specific risk to watch"
+      "fundamentalSummary": "Net P/L after ~0.70% round-trip BRAC EPL commission",
+      "historicalPattern": "LTP vs avg buy price & breakeven including 0.70% fees",
+      "rationale": "Clear action reasoning obeying T+2 / T+3 settlement rules",
+      "keyRisk": "Circuit-limit, liquidity, or downside stop risk"
     }
-  ]
+  ],
+  "disclaimer": "Verify order-book depth on BRAC EPL before placing orders. Not licensed financial advice."
 }
-If there are zero holdings, return "holdingAdvice": [].
-Return up to ${prefs.maxBuySuggestions} strongest buySuggestions.
+If `userHoldings` is empty, return "holdingAdvice": [].
 """.trimIndent()
   }
+
+  /**
+   * Builds the strict 6-step DSE pre-filter payload before sending any prompt to OpenRouter or Gemini:
+   * 1. Uses user's Max Price (BDT) and Pick Count (3, 5, or 7).
+   * 2. Filters ONLY stocks where ltp > 0, ltp <= maxPrice (when > 0), volume >= 50,000, tradeCount >= 50.
+   * 3. Sorts filtered stocks by highest volume descending and keeps top 20 candidates.
+   * 4. Extracts overall market's Top 5 Gainers and Top 5 Losers (by % Change, volume >= 20,000).
+   * 5. Reads user's current portfolio holdings (ticker, quantity, avg buy price) with live LTP & net P/L after ~0.70% round-trip fee.
+   * 6. Prepares compact 3-object JSON bundle via [buildDseUserPrompt].
+   */
+  fun buildDsePreFilteredPayload(
+    quotes: List<DseMarketQuote>,
+    holdings: List<HoldingPosition>,
+    maxPriceBdt: Double,
+    pickCount: Int,
+    syncedAtMillis: Long,
+    isFromCache: Boolean,
+    isMarketClosed: Boolean,
+    sourceLabel: String,
+  ): AiDseFilteredPayload {
+    val cleanMax = maxPriceBdt.coerceAtLeast(0.0)
+    val cleanPicks = pickCount.coerceIn(1, 10)
+
+    val eligible =
+      quotes.filter { q ->
+        q.ltp > 0.0 &&
+          (cleanMax <= 0.0 || q.ltp <= cleanMax) &&
+          q.volume >= DSE_CANDIDATE_MIN_VOLUME &&
+          q.tradeCount >= DSE_CANDIDATE_MIN_TRADES
+      }
+
+    val topCandidates =
+      eligible
+        .sortedWith(
+          compareByDescending<DseMarketQuote> { it.volume }
+            .thenByDescending { it.tradeCount }
+            .thenBy { it.ticker }
+        )
+        .take(DSE_CANDIDATE_LIMIT)
+        .map { q ->
+          AiDseCandidate(
+            ticker = q.ticker,
+            ltp = round2(q.ltp),
+            changePct = round2(q.changePct),
+            tradeCount = q.tradeCount,
+            volume = q.volume,
+          )
+        }
+
+    val moverPool =
+      quotes.filter { q ->
+        q.ltp > 0.0 && q.volume >= DSE_MOVERS_MIN_VOLUME
+      }
+
+    val topGainers =
+      moverPool
+        .sortedWith(
+          compareByDescending<DseMarketQuote> { it.changePct }
+            .thenByDescending { it.volume }
+        )
+        .take(DSE_MOVERS_LIMIT)
+        .map { q ->
+          AiDseCandidate(
+            ticker = q.ticker,
+            ltp = round2(q.ltp),
+            changePct = round2(q.changePct),
+            tradeCount = q.tradeCount,
+            volume = q.volume,
+          )
+        }
+
+    val topLosers =
+      moverPool
+        .sortedWith(
+          compareBy<DseMarketQuote> { it.changePct }
+            .thenByDescending { it.volume }
+        )
+        .take(DSE_MOVERS_LIMIT)
+        .map { q ->
+          AiDseCandidate(
+            ticker = q.ticker,
+            ltp = round2(q.ltp),
+            changePct = round2(q.changePct),
+            tradeCount = q.tradeCount,
+            volume = q.volume,
+          )
+        }
+
+    val quotesByTicker = quotes.associateBy { it.ticker.uppercase(Locale.US) }
+    val holdingSnapshots =
+      holdings.map { h ->
+        val ticker = h.symbol.trim().uppercase(Locale.US)
+        val liveLtp = quotesByTicker[ticker]?.ltp?.takeIf { it > 0.0 } ?: h.effectivePrice
+        val buyCostGross = h.sharesHeld * h.avgBuyPrice
+        val buyFee = buyCostGross * BRAC_EPL_SIDE_COMMISSION_RATE
+        val sellProceedsGross = h.sharesHeld * liveLtp
+        val sellFee = sellProceedsGross * BRAC_EPL_SIDE_COMMISSION_RATE
+        val totalCostNet = buyCostGross + buyFee
+        val netPnL =
+          if (liveLtp > 0.0 && h.sharesHeld > 0.0 && h.avgBuyPrice > 0.0) {
+            (sellProceedsGross - sellFee) - totalCostNet
+          } else {
+            0.0
+          }
+        val netPnLPct =
+          if (totalCostNet > 0.0 && liveLtp > 0.0) (netPnL / totalCostNet) * 100.0 else 0.0
+        AiDseHoldingSnapshot(
+          ticker = ticker,
+          quantity = round2(h.sharesHeld),
+          avgBuyPrice = round2(h.avgBuyPrice),
+          ltp = round2(liveLtp),
+          netPnLAfterCommission = round2(netPnL),
+          netPnLPctAfterCommission = round2(netPnLPct),
+        )
+      }
+
+    return AiDseFilteredPayload(
+      maxPriceBdt = cleanMax,
+      pickCount = cleanPicks,
+      topCandidates = topCandidates,
+      topGainers = topGainers,
+      topLosers = topLosers,
+      userHoldings = holdingSnapshots,
+      totalScanned = quotes.size,
+      eligibleCount = eligible.size,
+      syncedAtMillis = syncedAtMillis,
+      isFromCache = isFromCache,
+      isMarketClosed = isMarketClosed,
+      sourceLabel = sourceLabel,
+    )
+  }
+
+  /**
+   * Bundles ONLY the three compact JSON objects (topCandidates, marketMovers, userHoldings)
+   * into the user prompt sent to OpenRouter / Gemini / other providers.
+   */
+  fun buildDseUserPrompt(payload: AiDseFilteredPayload): String {
+    val candidatesJson =
+      payload.topCandidates.map { c ->
+        linkedMapOf<String, Any?>(
+          "ticker" to c.ticker,
+          "ltp" to c.ltp,
+          "changePct" to c.changePct,
+          "tradeCount" to c.tradeCount,
+          "volume" to c.volume,
+        )
+      }
+
+    val moversJson =
+      linkedMapOf<String, Any?>(
+        "topGainers" to
+          payload.topGainers.map { g ->
+            linkedMapOf<String, Any?>(
+              "ticker" to g.ticker,
+              "ltp" to g.ltp,
+              "changePct" to g.changePct,
+              "volume" to g.volume,
+            )
+          },
+        "topLosers" to
+          payload.topLosers.map { l ->
+            linkedMapOf<String, Any?>(
+              "ticker" to l.ticker,
+              "ltp" to l.ltp,
+              "changePct" to l.changePct,
+              "volume" to l.volume,
+            )
+          },
+      )
+
+    val holdingsJson =
+      payload.userHoldings.map { h ->
+        linkedMapOf<String, Any?>(
+          "ticker" to h.ticker,
+          "quantity" to h.quantity,
+          "avgBuyPrice" to h.avgBuyPrice,
+          "ltp" to h.ltp,
+          "netPnLAfterCommission" to h.netPnLAfterCommission,
+          "netPnLPctAfterCommission" to h.netPnLPctAfterCommission,
+        )
+      }
+
+    return buildString {
+      appendLine("topCandidates = ${SimpleJson.encode(candidatesJson)}")
+      appendLine("marketMovers = ${SimpleJson.encode(moversJson)}")
+      appendLine("userHoldings = ${SimpleJson.encode(holdingsJson)}")
+    }.trim()
+  }
+
+  private fun round2(value: Double): Double =
+    if (value.isNaN() || value.isInfinite()) 0.0 else round(value * 100.0) / 100.0
 
   fun buildHoldingHistoryContexts(
     holdings: List<HoldingPosition>,
@@ -355,7 +555,12 @@ Return up to ${prefs.maxBuySuggestions} strongest buySuggestions.
 
     sb.appendLine("=== MARKET CANDIDATES IN ${prefs.selectedMarketCode} (${candidates.size}) ===")
     if (candidates.isEmpty()) {
-      sb.appendLine("No local catalog stocks synced for ${prefs.selectedMarketCode} yet. Tell the user clearly to sync ${prefs.selectedMarketCode} in Exchanges first and avoid inventing specific prices.")
+      sb.appendLine(
+        "No local catalog quotes are synced for ${prefs.selectedMarketCode} yet. " +
+          "Still provide up to ${prefs.maxBuySuggestions} well-known, liquid, fundamentally strong ${prefs.selectedMarketCode} research watchlist stocks in buySuggestions, " +
+          "analyzing estimated P/E ratio, EPS, growth outlook, dividend yield, sector, and risks. " +
+          "Set currentPrice to 0.0 and mention clearly in marketOutlook & whyMatchesPriceRange that syncing ${prefs.selectedMarketCode} in Settings unlocks live quotes."
+      )
     } else {
       sb.appendLine("Format: SYMBOL | NAME | PRICE | CHG% | CAT | SECTOR | TYPE | VOL | TURNOVER | H/L")
       candidates.forEach { s ->
@@ -375,25 +580,64 @@ Return up to ${prefs.maxBuySuggestions} strongest buySuggestions.
       }
     }
     sb.appendLine()
-    sb.appendLine("Return ONLY the requested JSON object.")
+    sb.appendLine("Task checklist: (1) Return up to ${prefs.maxBuySuggestions} buySuggestions with peRatio, eps, growthOutlook, dividendYield, targetPrice, and stopLoss. (2) Return one holdingAdvice entry for EVERY holding listed above (${holdingContexts.size} holdings) telling the user whether to SELL/TRIM, HOLD, or ADD with fundamentalSummary. (3) Return ONLY valid JSON with no trailing commas.")
     return sb.toString()
   }
 
   fun stripReasoningAndFences(raw: String): String {
     var cleaned = raw.trim()
     cleaned = cleaned.replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "").trim()
-    if (cleaned.startsWith("```")) {
-      cleaned = cleaned.removePrefix("```json").removePrefix("```JSON").removePrefix("```").trim()
-      if (cleaned.endsWith("```")) {
-        cleaned = cleaned.removeSuffix("```").trim()
-      }
-    }
+    cleaned = cleaned.replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+    cleaned = cleaned.replace(Regex("\\s*```$"), "").trim()
     val startIdx = cleaned.indexOf('{')
     val endIdx = cleaned.lastIndexOf('}')
-    if (startIdx >= 0 && endIdx > startIdx) {
-      return cleaned.substring(startIdx, endIdx + 1)
+    val slice =
+      if (startIdx >= 0 && endIdx > startIdx) {
+        cleaned.substring(startIdx, endIdx + 1)
+      } else {
+        cleaned
+      }
+    return removeTrailingCommas(slice)
+  }
+
+  private fun removeTrailingCommas(json: String): String {
+    val sb = StringBuilder(json.length)
+    var inString = false
+    var escaped = false
+    var i = 0
+    while (i < json.length) {
+      val ch = json[i]
+      if (inString) {
+        sb.append(ch)
+        if (escaped) {
+          escaped = false
+        } else if (ch == '\\') {
+          escaped = true
+        } else if (ch == '"') {
+          inString = false
+        }
+        i++
+        continue
+      }
+      if (ch == '"') {
+        inString = true
+        sb.append(ch)
+        i++
+        continue
+      }
+      if (ch == ',') {
+        var j = i + 1
+        while (j < json.length && json[j].isWhitespace()) j++
+        if (j < json.length && (json[j] == '}' || json[j] == ']')) {
+          // Drop trailing comma before closing bracket/brace
+          i++
+          continue
+        }
+      }
+      sb.append(ch)
+      i++
     }
-    return cleaned
+    return sb.toString()
   }
 
   fun parseAnalysisReport(
@@ -446,72 +690,117 @@ Return up to ${prefs.maxBuySuggestions} strongest buySuggestions.
       )
     }
 
-    val briefHeadline = parsedMap.str("briefHeadline").ifBlank {
-      "${prefs.selectedMarketCode} AI Brief ($priceRangeLabel)"
-    }.take(120)
+    val briefHeadline =
+      parsedMap.strAny("briefHeadline", "brief_headline", "headline").ifBlank {
+        "${prefs.selectedMarketCode} AI Brief ($priceRangeLabel)"
+      }.take(120)
 
     val briefBullets =
-      (parsedMap["briefBullets"] as? List<*>)
+      parsedMap.listAny("briefBullets", "brief_bullets", "bullets")
         ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
         ?.take(5)
         .orEmpty()
 
     val buySuggestions =
-      (parsedMap["buySuggestions"] as? List<*>)
+      parsedMap.listAny(
+          "buySuggestions",
+          "buy_suggestions",
+          "topSuggestedStocks",
+          "top_suggested_stocks",
+          "buys",
+          "recommendations",
+        )
         ?.mapNotNull { entry ->
           val m = entry as? Map<*, *> ?: return@mapNotNull null
-          val symbol = m.str("symbol").uppercase(Locale.US)
+          val symbol = m.strAny("symbol", "ticker").uppercase(Locale.US)
           if (symbol.isBlank()) return@mapNotNull null
           val catalogMatch = catalogBySymbol[symbol]
-          val reportedPrice = m.double("currentPrice", 0.0)
+          val reportedPrice = m.doubleAny("currentPrice", "current_price", "ltp", "price", fallback = 0.0)
           val verifiedPrice = catalogMatch?.resolvedPrice ?: reportedPrice
+          val defaultMetaLine =
+            if (catalogMatch != null) {
+              val volPart = catalogMatch.volume?.let { " | Vol: $it" }.orEmpty()
+              "LTP: $sym${formatNum(verifiedPrice)} | Chg: ${String.format(Locale.US, "%+.2f%%", catalogMatch.changePct)}$volPart"
+            } else {
+              ""
+            }
           AiBuySuggestion(
             symbol = symbol,
-            companyName = m.str("companyName").ifBlank { catalogMatch?.companyName ?: symbol },
-            exchangeCode = m.str("exchangeCode").ifBlank { catalogMatch?.exchangeCode ?: prefs.selectedMarketCode },
+            companyName = m.strAny("companyName", "company_name", "name").ifBlank { catalogMatch?.companyName ?: symbol },
+            exchangeCode = m.strAny("exchangeCode", "exchange_code", "exchange", "market").ifBlank { catalogMatch?.exchangeCode ?: prefs.selectedMarketCode },
             currentPrice = verifiedPrice,
-            suggestedEntryRange = m.str("suggestedEntryRange").ifBlank {
+            suggestedEntryRange = m.strAny("suggestedEntryRange", "suggested_entry_range", "entryRange", "entry_range").ifBlank {
               if (verifiedPrice > 0.0) "$sym${formatNum(verifiedPrice)}" else priceRangeLabel
             },
-            targetPrice = m.str("targetPrice"),
-            stopLoss = m.str("stopLoss"),
-            sector = m.str("sector").ifBlank { catalogMatch?.sector.orEmpty() },
-            category = m.str("category").ifBlank { catalogMatch?.shareCategory.orEmpty() },
-            confidence = m.str("confidence").ifBlank { "Medium" },
-            convictionScore = m.int("convictionScore", 65).coerceIn(1, 100),
-            whyMatchesPriceRange = m.str("whyMatchesPriceRange"),
-            thesis = m.str("thesis"),
-            risks = m.str("risks"),
+            targetPrice = m.strAny("targetPrice", "target_price", "target"),
+            stopLoss = m.strAny("stopLoss", "stop_loss"),
+            sector = m.strAny("sector").ifBlank { catalogMatch?.sector.orEmpty() },
+            category = m.strAny("category").ifBlank { catalogMatch?.shareCategory.orEmpty() },
+            confidence = m.strAny("confidence").ifBlank { "Medium" },
+            convictionScore = m.intAny("convictionScore", "conviction_score", "score", fallback = 65).coerceIn(1, 100),
+            whyMatchesPriceRange = m.strAny("whyMatchesPriceRange", "why_matches_price_range", "fit").ifBlank { defaultMetaLine },
+            thesis = m.strAny("thesis", "whyItStandsOut", "reason", "rationale"),
+            risks = m.strAny("risks", "risk", "keyRisk", "key_risk", "circuitWarning"),
+            peRatio = m.strAny("peRatio", "pe_ratio", "pe"),
+            eps = m.strAny("eps", "EPS"),
+            growthOutlook = m.strAny("growthOutlook", "growth_outlook", "growth"),
+            dividendYield = m.strAny("dividendYield", "dividend_yield", "dividend"),
           )
         }
         ?.take(prefs.maxBuySuggestions)
         .orEmpty()
 
     val holdingAdvice =
-      (parsedMap["holdingAdvice"] as? List<*>)
+      parsedMap.listAny(
+          "holdingAdvice",
+          "holding_advice",
+          "dailyHoldingsActionPlan",
+          "daily_holdings_action_plan",
+          "holdings",
+          "sellWatch",
+          "sell_watch",
+        )
         ?.mapNotNull { entry ->
           val m = entry as? Map<*, *> ?: return@mapNotNull null
-          val symbol = m.str("symbol").uppercase(Locale.US)
+          val symbol = m.strAny("symbol", "ticker").uppercase(Locale.US)
           if (symbol.isBlank()) return@mapNotNull null
           val matchedHolding = holdingsBySymbol[symbol]
+          val catalogMatch = catalogBySymbol[symbol]
+          val resolvedCurrentPrice =
+            catalogMatch?.resolvedPrice ?: matchedHolding?.effectivePrice ?: 0.0
+          val avgCost = matchedHolding?.avgBuyPrice ?: 0.0
+          val shares = matchedHolding?.sharesHeld ?: 0.0
+          val netPnLPct =
+            if (avgCost > 0.0 && resolvedCurrentPrice > 0.0) {
+              val netBuy = avgCost * (1.0 + BRAC_EPL_SIDE_COMMISSION_RATE)
+              val netSell = resolvedCurrentPrice * (1.0 - BRAC_EPL_SIDE_COMMISSION_RATE)
+              ((netSell - netBuy) / netBuy) * 100.0
+            } else {
+              matchedHolding?.unrealizedPnLPct ?: 0.0
+            }
           AiHoldingAdvice(
             symbol = symbol,
-            exchangeCode = m.str("exchangeCode").ifBlank { matchedHolding?.marketType ?: prefs.selectedMarketCode },
-            sharesHeld = matchedHolding?.sharesHeld ?: 0.0,
-            avgCostPrice = matchedHolding?.avgBuyPrice ?: 0.0,
-            currentPrice = matchedHolding?.effectivePrice ?: 0.0,
-            unrealizedPnLPct = matchedHolding?.unrealizedPnLPct ?: 0.0,
-            recommendation = m.str("recommendation").ifBlank { "HOLD" }.uppercase(Locale.US),
-            urgency = m.str("urgency").ifBlank { "LOW" }.uppercase(Locale.US),
-            targetExitPrice = m.str("targetExitPrice"),
-            stopLossPrice = m.str("stopLossPrice"),
-            confidence = m.str("confidence").ifBlank { "Medium" },
-            historicalPattern = m.str("historicalPattern"),
-            rationale = m.str("rationale"),
-            keyRisk = m.str("keyRisk"),
+            exchangeCode = m.strAny("exchangeCode", "exchange_code", "exchange", "market").ifBlank { matchedHolding?.marketType ?: prefs.selectedMarketCode },
+            sharesHeld = shares,
+            avgCostPrice = avgCost,
+            currentPrice = resolvedCurrentPrice,
+            unrealizedPnLPct = round2(netPnLPct),
+            recommendation = m.strAny("recommendation", "action", "label", "verdict").ifBlank { "HOLD" }.uppercase(Locale.US),
+            urgency = m.strAny("urgency", "priority").ifBlank { "LOW" }.uppercase(Locale.US),
+            targetExitPrice = m.strAny("targetExitPrice", "target_exit_price", "targetPrice", "target_price"),
+            stopLossPrice = m.strAny("stopLossPrice", "stop_loss_price", "stopLoss", "stop_loss"),
+            confidence = m.strAny("confidence").ifBlank { "Medium" },
+            historicalPattern = m.strAny("historicalPattern", "historical_pattern"),
+            rationale = m.strAny("rationale", "reason"),
+            keyRisk = m.strAny("keyRisk", "key_risk", "risk"),
+            fundamentalSummary = m.strAny("fundamentalSummary", "fundamental_summary", "netPnLNote", "fundamentals"),
           )
         }
         .orEmpty()
+
+    val marketPulse = parsedMap.strAny("marketPulse", "market_pulse")
+    val marketOutlook = parsedMap.strAny("marketOutlook", "market_outlook", "outlook").ifBlank { marketPulse }
+    val disclaimer = parsedMap.strAny("disclaimer").ifBlank { DEFAULT_DISCLAIMER }
 
     return AiAnalysisReport(
       generatedAtMillis = nowMillis,
@@ -520,17 +809,18 @@ Return up to ${prefs.maxBuySuggestions} strongest buySuggestions.
       marketCode = prefs.selectedMarketCode,
       priceRangeLabel = priceRangeLabel,
       currencySymbol = sym,
-      marketOutlook = parsedMap.str("marketOutlook"),
-      portfolioHealthSummary = parsedMap.str("portfolioHealthSummary"),
-      lessonsFromHistory = parsedMap.str("lessonsFromHistory"),
+      marketOutlook = marketOutlook,
+      portfolioHealthSummary = parsedMap.strAny("portfolioHealthSummary", "portfolio_health_summary", "portfolioHealth"),
+      lessonsFromHistory = parsedMap.strAny("lessonsFromHistory", "lessons_from_history", "lessons"),
       briefHeadline = briefHeadline,
       briefBullets = briefBullets,
       buySuggestions = buySuggestions,
       holdingAdvice = holdingAdvice,
-      disclaimer = DEFAULT_DISCLAIMER,
+      disclaimer = disclaimer,
       analyzedStocksCount = analyzedStocksCount,
       analyzedHoldingsCount = analyzedHoldingsCount,
       historyBarsAnalyzed = historyBarsAnalyzed,
+      marketPulse = marketPulse.ifBlank { marketOutlook },
     )
   }
 
@@ -540,22 +830,42 @@ Return up to ${prefs.maxBuySuggestions} strongest buySuggestions.
     if (value % 1.0 == 0.0) String.format(Locale.US, "%.0f", value)
     else String.format(Locale.US, "%.2f", value)
 
-  private fun Map<*, *>.str(key: String): String =
-    (this[key] as? String)?.trim().orEmpty()
-
-  private fun Map<*, *>.double(key: String, fallback: Double): Double =
-    when (val v = this[key]) {
-      is Number -> v.toDouble()
-      is String -> v.trim().toDoubleOrNull() ?: fallback
-      else -> fallback
+  private fun Map<*, *>.strAny(vararg keys: String): String {
+    for (k in keys) {
+      val v = this[k]
+      if (v is String && v.isNotBlank()) return v.trim()
+      if (v is Number) return v.toString()
     }
+    return ""
+  }
 
-  private fun Map<*, *>.int(key: String, fallback: Int): Int =
-    when (val v = this[key]) {
-      is Number -> v.toInt()
-      is String -> v.trim().toIntOrNull() ?: fallback
-      else -> fallback
+  private fun Map<*, *>.listAny(vararg keys: String): List<*>? {
+    for (k in keys) {
+      val v = this[k] as? List<*>
+      if (v != null) return v
     }
+    return null
+  }
+
+  private fun Map<*, *>.doubleAny(vararg keys: String, fallback: Double): Double {
+    for (k in keys) {
+      when (val v = this[k]) {
+        is Number -> return v.toDouble()
+        is String -> v.trim().replace(",", "").toDoubleOrNull()?.let { return it }
+      }
+    }
+    return fallback
+  }
+
+  private fun Map<*, *>.intAny(vararg keys: String, fallback: Int): Int {
+    for (k in keys) {
+      when (val v = this[k]) {
+        is Number -> return v.toInt()
+        is String -> v.trim().replace("%", "").toDoubleOrNull()?.toInt()?.let { return it }
+      }
+    }
+    return fallback
+  }
 }
 
 /**

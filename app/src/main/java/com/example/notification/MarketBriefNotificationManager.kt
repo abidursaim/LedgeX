@@ -349,8 +349,18 @@ object MarketBriefNotificationManager {
       )
 
     val okProviders = aiBatch?.successfulResults?.size ?: if (aiReport != null) 1 else 0
+    val buyCount = aiReport?.buySuggestions?.size ?: 0
+    val alertCount = aiReport?.holdingAdvice?.count { it.isSellSignal } ?: 0
+    val aiMetricSummary =
+      buildList {
+        if (okProviders >= 2) add("$okProviders AIs")
+        if (buyCount > 0) add(if (buyCount == 1) "1 buy" else "$buyCount buys")
+        if (alertCount > 0) add(if (alertCount == 1) "1 alert" else "$alertCount alerts")
+      }.joinToString(" • ")
     val summaryText =
       when {
+        aiReport != null && aiMetricSummary.isNotEmpty() ->
+          "Equity ${currencySymbol.ifBlank { "৳" }}${moneyFormat.format(analytics.totalEquity)} • $aiMetricSummary"
         okProviders >= 2 ->
           "Equity ${currencySymbol.ifBlank { "৳" }}${moneyFormat.format(analytics.totalEquity)} • $okProviders AIs synced"
         aiReport != null ->
@@ -396,19 +406,27 @@ object MarketBriefNotificationManager {
 
       val aiPrefs = AiConfigStore.loadPreferences(context)
       val selectedReadyProviders = AiConfigStore.resolveSelectedReadyProviders(context)
+      val activeProviderId = selectedReadyProviders.firstOrNull { it.isActive }?.id
       val syncedBatch: AiMultiProviderBatch? =
-        if (aiPrefs.enabled && aiPrefs.syncWithDailyBrief && selectedReadyProviders.isNotEmpty()) {
-          AiAdvisorService.runMultiProviderAnalysis(
-            context = context,
-            repository = repository,
-            providers = selectedReadyProviders,
-          ).getOrNull() ?: AiConfigStore.loadLatestBatch(context)
+        if (aiPrefs.enabled && aiPrefs.syncWithDailyBrief) {
+          if (selectedReadyProviders.isNotEmpty()) {
+            AiAdvisorService.runMultiProviderAnalysis(
+              context = context,
+              repository = repository,
+              providers = selectedReadyProviders,
+            ).getOrNull() ?: AiConfigStore.loadLatestBatch(context)
+          } else {
+            AiConfigStore.loadLatestBatch(context)
+          }
         } else {
           null
         }
       val syncedAiReport: AiAnalysisReport? =
         if (aiPrefs.enabled && aiPrefs.syncWithDailyBrief) {
-          syncedBatch?.successfulResults?.firstOrNull()?.report
+          syncedBatch?.results
+            ?.firstOrNull { it.report != null && activeProviderId != null && it.providerId == activeProviderId }
+            ?.report
+            ?: syncedBatch?.successfulResults?.firstOrNull()?.report
             ?: AiConfigStore.loadLatestReport(context)
         } else {
           null

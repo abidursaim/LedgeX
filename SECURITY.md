@@ -6,7 +6,7 @@ Security fixes apply to the latest active release line:
 
 | Version | Status |
 |---|---|
-| `4.x` (`versionCode` 10) | Active development |
+| `4.x` (`versionCode` 11) | Active development |
 | `< 4.0` | Unsupported |
 
 ---

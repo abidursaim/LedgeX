@@ -218,12 +218,36 @@ class PortfolioRepository(
     limit: Int = 500,
   ): List<StockCatalogItem> =
     withContext(Dispatchers.IO) {
-      catalogDao
-        .getNormalizedSecuritiesForExchangeOnce(
-          exchangeCode = exchangeCode.trim().uppercase(Locale.US),
-          limit = limit,
-        )
-        .map { it.toDomain() }
+      val code = exchangeCode.trim().uppercase(Locale.US)
+      if (code.isBlank()) return@withContext emptyList()
+      val normalized =
+        catalogDao
+          .getNormalizedSecuritiesForExchangeOnce(
+            exchangeCode = code,
+            limit = limit,
+          )
+          .map { it.toDomain() }
+      if (normalized.isNotEmpty()) {
+        normalized
+      } else {
+        catalogDao
+          .getLegacyStocksForExchangeOnce(
+            exchangeCode = code,
+            limit = limit,
+          )
+          .map { legacy ->
+            StockCatalogItem(
+              catalogId = legacy.catalogId,
+              exchangeCode = legacy.exchangeCode,
+              symbol = legacy.symbol,
+              companyName = legacy.companyName,
+              shareCategory = legacy.shareCategory,
+              lastPrice = legacy.lastPrice,
+              changePct = legacy.changePct,
+              updatedAtMillis = legacy.updatedAtMillis,
+            )
+          }
+      }
     }
 
   suspend fun getHistoricalPricesForAi(

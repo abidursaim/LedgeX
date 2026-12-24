@@ -2,8 +2,10 @@ package com.example.ai
 
 import android.content.Context
 import com.example.data.PortfolioRepository
+import com.example.data.network.DseLiveMarketDataService
 import com.example.model.HistoricalPriceBar
 import com.example.model.HoldingPosition
+import com.example.model.SecurityType
 import com.example.model.StockCatalogItem
 import java.util.Locale
 import java.util.UUID
@@ -26,6 +28,9 @@ object AiAdvisorService {
     val analyzedStocksCount: Int,
     val analyzedHoldingsCount: Int,
     val historyBarsAnalyzed: Int,
+    val marketDataSyncedAtMillis: Long = 0L,
+    val isCachedMarketData: Boolean = false,
+    val isDseMarketClosed: Boolean = false,
   )
 
   private suspend fun prepareContext(
@@ -39,12 +44,86 @@ object AiAdvisorService {
       AiConfigStore.savePreferences(context, overridePrefs)
     }
 
-    onProgress("Reading portfolio holdings & trade history…")
-    val (analytics, settings) = repository.computeCurrentAnalytics()
-    val allRecords = repository.getRecordsSnapshot()
+    val isDse = prefs.selectedMarketCode.equals("DSE", ignoreCase = true)
+    val marketStatus = DseLiveMarketDataService.getDseMarketStatus()
+    val maxPriceLabel =
+      if (prefs.maxPricePerShare > 0.0) {
+        if (prefs.maxPricePerShare % 1.0 == 0.0) String.format(Locale.US, "%.0f", prefs.maxPricePerShare)
+        else String.format(Locale.US, "%.2f", prefs.maxPricePerShare)
+      } else {
+        "any"
+      }
 
-    onProgress("Scanning ${prefs.selectedMarketCode} catalog around your price range…")
+    // Step 1: Fetch live DSE share prices (with CORS-safe AllOrigins & local cache fallback)
+    onProgress(
+      if (isDse) "1. Fetching live DSE prices..."
+      else "1. Loading ${prefs.selectedMarketCode} market prices..."
+    )
+    val (analytics, settings) = repository.computeCurrentAnalytics()
+
+    if (isDse) {
+      val snapshot =
+        DseLiveMarketDataService.fetchLiveDseQuotes(
+          context = context,
+          customProxyUrl = settings.marketProxyUrl,
+        )
+
+      // Step 2: Pre-filter in code before calling the AI model
+      onProgress("2. Filtering stocks under $maxPriceLabel BDT...")
+      val payload =
+        AiPromptEngine.buildDsePreFilteredPayload(
+          quotes = snapshot.quotes,
+          holdings = analytics.holdings,
+          maxPriceBdt = prefs.maxPricePerShare,
+          pickCount = prefs.maxBuySuggestions,
+          syncedAtMillis = snapshot.syncedAtMillis,
+          isFromCache = snapshot.isFromCache,
+          isMarketClosed = !marketStatus.isOpen,
+          sourceLabel = snapshot.source.label,
+        )
+
+      val systemPrompt = AiPromptEngine.buildSystemPrompt("৳", prefs)
+      val userPrompt = AiPromptEngine.buildDseUserPrompt(payload)
+
+      val catalogBySymbol =
+        snapshot.quotes.associate { q ->
+          val sym = q.ticker.uppercase(Locale.US)
+          sym to
+            StockCatalogItem(
+              catalogId = "DSE__$sym",
+              exchangeCode = "DSE",
+              symbol = sym,
+              companyName = sym,
+              shareCategory = "",
+              lastPrice = q.ltp,
+              changePct = q.changePct,
+              updatedAtMillis = snapshot.syncedAtMillis,
+              securityType = SecurityType.EQUITY,
+              ltp = q.ltp,
+              volume = q.volume,
+              tradeCount = q.tradeCount,
+            )
+        }
+
+      return PreparedAnalysisContext(
+        prefs = prefs,
+        currencySymbol = settings.currencySymbol.ifBlank { "৳" },
+        systemPrompt = systemPrompt,
+        userPrompt = userPrompt,
+        catalogBySymbol = catalogBySymbol,
+        holdingsBySymbol = analytics.holdings.associateBy { it.symbol.uppercase(Locale.US) },
+        analyzedStocksCount = payload.topCandidates.size,
+        analyzedHoldingsCount = payload.userHoldings.size,
+        historyBarsAnalyzed = 0,
+        marketDataSyncedAtMillis = snapshot.syncedAtMillis,
+        isCachedMarketData = snapshot.isFromCache,
+        isDseMarketClosed = !marketStatus.isOpen,
+      )
+    }
+
+    // Non-DSE user-configured market fallback using local catalog snapshot + same 3-step UX
     val marketCatalog = repository.getMarketSnapshotForAi(prefs.selectedMarketCode, limit = 500)
+    onProgress("2. Filtering stocks under $maxPriceLabel ${settings.currencySymbol}...")
     val (candidates, wasWidened) =
       AiPromptEngine.filterCandidatesForPriceRange(
         catalog = marketCatalog,
@@ -52,7 +131,7 @@ object AiAdvisorService {
         maxPrice = prefs.maxPricePerShare,
       )
 
-    onProgress("Analyzing historical price bars for ${analytics.holdings.size} holdings…")
+    val allRecords = repository.getRecordsSnapshot()
     val historyByKey = LinkedHashMap<String, List<HistoricalPriceBar>>()
     var totalBars = 0
     for (holding in analytics.holdings) {
@@ -104,6 +183,9 @@ object AiAdvisorService {
       analyzedStocksCount = candidates.size,
       analyzedHoldingsCount = holdingContexts.size,
       historyBarsAnalyzed = totalBars,
+      marketDataSyncedAtMillis = marketCatalog.maxOfOrNull { it.updatedAtMillis } ?: 0L,
+      isCachedMarketData = true,
+      isDseMarketClosed = false,
     )
   }
 
@@ -133,7 +215,8 @@ object AiAdvisorService {
         apiKey = apiKey,
         systemPrompt = prepared.systemPrompt,
         userPrompt = prepared.userPrompt,
-        maxTokens = 2400,
+        maxTokens = 4096,
+        expectJson = true,
       )
 
     val latency = (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
@@ -151,6 +234,10 @@ object AiAdvisorService {
             analyzedStocksCount = prepared.analyzedStocksCount,
             analyzedHoldingsCount = prepared.analyzedHoldingsCount,
             historyBarsAnalyzed = prepared.historyBarsAnalyzed,
+          ).copy(
+            marketDataSyncedAtMillis = prepared.marketDataSyncedAtMillis,
+            isCachedMarketData = prepared.isCachedMarketData,
+            isDseMarketClosed = prepared.isDseMarketClosed,
           )
         AiProviderRunResult(
           providerId = provider.id,
@@ -184,7 +271,7 @@ object AiAdvisorService {
           IllegalStateException("No AI provider configured yet. Add OpenRouter, Gemini, OpenAI, or Claude first.")
         )
       val prepared = prepareContext(context, repository, overridePrefs, onProgress)
-      onProgress("Asking ${provider.displayName} (${provider.effectiveModelId})…")
+      onProgress("3. Analyzing with AI...")
       val result = runSingleProviderWithContext(context, provider, prepared)
       val report = result.report
         ?: return@withContext Result.failure(
@@ -219,10 +306,7 @@ object AiAdvisorService {
       }
       val prepared = prepareContext(context, repository, overridePrefs, onProgress)
       val total = providers.size
-      onProgress(
-        if (total == 1) "Asking ${providers.first().displayName}…"
-        else "Running $total AI providers in parallel…"
-      )
+      onProgress("3. Analyzing with AI...")
 
       val completed = AtomicInteger(0)
       val results = coroutineScope {
@@ -230,7 +314,9 @@ object AiAdvisorService {
           async {
             val run = runSingleProviderWithContext(context, provider, prepared)
             val done = completed.incrementAndGet()
-            onProgress("Completed $done/$total: ${provider.displayName}")
+            if (total > 1) {
+              onProgress("3. Analyzing with AI... ($done/$total)")
+            }
             run
           }
         }.awaitAll()
@@ -268,24 +354,33 @@ object AiAdvisorService {
   ): String {
     val lines = mutableListOf<String>()
     val okRuns = batch?.successfulResults.orEmpty()
+    val statusFlags = buildList {
+      if (report.isDseMarketClosed && report.marketCode.equals("DSE", ignoreCase = true)) {
+        add("DSE Closed")
+      }
+      if (report.isCachedMarketData) {
+        add("Cached")
+      }
+    }
+    val statusSuffix = if (statusFlags.isNotEmpty()) " • ${statusFlags.joinToString(" • ")}" else ""
     if (okRuns.size >= 2) {
-      lines.add("AI Brief (${report.marketCode} ${report.priceRangeLabel} • ${okRuns.size} AIs): ${report.briefHeadline}")
+      lines.add("AI Brief (${report.marketCode} ${report.priceRangeLabel} • ${okRuns.size} AIs$statusSuffix): ${report.briefHeadline}")
       val agreedBuys = batch?.consensusBuySymbols.orEmpty()
       if (agreedBuys.isNotEmpty()) {
-        val text = agreedBuys.entries.sortedByDescending { it.value }.take(3).joinToString(", ") { "${it.key} (${it.value}/${okRuns.size})" }
+        val text = agreedBuys.entries.sortedByDescending { it.value }.take(5).joinToString(", ") { "${it.key} (${it.value}/${okRuns.size})" }
         lines.add("AI Consensus Buys: $text")
       }
       val agreedSells = batch?.consensusSellSymbols.orEmpty()
       if (agreedSells.isNotEmpty()) {
-        val text = agreedSells.entries.sortedByDescending { it.value }.take(3).joinToString(", ") { "${it.key} (${it.value}/${okRuns.size})" }
+        val text = agreedSells.entries.sortedByDescending { it.value }.take(5).joinToString(", ") { "${it.key} (${it.value}/${okRuns.size})" }
         lines.add("AI Consensus Sell Watch: $text")
       }
     } else {
-      lines.add("AI Brief (${report.marketCode} ${report.priceRangeLabel}): ${report.briefHeadline}")
+      lines.add("AI Brief (${report.marketCode} ${report.priceRangeLabel}$statusSuffix): ${report.briefHeadline}")
     }
     if (report.buySuggestions.isNotEmpty()) {
       val topBuys =
-        report.buySuggestions.take(3).joinToString(", ") { b ->
+        report.buySuggestions.take(7).joinToString(", ") { b ->
           if (b.currentPrice > 0.0) {
             "${b.symbol} (${report.currencySymbol}${String.format(Locale.US, "%.2f", b.currentPrice)})"
           } else {
@@ -295,13 +390,19 @@ object AiAdvisorService {
       lines.add("AI Buy Ideas: $topBuys")
     }
     val sellAlerts = report.holdingAdvice.filter { it.isSellSignal }
+    val holdPositions = report.holdingAdvice.filterNot { it.isSellSignal }
     if (sellAlerts.isNotEmpty()) {
       val alertText =
-        sellAlerts.take(3).joinToString(", ") { "${it.recommendation} ${it.symbol}" }
+        sellAlerts.take(6).joinToString(", ") { "${it.recommendation} ${it.symbol}" }
       lines.add("AI Sell Watch: $alertText")
-    } else if (report.holdingAdvice.isNotEmpty()) {
-      val holdText = report.holdingAdvice.take(3).joinToString(", ") { "${it.recommendation} ${it.symbol}" }
-      lines.add("AI Holdings: $holdText")
+    }
+    if (holdPositions.isNotEmpty()) {
+      val holdText =
+        holdPositions.take(6).joinToString(", ") { "${it.recommendation} ${it.symbol}" }
+      lines.add(if (sellAlerts.isNotEmpty()) "AI Hold: $holdText" else "AI Holdings: $holdText")
+    }
+    if (report.marketCode.equals("DSE", ignoreCase = true)) {
+      lines.add("BRAC EPL: Verify order-book depth before placing orders.")
     }
     return lines.joinToString("\n")
   }

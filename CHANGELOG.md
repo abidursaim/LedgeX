@@ -2,6 +2,25 @@
 
 All notable releases of **LedgeX** are documented in this file.
 
+## [4.3] (Build 11) — Minor Release
+
+### Live DSE Market Data & Pre-Filtered AI Pipeline
+- **Live DSE Fetching with Fallback Chain**: Before running DSE analysis, LedgeX fetches live prices from `https://www.dse.com.bd/markets/latest-share-price?sort=ltp` via a CORS-safe fallback chain (`Direct` → optional custom proxy → `AllOrigins` → timestamped local cache), extracting Ticker, LTP, % Change, Trade Count, and Volume without relying on the AI model to browse the web.
+- **6-Step Pre-Filter & Compact 3-JSON Prompt**: Filters out illiquid or halted stocks (`LTP > 0`, `LTP <= Max Price`, `Volume >= 50,000`, `Trade Count >= 50`), sends the top 20 candidates sorted by volume, top 5 market gainers/losers (`Volume >= 20,000`), and your live portfolio holdings with net P/L calculated after `~0.35%` per side (`~0.70%` round-trip) BRAC EPL commission.
+- **Strict DSE & BRAC EPL System Prompt**: Enforces DSE trading hours (10:00 AM–2:20 PM continuous, 2:20–2:30 PM closing, Sun–Thu BST), T+2 / T+3 (Z-category) settlement (no intraday flipping), structured Market Pulse, exact requested pick count (`3`, `5`, or `7`), holding action labels (`HOLD`, `TAKE PARTIAL PROFIT`, `TRIM / EXIT`, `STOP-LOSS ALERT`), and order-book depth reminders.
+
+### OpenRouter Reliability, Live Progress & Status Badges
+- **Default Free Model & Retries**: Switched OpenRouter's default free model ID to `openrouter/free` with automatic retry logic (up to 2 retries with a 2-second delay on HTTP 429 rate-limit or empty responses).
+- **Step-by-Step Progress & Market Badges**: Displays `1. Fetching live DSE prices...`, `2. Filtering stocks under [X] BDT...`, and `3. Analyzing with AI...` plus visible **DSE Market Closed** and **Cached / Synced** badges.
+
+### Daily Brief Sync Parity
+- **Matches AI Advisor Results**: Synced Daily Brief notifications run the exact same live DSE fetch, pre-filter, and active/primary AI report selection as the AI Advisor tab, showing all up to 7 buy suggestions, both sell/alert labels and `HOLD` statuses, `DSE Closed` / `Cached` indicators, buy/alert summary counts, and the BRAC EPL reminder. Enabling sync from either switch now cleanly activates AI Advisor.
+
+### Exact Selectable Light/Dark App Logos
+- **Unmodified LX Adaptive Icons**: Added exact Light (default) and Dark **LX** app launcher icons (without bottom text) properly scaled inside the adaptive icon safe zone so they render crisply on home screens across launchers.
+
+---
+
 ## [4.2] (Build 10) — Minor Release
 
 ### Dedicated Multi-Provider AI Market Advisor

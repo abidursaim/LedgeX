@@ -98,7 +98,7 @@ sealed interface ApkUpdateState {
 object GitHubUpdateManager {
 
   const val GITHUB_OWNER = "abidursaim"
-  const val GITHUB_REPO = "LedgeX-"
+  const val GITHUB_REPO = "LedgeX"
   const val RELEASES_PAGE_URL = "https://github.com/$GITHUB_OWNER/$GITHUB_REPO/releases"
   private const val LATEST_RELEASE_API_URL =
     "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"

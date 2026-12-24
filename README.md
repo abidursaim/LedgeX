@@ -11,7 +11,7 @@ Track your investments. Understand your portfolio. Keep control of your financia
 
 <br/>
 
-[![Version](https://img.shields.io/badge/version-4.2-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX-/releases)
+[![Version](https://img.shields.io/badge/version-4.3-blue?style=for-the-badge)](https://github.com/abidursaim/LedgeX/releases)
 [![Encryption](https://img.shields.io/badge/vault-AES--256--GCM-6D28D9?style=for-the-badge)](#-privacy-app-lock--backup-encryption)
 [![License](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-Android-orange?style=for-the-badge)](https://developer.android.com/)
@@ -19,7 +19,7 @@ Track your investments. Understand your portfolio. Keep control of your financia
 
 <br/>
 
-<a href="https://github.com/abidursaim/LedgeX-/releases">
+<a href="https://github.com/abidursaim/LedgeX/releases">
   <img src="https://img.shields.io/badge/⬇_Download_Latest_Release-6D28D9?style=for-the-badge" alt="Download Latest Release"/>
 </a>
 
@@ -241,9 +241,9 @@ Network access is strictly used for:
 
 ### Download
 
-1. Visit the [LedgeX Releases](https://github.com/abidursaim/LedgeX-/releases) page.
-2. Select the latest stable release (e.g., `v4.2`).
-3. Download the release APK (`LedgeX-v4.2.apk`).
+1. Visit the [LedgeX Releases](https://github.com/abidursaim/LedgeX/releases) page.
+2. Select the latest stable release (e.g., `v4.3`).
+3. Download the release APK (`LedgeX-v4.3.apk`).
 4. Install it on your Android device (or tap **Update Now** inside **Settings → About** once installed).
 
 You may need to enable installation from unknown sources. GitHub Actions CI (`.github/workflows/build-apk.yml`) builds a signed release APK, uploads a workflow artifact, and publishes the release asset as `LedgeX-<tag>.apk`.
@@ -260,8 +260,8 @@ You may need to enable installation from unknown sources. GitHub Actions CI (`.g
 **1. Clone the repository**
 
 ```bash
-git clone https://github.com/abidursaim/LedgeX-.git
-cd LedgeX-
+git clone https://github.com/abidursaim/LedgeX.git
+cd LedgeX
 ```
 
 **2. Build the debug APK (command line)**
@@ -291,6 +291,8 @@ export STORE_PASSWORD=...
 export KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
+
+> **Preventing APK update conflicts in CI:** Never let GitHub Actions generate a random ephemeral keystore per release. Either keep `debug.keystore.base64` committed at the repo root or set `KEYSTORE_BASE64`, `STORE_PASSWORD` (and optionally `KEY_PASSWORD`, `KEY_ALIAS`) in **GitHub Settings → Secrets and variables → Actions**; the workflow now fails fast instead of publishing conflicting signatures.
 
 **4. Output APK paths**
 
@@ -417,7 +419,7 @@ Third-party library licenses, bundled font licenses (SIL OFL 1.1), and copyright
 
 **Made in Bangladesh 🇧🇩**
 
-[GitHub](https://github.com/abidursaim) · [Repository](https://github.com/abidursaim/LedgeX-) · [Releases](https://github.com/abidursaim/LedgeX-/releases)
+[GitHub](https://github.com/abidursaim) · [Repository](https://github.com/abidursaim/LedgeX) · [Releases](https://github.com/abidursaim/LedgeX/releases)
 
 <br/>
 

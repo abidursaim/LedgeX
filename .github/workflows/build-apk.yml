@@ -30,7 +30,7 @@ jobs:
         run: |
           GRADLE_VERSION=$(sed -n 's/.*versionName *= *"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1 | tr -d '[:space:]')
           if [ -z "$GRADLE_VERSION" ]; then
-            GRADLE_VERSION=$(tr -d '[:space:]' < VERSION 2>/dev/null || echo "4.2")
+            GRADLE_VERSION=$(tr -d '[:space:]' < VERSION 2>/dev/null || echo "4.3")
           fi
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION_TAG="${GITHUB_REF#refs/tags/}"
@@ -81,27 +81,37 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Restore or generate debug keystore
+      - name: Restore or verify signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              echo "Signing source: restoring persistent debug.keystore from debug.keystore.base64"
-              tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
-            else
-              echo "::warning::Signing source: generating EPHEMERAL debug.keystore — APKs built with it will conflict with previous installs!"
-              keytool -genkeypair \
-                -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ]; then
+            echo "Release signing configured via GitHub Actions KEYSTORE_BASE64 secret."
+            # Ensure debug.keystore exists strictly so unit tests can resolve Gradle signingConfigs.
+            if [ ! -f debug.keystore ]; then
+              if [ -f debug.keystore.base64 ]; then
+                tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+              else
+                keytool -genkeypair \
+                  -keystore debug.keystore \
+                  -storepass android \
+                  -alias androiddebugkey \
+                  -keypass android \
+                  -keyalg RSA \
+                  -keysize 2048 \
+                  -validity 10000 \
+                  -dname "CN=Android Debug,O=Android,C=US" >/dev/null
+              fi
             fi
+          elif [ -f debug.keystore ]; then
+            echo "Signing source: using existing debug.keystore from workspace"
+          elif [ -f debug.keystore.base64 ]; then
+            echo "Signing source: restoring persistent debug.keystore from debug.keystore.base64"
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
           else
-            echo "Signing source: using committed debug.keystore from repository"
+            echo "::error::No persistent signing key found! Refusing to generate a random ephemeral keystore because it causes Android 'package conflicts with an existing package' on every update. Fix permanently by either (1) committing debug.keystore.base64 to the repo root, or (2) adding KEYSTORE_BASE64 and STORE_PASSWORD in GitHub Settings -> Secrets and variables -> Actions."
+            exit 1
           fi
           keytool -list -keystore debug.keystore -storepass android >/dev/null
 
@@ -111,12 +121,14 @@ jobs:
           ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache --stacktrace
 
       - name: Build signed installable APK
+        id: sign
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
+          trap 'rm -f release.jks' EXIT
           mkdir -p dist
           OUT_APK="dist/LedgeX-${{ steps.meta.outputs.version_tag }}.apk"
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
@@ -129,6 +141,7 @@ jobs:
             exit 1
           fi
 
+          EXPECTED_SHA256=""
           if [ -n "${KEYSTORE_BASE64}" ] && [ -n "${STORE_PASSWORD}" ]; then
             echo "Signing source: GitHub Actions KEYSTORE_BASE64 secret"
             echo "${KEYSTORE_BASE64}" | tr -d '[:space:]' | base64 -d > release.jks
@@ -141,8 +154,10 @@ jobs:
                 export KEY_ALIAS="${DETECTED_ALIAS}"
               fi
             fi
+            EXPECTED_SHA256=$(keytool -list -v -keystore release.jks -storepass "${STORE_PASSWORD}" ${KEY_ALIAS:+-alias "$KEY_ALIAS"} 2>/dev/null | sed -n 's/.*SHA256: //p' | head -n 1 | tr -d ':\r\n ' | tr '[:upper:]' '[:lower:]')
           else
-            echo "Signing source: no KEYSTORE_BASE64 secret configured; using repository debug.keystore"
+            echo "Signing source: persistent repository debug.keystore"
+            EXPECTED_SHA256=$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey 2>/dev/null | sed -n 's/.*SHA256: //p' | head -n 1 | tr -d ':\r\n ' | tr '[:upper:]' '[:lower:]')
           fi
 
           ./gradlew assembleRelease --no-daemon --no-configuration-cache --stacktrace
@@ -161,22 +176,44 @@ jobs:
             APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
             ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
             "${ZIPALIGN}" -f -p 4 "${BUILT_UNSIGNED}" app/build/outputs/apk/release/app-release-aligned.apk
-            "${APKSIGNER}" sign \
-              --ks debug.keystore \
-              --ks-pass pass:android \
-              --ks-key-alias androiddebugkey \
-              --key-pass pass:android \
-              --out "${OUT_APK}" \
-              app/build/outputs/apk/release/app-release-aligned.apk
+            if [ -f release.jks ]; then
+              "${APKSIGNER}" sign \
+                --ks release.jks \
+                --ks-pass "pass:${STORE_PASSWORD}" \
+                ${KEY_ALIAS:+--ks-key-alias "$KEY_ALIAS"} \
+                --key-pass "pass:${KEY_PASSWORD}" \
+                --out "${OUT_APK}" \
+                app/build/outputs/apk/release/app-release-aligned.apk
+            else
+              "${APKSIGNER}" sign \
+                --ks debug.keystore \
+                --ks-pass pass:android \
+                --ks-key-alias androiddebugkey \
+                --key-pass pass:android \
+                --out "${OUT_APK}" \
+                app/build/outputs/apk/release/app-release-aligned.apk
+            fi
           else
             echo "No release APK output found in app/build/outputs/apk/release!" >&2
             ls -la app/build/outputs/apk/release || true
             exit 1
           fi
 
-          rm -f release.jks
           ls -lh "${OUT_APK}"
-          "${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "${OUT_APK}"
+          VERIFY_OUT=$("${BUILD_TOOLS_DIR}/apksigner" verify --verbose --print-certs "${OUT_APK}")
+          echo "${VERIFY_OUT}"
+          ACTUAL_SHA256=$(echo "${VERIFY_OUT}" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1 | tr -d ':\r\n ' | tr '[:upper:]' '[:lower:]')
+          if [ -z "${ACTUAL_SHA256}" ]; then
+            echo "::error::Could not determine SHA-256 signing certificate of ${OUT_APK}" >&2
+            exit 1
+          fi
+          if [ -n "${EXPECTED_SHA256}" ] && [ "${ACTUAL_SHA256}" != "${EXPECTED_SHA256}" ]; then
+            echo "::error::APK signing cert mismatch! Expected ${EXPECTED_SHA256}, got ${ACTUAL_SHA256}" >&2
+            exit 1
+          fi
+          FORMATTED_SHA256=$(echo "${ACTUAL_SHA256}" | tr '[:lower:]' '[:upper:]' | sed 's/../&:/g; s/:$//')
+          echo "Verified APK signer SHA-256: ${FORMATTED_SHA256}"
+          echo "signing_sha256=${FORMATTED_SHA256}" >> "$GITHUB_OUTPUT"
 
       - name: Upload APK workflow artifact
         uses: actions/upload-artifact@v4

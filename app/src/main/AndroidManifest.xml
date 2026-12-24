@@ -26,13 +26,28 @@
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication" />
 
-        <!-- Default LedgeX Launcher Alias -->
+        <!-- Default LedgeX Light Launcher Alias -->
         <activity-alias
             android:name=".LedgeXDefaultAlias"
             android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher"
             android:roundIcon="@mipmap/ic_launcher_round"
+            android:label="@string/app_name"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Selectable LedgeX Dark Launcher Alias -->
+        <activity-alias
+            android:name=".LedgeXDarkAlias"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_dark"
+            android:roundIcon="@mipmap/ic_launcher_dark_round"
             android:label="@string/app_name"
             android:targetActivity=".MainActivity">
             <intent-filter>

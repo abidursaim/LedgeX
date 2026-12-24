@@ -10,12 +10,13 @@ enum class AiProviderType(
   val supportsFreeTier: Boolean = false,
 ) {
   OPENROUTER(
-    label = "OpenRouter (Free & Paid)",
+    label = "OpenRouter (Free by Default)",
     shortLabel = "OpenRouter",
     defaultBaseUrl = "https://openrouter.ai/api/v1",
-    defaultModel = "meta-llama/llama-3.3-70b-instruct:free",
+    defaultModel = "openrouter/free",
     presetModels =
       listOf(
+        "openrouter/free",
         "meta-llama/llama-3.3-70b-instruct:free",
         "deepseek/deepseek-r1:free",
         "google/gemini-2.0-flash-exp:free",
@@ -26,7 +27,7 @@ enum class AiProviderType(
     supportsFreeTier = true,
   ),
   GEMINI(
-    label = "Google Gemini",
+    label = "Google Gemini (API Key)",
     shortLabel = "Gemini",
     defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
     defaultModel = "gemini-2.5-flash",
@@ -67,17 +68,18 @@ enum class AiProviderType(
     keyHint = "sk-ant-…",
   ),
   CUSTOM_OPENAI(
-    label = "Custom OpenAI-Compatible",
-    shortLabel = "Custom",
+    label = "OpenAI-Compatible (API Key)",
+    shortLabel = "Compatible",
     defaultBaseUrl = "https://api.groq.com/openai/v1",
     defaultModel = "llama-3.3-70b-versatile",
     presetModels =
       listOf(
         "llama-3.3-70b-versatile",
         "deepseek-chat",
+        "gemini-2.5-flash",
         "mistral-small-latest",
       ),
-    keyHint = "API key (optional for local Ollama)",
+    keyHint = "Enter API key (optional for local Ollama)",
     supportsFreeTier = true,
   );
 
@@ -86,6 +88,49 @@ enum class AiProviderType(
       entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: OPENROUTER
   }
 }
+
+data class OpenAiCompatiblePreset(
+  val label: String,
+  val baseUrl: String,
+  val defaultModel: String,
+  val keyHint: String,
+  val isLocal: Boolean = false,
+)
+
+val OPENAI_COMPATIBLE_PRESETS: List<OpenAiCompatiblePreset> =
+  listOf(
+    OpenAiCompatiblePreset(
+      label = "Groq Free",
+      baseUrl = "https://api.groq.com/openai/v1",
+      defaultModel = "llama-3.3-70b-versatile",
+      keyHint = "gsk_…",
+    ),
+    OpenAiCompatiblePreset(
+      label = "Gemini API",
+      baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai",
+      defaultModel = "gemini-2.5-flash",
+      keyHint = "AIza…",
+    ),
+    OpenAiCompatiblePreset(
+      label = "DeepSeek",
+      baseUrl = "https://api.deepseek.com/v1",
+      defaultModel = "deepseek-chat",
+      keyHint = "sk-…",
+    ),
+    OpenAiCompatiblePreset(
+      label = "Mistral",
+      baseUrl = "https://api.mistral.ai/v1",
+      defaultModel = "mistral-small-latest",
+      keyHint = "Mistral API key",
+    ),
+    OpenAiCompatiblePreset(
+      label = "Ollama Local",
+      baseUrl = "http://10.0.2.2:11434/v1",
+      defaultModel = "llama3.2",
+      keyHint = "Optional for local Ollama",
+      isLocal = true,
+    ),
+  )
 
 enum class AiRiskProfile(val label: String, val guidance: String) {
   CONSERVATIVE("Conservative", "Capital preservation, Category A dividend leaders, tight downside limits."),
@@ -155,6 +200,10 @@ data class AiBuySuggestion(
   val whyMatchesPriceRange: String,
   val thesis: String,
   val risks: String,
+  val peRatio: String = "",
+  val eps: String = "",
+  val growthOutlook: String = "",
+  val dividendYield: String = "",
 )
 
 data class AiHoldingAdvice(
@@ -172,13 +221,52 @@ data class AiHoldingAdvice(
   val historicalPattern: String,
   val rationale: String,
   val keyRisk: String,
+  val fundamentalSummary: String = "",
 ) {
   val normalizedAction: String
     get() = recommendation.trim().uppercase()
 
   val isSellSignal: Boolean
-    get() = normalizedAction.contains("SELL") || normalizedAction.contains("TRIM") || normalizedAction.contains("EXIT")
+    get() =
+      normalizedAction.contains("SELL") ||
+        normalizedAction.contains("TRIM") ||
+        normalizedAction.contains("EXIT") ||
+        normalizedAction.contains("STOP-LOSS") ||
+        normalizedAction.contains("STOP LOSS") ||
+        normalizedAction.contains("PARTIAL PROFIT")
 }
+
+data class AiDseCandidate(
+  val ticker: String,
+  val ltp: Double,
+  val changePct: Double,
+  val tradeCount: Int,
+  val volume: Long,
+)
+
+data class AiDseHoldingSnapshot(
+  val ticker: String,
+  val quantity: Double,
+  val avgBuyPrice: Double,
+  val ltp: Double,
+  val netPnLAfterCommission: Double,
+  val netPnLPctAfterCommission: Double,
+)
+
+data class AiDseFilteredPayload(
+  val maxPriceBdt: Double,
+  val pickCount: Int,
+  val topCandidates: List<AiDseCandidate>,
+  val topGainers: List<AiDseCandidate>,
+  val topLosers: List<AiDseCandidate>,
+  val userHoldings: List<AiDseHoldingSnapshot>,
+  val totalScanned: Int,
+  val eligibleCount: Int,
+  val syncedAtMillis: Long,
+  val isFromCache: Boolean,
+  val isMarketClosed: Boolean,
+  val sourceLabel: String,
+)
 
 data class AiAnalysisReport(
   val generatedAtMillis: Long,
@@ -199,6 +287,10 @@ data class AiAnalysisReport(
   val analyzedHoldingsCount: Int,
   val historyBarsAnalyzed: Int,
   val rawFallbackText: String = "",
+  val marketPulse: String = "",
+  val marketDataSyncedAtMillis: Long = 0L,
+  val isCachedMarketData: Boolean = false,
+  val isDseMarketClosed: Boolean = false,
 )
 
 data class AiConnectionTestResult(
@@ -207,6 +299,20 @@ data class AiConnectionTestResult(
   val latencyMillis: Long,
   val modelEcho: String = "",
 )
+
+data class AiModelEntry(
+  val id: String,
+  val name: String,
+  val contextLength: Int = 0,
+  val isFree: Boolean = false,
+) {
+  fun formattedContextLength(): String =
+    when {
+      contextLength >= 1_000_000 -> "${contextLength / 1_000_000}M ctx"
+      contextLength >= 1_000 -> "${contextLength / 1_000}k ctx"
+      else -> ""
+    }
+}
 
 data class HoldingHistoryContext(
   val symbol: String,

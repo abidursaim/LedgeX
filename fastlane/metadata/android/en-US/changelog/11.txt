@@ -1,0 +1,7 @@
+LedgeX v4.3 (Build 11) — Minor Update
+
+- Live DSE Market Data & Pre-Filter: Fetches live DSE share prices via a CORS-safe fallback chain with timestamped local cache, then filters liquid candidates (under your max price) plus top 5 gainers/losers and holdings with net P/L after ~0.70% BRAC EPL round-trip commission.
+- Strict DSE & BRAC EPL Advisor Rules: Enforces Sun–Thu trading hours, T+2 / T+3 settlement, exact pick counts (3, 5, or 7), structured holding action labels (HOLD, TAKE PARTIAL PROFIT, TRIM / EXIT, STOP-LOSS ALERT), and order-book depth disclaimers.
+- OpenRouter Reliability & Progress UI: Defaults to openrouter/free with up to 2 automatic retries (2s delay on 429/empty responses), 3-step live progress status, and visible DSE Market Closed / Cached badges.
+- Synced Daily Brief Parity: Daily Brief notifications match the active AI Advisor report, showing all buy ideas, sell alerts and HOLD positions, status flags, buy/alert counts, and BRAC EPL reminders.
+- Exact Light/Dark LX Logos: Selectable Light (default) and Dark launcher icons scaled inside the adaptive icon safe zone without modifying the artwork.

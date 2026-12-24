@@ -329,7 +329,7 @@ fun AboutDeveloperCreditsCard(
                         val intent =
                           Intent(
                             Intent.ACTION_VIEW,
-                            Uri.parse("https://github.com/abidursaim/LedgeX-/releases"),
+                            Uri.parse("https://github.com/abidursaim/LedgeX/releases"),
                           )
                         runCatching { context.startActivity(intent) }
                       }
@@ -654,7 +654,7 @@ fun AboutDeveloperCreditsCard(
             AppButton(
               onClick = {
                 val intent =
-                  Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/abidursaim/LedgeX-"))
+                  Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/abidursaim/LedgeX"))
                 runCatching { context.startActivity(intent) }
               },
               materialShape = RoundedCornerShape(100.dp),

@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,8 +49,10 @@ import androidx.compose.ui.unit.dp
 import com.example.ai.AiClient
 import com.example.ai.AiConnectionTestResult
 import com.example.ai.AiKeyStore
+import com.example.ai.AiModelEntry
 import com.example.ai.AiProviderConfig
 import com.example.ai.AiProviderType
+import com.example.ai.OPENAI_COMPATIBLE_PRESETS
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -85,6 +88,42 @@ fun AiProviderEditorDialog(
   var isTesting by remember { mutableStateOf(false) }
   var testResult by remember { mutableStateOf<AiConnectionTestResult?>(null) }
   var validationError by remember { mutableStateOf<String?>(null) }
+
+  var openRouterModels by remember { mutableStateOf<List<AiModelEntry>>(AiClient.fallbackOpenRouterModels()) }
+  var modelSearchQuery by remember { mutableStateOf("") }
+  var freeOnlyModels by remember { mutableStateOf(true) }
+  var isLoadingModels by remember { mutableStateOf(false) }
+  var modelLoadError by remember { mutableStateOf<String?>(null) }
+  var isUsingFallbackModels by remember { mutableStateOf(true) }
+
+  val loadOpenRouterModels: (Boolean) -> Unit = { forceRefresh ->
+    if (!isLoadingModels) {
+      isLoadingModels = true
+      modelLoadError = null
+      coroutineScope.launch {
+        AiClient.fetchOpenRouterModels(forceRefresh = forceRefresh).fold(
+          onSuccess = { loaded ->
+            openRouterModels = loaded
+            isUsingFallbackModels = false
+            modelLoadError = null
+          },
+          onFailure = { err ->
+            if (isUsingFallbackModels) {
+              openRouterModels = AiClient.fallbackOpenRouterModels()
+            }
+            modelLoadError = err.localizedMessage ?: "Network unavailable"
+          },
+        )
+        isLoadingModels = false
+      }
+    }
+  }
+
+  LaunchedEffect(selectedType) {
+    if (selectedType == AiProviderType.OPENROUTER && isUsingFallbackModels && !isLoadingModels) {
+      loadOpenRouterModels(false)
+    }
+  }
 
   val effectiveId = remember(existing?.id) { existing?.id ?: UUID.randomUUID().toString() }
 
@@ -171,7 +210,7 @@ fun AiProviderEditorDialog(
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
-              text = "OpenRouter supports free ':free' models (Llama 3.3, DeepSeek R1, Gemini Flash, Qwen). Create a free key at openrouter.ai/keys.",
+              text = "Defaults to 'openrouter/free' (auto-routes free models). Search or filter the live Model Index below, and get a free key at openrouter.ai/keys.",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onPrimaryContainer,
               modifier = Modifier.padding(12.dp),
@@ -184,11 +223,52 @@ fun AiProviderEditorDialog(
             modifier = Modifier.fillMaxWidth(),
           ) {
             Text(
-              text = "Google Gemini offers a generous free tier for gemini-2.5-flash. Create your key at aistudio.google.com/apikey.",
+              text = "API Key mode enabled (sent securely via x-goog-api-key header). Paste your key from aistudio.google.com/apikey — encrypted locally with Android Keystore.",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onPrimaryContainer,
               modifier = Modifier.padding(12.dp),
             )
+          }
+        } else if (selectedType == AiProviderType.CUSTOM_OPENAI) {
+          Surface(
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            shape = adaptiveShape(12.dp, fluentCorner = 6.dp, komiCorner = 2.dp),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Text(
+              text = "API Key mode for Groq, Gemini OpenAI-Compat, DeepSeek, Mistral, or any OpenAI-compatible URL. Tap a quick preset below (Ollama Local works without a key).",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onPrimaryContainer,
+              modifier = Modifier.padding(12.dp),
+            )
+          }
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            OPENAI_COMPATIBLE_PRESETS.forEach { preset ->
+              val isMatched =
+                customBaseUrl.trim().trimEnd('/').equals(preset.baseUrl.trimEnd('/'), ignoreCase = true)
+              AppFilterChip(
+                selected = isMatched,
+                onClick = {
+                  customBaseUrl = preset.baseUrl
+                  modelId = preset.defaultModel
+                  if (existing == null) displayName = preset.label
+                  testResult = null
+                  validationError = null
+                },
+                label = {
+                  Text(
+                    text = preset.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                  )
+                },
+                modifier = Modifier.testTag("ai_compat_preset_${preset.label.lowercase().replace(' ', '_')}"),
+              )
+            }
           }
         }
 
@@ -210,32 +290,57 @@ fun AiProviderEditorDialog(
           label = { Text("Model ID", maxLines = 1, overflow = TextOverflow.Ellipsis) },
           singleLine = true,
           shape = adaptiveFieldShape(12.dp),
-          supportingText = { Text("Tap a preset below or enter any supported model ID") },
+          supportingText = {
+            Text(
+              if (selectedType == AiProviderType.OPENROUTER)
+                "Defaults to 'openrouter/free' — pick from Model Index or enter any ID"
+              else "Tap a preset below or enter any supported model ID"
+            )
+          },
           modifier = Modifier.fillMaxWidth().testTag("ai_provider_model_input"),
         )
 
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          selectedType.presetModels.forEach { preset ->
-            val shortPreset = preset.substringAfterLast('/')
-            AppFilterChip(
-              selected = modelId.trim() == preset,
-              onClick = {
-                modelId = preset
-                testResult = null
-              },
-              label = {
-                Text(
-                  text = shortPreset,
-                  style = MaterialTheme.typography.labelSmall,
-                  maxLines = 1,
-                  softWrap = false,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              },
-            )
+        if (selectedType == AiProviderType.OPENROUTER) {
+          OpenRouterModelBrowser(
+            models = openRouterModels,
+            selectedModelId = modelId,
+            searchQuery = modelSearchQuery,
+            freeOnly = freeOnlyModels,
+            isLoading = isLoadingModels,
+            loadError = modelLoadError,
+            isUsingFallback = isUsingFallbackModels,
+            onSearchQueryChange = { modelSearchQuery = it },
+            onFreeOnlyChange = { freeOnlyModels = it },
+            onSelectModel = { entry ->
+              modelId = entry.id
+              testResult = null
+            },
+            onRefresh = { loadOpenRouterModels(true) },
+          )
+        } else {
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            selectedType.presetModels.forEach { preset ->
+              val shortPreset = preset.substringAfterLast('/')
+              AppFilterChip(
+                selected = modelId.trim() == preset,
+                onClick = {
+                  modelId = preset
+                  testResult = null
+                },
+                label = {
+                  Text(
+                    text = shortPreset,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                },
+              )
+            }
           }
         }
 

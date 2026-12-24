@@ -71,12 +71,15 @@ import com.example.ai.AiPreferences
 import com.example.ai.AiProviderConfig
 import com.example.ai.AiProviderType
 import com.example.data.PortfolioRepository
+import com.example.data.network.DseLiveMarketDataService
 import com.example.notification.MarketBriefNotificationManager
+import com.example.ui.components.AiAnalysisProgressCard
 import com.example.ui.components.AiBuySuggestionCard
 import com.example.ui.components.AiConnectedProviderChip
 import com.example.ui.components.AiConsensusBanner
 import com.example.ui.components.AiDailyBriefBanner
 import com.example.ui.components.AiHoldingAdviceCard
+import com.example.ui.components.AiMarketStatusBadges
 import com.example.ui.components.AiProviderComparisonCard
 import com.example.ui.components.AiProviderEditorDialog
 import com.example.ui.components.AiProviderQuickStartCard
@@ -128,6 +131,7 @@ fun AiAdvisorScreen(
   onQuickBuy: (symbol: String, market: String, price: Double) -> Unit = { _, _, _ -> },
   onQuickSell: (symbol: String, market: String, price: Double) -> Unit = { _, _, _ -> },
   onShowMessage: (String) -> Unit = {},
+  onOpenMarketsDb: () -> Unit = {},
   isFloatingNavbar: Boolean = false,
   onBarVisibilityChange: (Boolean) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -247,10 +251,18 @@ fun AiAdvisorScreen(
   var isSendingBrief by remember { mutableStateOf(false) }
 
   val marketOptions = remember(availableMarkets) {
-    (availableMarkets + listOf("DSE", "CSE", "NASDAQ", "NYSE"))
+    availableMarkets
       .map { it.trim().uppercase(Locale.US) }
       .filter { it.isNotBlank() }
       .distinct()
+  }
+
+  LaunchedEffect(marketOptions) {
+    if (marketOptions.isNotEmpty() && marketOptions.none { it.equals(prefs.selectedMarketCode, ignoreCase = true) }) {
+      val next = prefs.copy(selectedMarketCode = marketOptions.first())
+      prefs = next
+      AiConfigStore.savePreferences(context, next)
+    }
   }
 
   val selectedProviders = remember(providers, prefs.selectedProviderIds) {
@@ -305,10 +317,15 @@ fun AiAdvisorScreen(
   }
 
   val runAnalysisFor: (List<AiProviderConfig>, Boolean) -> Unit = { targets, markComplete ->
-    if (isPriceRangeInvalid()) {
+    if (marketOptions.isEmpty()) {
+      errorText = "No markets added yet. Add an exchange in Settings → Exchanges first."
+    } else if (isPriceRangeInvalid()) {
       errorText = "Max price must be greater than or equal to Min price."
     } else {
-      val currentPrefs = mergeCurrentInputs(prefs, markComplete)
+      val effectiveMarket =
+        if (marketOptions.any { it.equals(prefs.selectedMarketCode, ignoreCase = true) }) prefs.selectedMarketCode
+        else marketOptions.first()
+      val currentPrefs = mergeCurrentInputs(prefs.copy(selectedMarketCode = effectiveMarket), markComplete)
       persistPrefs(currentPrefs)
       if (targets.isEmpty()) {
         dialogInitialType = AiProviderType.OPENROUTER
@@ -323,8 +340,8 @@ fun AiAdvisorScreen(
           errorText = null
           showSettingsEditor = false
           progressText =
-            if (readyTargets.size == 1) "Preparing ${readyTargets.first().displayName}…"
-            else "Preparing ${readyTargets.size} AI providers…"
+            if (effectiveMarket.equals("DSE", ignoreCase = true)) "1. Fetching live DSE prices..."
+            else "1. Loading $effectiveMarket market prices..."
           coroutineScope.launch {
             val result =
               AiAdvisorService.runMultiProviderAnalysis(
@@ -485,7 +502,7 @@ fun AiAdvisorScreen(
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AiProviderQuickStartCard(
               type = AiProviderType.OPENROUTER,
-              subtitle = "Llama 3.3 70B, DeepSeek R1, Gemini Flash & Qwen ':free' models",
+              subtitle = "Defaults to 'openrouter/free' with searchable live model index",
               badge = "FREE",
               onClick = {
                 dialogInitialType = AiProviderType.OPENROUTER
@@ -494,8 +511,8 @@ fun AiAdvisorScreen(
             )
             AiProviderQuickStartCard(
               type = AiProviderType.GEMINI,
-              subtitle = "Google's fast Gemini 2.5 Flash & Pro analysis",
-              badge = "FREE TIER",
+              subtitle = "API Key mode • Gemini 2.5 Flash & Pro with structured JSON analysis",
+              badge = "API KEY",
               onClick = {
                 dialogInitialType = AiProviderType.GEMINI
                 showAddProviderDialog = true
@@ -503,7 +520,7 @@ fun AiAdvisorScreen(
             )
             AiProviderQuickStartCard(
               type = AiProviderType.OPENAI,
-              subtitle = "GPT-4o mini, GPT-4.1 mini, GPT-4o & o4-mini",
+              subtitle = "API Key mode • GPT-4o mini, GPT-4.1 mini, GPT-4o & o4-mini",
               badge = null,
               onClick = {
                 dialogInitialType = AiProviderType.OPENAI
@@ -512,7 +529,7 @@ fun AiAdvisorScreen(
             )
             AiProviderQuickStartCard(
               type = AiProviderType.CLAUDE,
-              subtitle = "Anthropic Claude Sonnet 4 & Haiku",
+              subtitle = "API Key mode • Anthropic Claude Sonnet 4 & Haiku",
               badge = null,
               onClick = {
                 dialogInitialType = AiProviderType.CLAUDE
@@ -521,8 +538,8 @@ fun AiAdvisorScreen(
             )
             AiProviderQuickStartCard(
               type = AiProviderType.CUSTOM_OPENAI,
-              subtitle = "Groq, DeepSeek, Ollama, LM Studio, or any compatible API",
-              badge = "LOCAL / API",
+              subtitle = "API Key mode • Groq, DeepSeek, Mistral, Gemini API or local Ollama",
+              badge = "API KEY / LOCAL",
               onClick = {
                 dialogInitialType = AiProviderType.CUSTOM_OPENAI
                 showAddProviderDialog = true
@@ -619,12 +636,24 @@ fun AiAdvisorScreen(
             },
             onGoalNoteChange = { goalNoteText = it },
             onPrefsChange = { next -> persistPrefs(mergeCurrentInputs(next, false)) },
+            onOpenMarketsDb = onOpenMarketsDb,
             showDailyBriefToggle = true,
           )
         }
 
         item(key = "step2_actions") {
+          val maxLabel =
+            if (prefs.maxPricePerShare > 0.0) {
+              if (prefs.maxPricePerShare % 1.0 == 0.0) String.format(Locale.US, "%.0f", prefs.maxPricePerShare)
+              else String.format(Locale.US, "%.2f", prefs.maxPricePerShare)
+            } else "any"
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isAnalyzing) {
+              AiAnalysisProgressCard(
+                progressText = progressText,
+                maxPriceLabel = maxLabel,
+              )
+            }
             AppButton(
               onClick = { runAnalysisFor(selectedProviders, true) },
               enabled = !isAnalyzing,
@@ -797,6 +826,26 @@ fun AiAdvisorScreen(
                 }
               }
 
+              val dseStatus = remember(activeReport?.generatedAtMillis) { DseLiveMarketDataService.getDseMarketStatus() }
+              val cachedSnapshot = remember(activeReport?.generatedAtMillis, isAnalyzing) {
+                DseLiveMarketDataService.loadCachedSnapshot(context)
+              }
+              val isUsingCached = activeReport?.isCachedMarketData == true || (cachedSnapshot != null && activeReport == null)
+              val syncLabel =
+                DseLiveMarketDataService.formatSyncTimestamp(
+                  activeReport?.marketDataSyncedAtMillis?.takeIf { it > 0L }
+                    ?: cachedSnapshot?.syncedAtMillis
+                    ?: 0L
+                )
+              if (prefs.selectedMarketCode.equals("DSE", ignoreCase = true)) {
+                AiMarketStatusBadges(
+                  isMarketClosed = !dseStatus.isOpen,
+                  marketStatusLabel = dseStatus.statusLabel,
+                  isCachedData = isUsingCached,
+                  syncTimestampLabel = syncLabel,
+                )
+              }
+
               // Always-visible Daily Brief sync toggle
               Surface(
                 color =
@@ -867,8 +916,11 @@ fun AiAdvisorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
+                val activeMarketLabel =
+                  if (marketOptions.isEmpty()) "No market added"
+                  else prefs.selectedMarketCode
                 Text(
-                  text = "${prefs.selectedMarketCode} • $priceSummary • ${prefs.riskProfile.label} • ${prefs.maxBuySuggestions} picks",
+                  text = "$activeMarketLabel • $priceSummary • ${prefs.riskProfile.label} • ${prefs.maxBuySuggestions} picks",
                   style = MaterialTheme.typography.labelSmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 2,
@@ -913,7 +965,24 @@ fun AiAdvisorScreen(
                   },
                   onGoalNoteChange = { goalNoteText = it },
                   onPrefsChange = { next -> persistPrefs(mergeCurrentInputs(next, true)) },
+                  onOpenMarketsDb = onOpenMarketsDb,
                   showDailyBriefToggle = false,
+                )
+              }
+
+              val activeMaxLabel =
+                if (prefs.maxPricePerShare > 0.0) {
+                  if (prefs.maxPricePerShare % 1.0 == 0.0) String.format(Locale.US, "%.0f", prefs.maxPricePerShare)
+                  else String.format(Locale.US, "%.2f", prefs.maxPricePerShare)
+                } else "any"
+              AnimatedVisibility(
+                visible = isAnalyzing,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+              ) {
+                AiAnalysisProgressCard(
+                  progressText = progressText,
+                  maxPriceLabel = activeMaxLabel,
                 )
               }
 

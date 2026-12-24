@@ -26,7 +26,7 @@ class GitHubUpdateManagerTest {
 
   @Test
   fun isSafeGitHubUrl_onlyAllowsHttpsGitHubHosts() {
-    assertTrue(GitHubUpdateManager.isSafeGitHubUrl("https://github.com/abidursaim/LedgeX-/releases"))
+    assertTrue(GitHubUpdateManager.isSafeGitHubUrl("https://github.com/abidursaim/LedgeX/releases"))
     assertTrue(
       GitHubUpdateManager.isSafeGitHubUrl(
         "https://objects.githubusercontent.com/github-production-release-asset/app.apk"
@@ -45,19 +45,19 @@ class GitHubUpdateManagerTest {
         "tag_name": "v2.8.0",
         "name": "LedgeX v2.8.0",
         "body": "- Improved sync\n- New charts",
-        "html_url": "https://github.com/abidursaim/LedgeX-/releases/tag/v2.8.0",
+        "html_url": "https://github.com/abidursaim/LedgeX/releases/tag/v2.8.0",
         "published_at": "2026-12-10T08:30:00Z",
         "draft": false,
         "prerelease": false,
         "assets": [
           {
             "name": "LedgeX-v2.8.0-debug.apk",
-            "browser_download_url": "https://github.com/abidursaim/LedgeX-/releases/download/v2.8.0/LedgeX-v2.8.0-debug.apk",
+            "browser_download_url": "https://github.com/abidursaim/LedgeX/releases/download/v2.8.0/LedgeX-v2.8.0-debug.apk",
             "size": 12345678
           },
           {
             "name": "LedgeX-v2.8.0-release.apk",
-            "browser_download_url": "https://github.com/abidursaim/LedgeX-/releases/download/v2.8.0/LedgeX-v2.8.0-release.apk",
+            "browser_download_url": "https://github.com/abidursaim/LedgeX/releases/download/v2.8.0/LedgeX-v2.8.0-release.apk",
             "size": 10485760
           }
         ]
@@ -83,21 +83,21 @@ class GitHubUpdateManagerTest {
           "tag_name": "v3.0.0-draft",
           "draft": true,
           "prerelease": false,
-          "html_url": "https://github.com/abidursaim/LedgeX-/releases/tag/v3.0.0-draft"
+          "html_url": "https://github.com/abidursaim/LedgeX/releases/tag/v3.0.0-draft"
         },
         {
           "tag_name": "v2.8.0-beta.1",
           "name": "LedgeX v2.8.0 Beta 1",
           "draft": false,
           "prerelease": true,
-          "html_url": "https://github.com/abidursaim/LedgeX-/releases/tag/v2.8.0-beta.1"
+          "html_url": "https://github.com/abidursaim/LedgeX/releases/tag/v2.8.0-beta.1"
         },
         {
           "tag_name": "v2.7.2",
           "name": "LedgeX v2.7.2",
           "draft": false,
           "prerelease": false,
-          "html_url": "https://github.com/abidursaim/LedgeX-/releases/tag/v2.7.2"
+          "html_url": "https://github.com/abidursaim/LedgeX/releases/tag/v2.7.2"
         }
       ]
       """.trimIndent()
@@ -124,7 +124,7 @@ class GitHubUpdateManagerTest {
         <entry>
           <id>tag:github.com,2008:Repository/12345/v2.9.0</id>
           <updated>2026-12-10T10:15:30Z</updated>
-          <link rel="alternate" type="text/html" href="https://github.com/abidursaim/LedgeX-/releases/tag/v2.9.0"/>
+          <link rel="alternate" type="text/html" href="https://github.com/abidursaim/LedgeX/releases/tag/v2.9.0"/>
           <title>LedgeX v2.9.0 Release</title>
         </entry>
       </feed>
@@ -136,7 +136,7 @@ class GitHubUpdateManagerTest {
     assertEquals("2.9.0", parsed.versionName)
     assertEquals("LedgeX v2.9.0 Release", parsed.releaseTitle)
     assertEquals("2026-12-10", parsed.publishedAt)
-    assertEquals("https://github.com/abidursaim/LedgeX-/releases/tag/v2.9.0", parsed.htmlUrl)
+    assertEquals("https://github.com/abidursaim/LedgeX/releases/tag/v2.9.0", parsed.htmlUrl)
   }
 
   @Test
@@ -172,9 +172,9 @@ class GitHubUpdateManagerTest {
       """
       <div>
         <a href="https://evil.example.com/releases/download/v4.1/LedgeX-v4.1.apk">Bad</a>
-        <a href="/abidursaim/LedgeX-/releases/download/v4.1/LedgeX-v4.1-debug.apk">Debug</a>
-        <a href="/abidursaim/LedgeX-/releases/download/v4.1/LedgeX-v4.1.apk">Release</a>
-        <a href="/abidursaim/LedgeX-/releases/download/v4.1/checksums.txt">Notes</a>
+        <a href="/abidursaim/LedgeX/releases/download/v4.1/LedgeX-v4.1-debug.apk">Debug</a>
+        <a href="/abidursaim/LedgeX/releases/download/v4.1/LedgeX-v4.1.apk">Release</a>
+        <a href="/abidursaim/LedgeX/releases/download/v4.1/checksums.txt">Notes</a>
       </div>
       """.trimIndent()
 
@@ -182,11 +182,11 @@ class GitHubUpdateManagerTest {
     assertNotNull(parsed)
     assertEquals("LedgeX-v4.1.apk", parsed!!.first)
     assertEquals(
-      "https://github.com/abidursaim/LedgeX-/releases/download/v4.1/LedgeX-v4.1.apk",
+      "https://github.com/abidursaim/LedgeX/releases/download/v4.1/LedgeX-v4.1.apk",
       parsed.second,
     )
 
-    val noApkHtml = """<a href="/abidursaim/LedgeX-/releases/download/v4.1/checksums.txt">SHA</a>"""
+    val noApkHtml = """<a href="/abidursaim/LedgeX/releases/download/v4.1/checksums.txt">SHA</a>"""
     assertNull(GitHubUpdateManager.parseExpandedAssetsHtml(noApkHtml, "v4.1"))
   }
 

@@ -380,6 +380,7 @@ fun AiScannerSettingsCard(
   onMaxPriceChange: (String) -> Unit,
   onGoalNoteChange: (String) -> Unit,
   onPrefsChange: (AiPreferences) -> Unit,
+  onOpenMarketsDb: () -> Unit = {},
   showDailyBriefToggle: Boolean = true,
   modifier: Modifier = Modifier,
 ) {
@@ -418,17 +419,44 @@ fun AiScannerSettingsCard(
           style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
         )
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          marketOptions.forEach { code ->
-            AppFilterChip(
-              selected = prefs.selectedMarketCode.equals(code, ignoreCase = true),
-              onClick = { onPrefsChange(prefs.copy(selectedMarketCode = code)) },
-              label = { Text(code, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) },
-              modifier = Modifier.testTag("ai_market_chip_${code.lowercase()}"),
-            )
+        if (marketOptions.isEmpty()) {
+          Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+            shape = adaptiveShape(12.dp, fluentCorner = 6.dp, komiCorner = 2.dp),
+            modifier = Modifier.fillMaxWidth().testTag("ai_no_markets_banner"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = "No markets added yet. Add exchanges in Settings to select one here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.weight(1f),
+              )
+              AppTextButton(
+                onClick = onOpenMarketsDb,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("ai_open_markets_button"),
+              ) {
+                Text("Add", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+              }
+            }
+          }
+        } else {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            marketOptions.forEach { code ->
+              AppFilterChip(
+                selected = prefs.selectedMarketCode.equals(code, ignoreCase = true),
+                onClick = { onPrefsChange(prefs.copy(selectedMarketCode = code)) },
+                label = { Text(code, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false) },
+                modifier = Modifier.testTag("ai_market_chip_${code.lowercase()}"),
+              )
+            }
           }
         }
       }
@@ -554,7 +582,7 @@ fun AiScannerSettingsCard(
 
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-          text = "Max buy suggestions",
+          text = "Pick count",
           style = MaterialTheme.typography.labelMedium,
           fontWeight = FontWeight.SemiBold,
         )
@@ -562,7 +590,7 @@ fun AiScannerSettingsCard(
           modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-          listOf(3, 5, 7, 10).forEach { count ->
+          listOf(3, 5, 7).forEach { count ->
             AppFilterChip(
               selected = prefs.maxBuySuggestions == count,
               onClick = { onPrefsChange(prefs.copy(maxBuySuggestions = count)) },
@@ -634,7 +662,14 @@ fun AiScannerSettingsCard(
           }
           AppSwitch(
             checked = prefs.syncWithDailyBrief,
-            onCheckedChange = { checked -> onPrefsChange(prefs.copy(syncWithDailyBrief = checked)) },
+            onCheckedChange = { checked ->
+              onPrefsChange(
+                prefs.copy(
+                  enabled = if (checked) true else prefs.enabled,
+                  syncWithDailyBrief = checked,
+                )
+              )
+            },
             modifier = Modifier.testTag("ai_sync_daily_brief_switch"),
           )
         }
@@ -951,6 +986,31 @@ fun AiBuySuggestionCard(
         exit = shrinkVertically() + fadeOut(),
       ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          val hasFundamentals =
+            pick.peRatio.isNotBlank() ||
+              pick.eps.isNotBlank() ||
+              pick.dividendYield.isNotBlank() ||
+              pick.growthOutlook.isNotBlank()
+          if (hasFundamentals) {
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              if (pick.peRatio.isNotBlank()) {
+                PriceTagPill(label = "P/E", value = pick.peRatio)
+              }
+              if (pick.eps.isNotBlank()) {
+                PriceTagPill(label = "EPS", value = pick.eps)
+              }
+              if (pick.dividendYield.isNotBlank()) {
+                PriceTagPill(label = "Div", value = pick.dividendYield)
+              }
+              if (pick.growthOutlook.isNotBlank()) {
+                PriceTagPill(label = "Growth", value = pick.growthOutlook)
+              }
+            }
+          }
           if (pick.whyMatchesPriceRange.isNotBlank()) {
             Text(
               text = pick.whyMatchesPriceRange,
@@ -1012,17 +1072,22 @@ fun AiHoldingAdviceCard(
   onQuickBuyMore: () -> Unit,
 ) {
   var expanded by remember(advice.symbol, advice.exchangeCode) { mutableStateOf(advice.isSellSignal) }
+  val action = advice.normalizedAction
+  val isHighAlert = action.contains("STOP-LOSS") || action.contains("STOP LOSS") || action.contains("TRIM") || action.contains("EXIT") || action.contains("STRONG SELL")
+  val isPartialProfit = action.contains("PARTIAL PROFIT")
   val isSell = advice.isSellSignal
-  val isAdd = advice.normalizedAction.contains("ADD")
+  val isAdd = action.contains("ADD")
   val badgeBg =
     when {
-      isSell -> MaterialTheme.colorScheme.errorContainer
+      isHighAlert -> MaterialTheme.colorScheme.errorContainer
+      isPartialProfit -> MaterialTheme.colorScheme.tertiaryContainer
       isAdd -> MaterialTheme.colorScheme.primaryContainer
       else -> MaterialTheme.colorScheme.secondaryContainer
     }
   val badgeFg =
     when {
-      isSell -> MaterialTheme.colorScheme.onErrorContainer
+      isHighAlert -> MaterialTheme.colorScheme.onErrorContainer
+      isPartialProfit -> MaterialTheme.colorScheme.onTertiaryContainer
       isAdd -> MaterialTheme.colorScheme.onPrimaryContainer
       else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
@@ -1138,6 +1203,13 @@ fun AiHoldingAdviceCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
+          }
+          if (advice.fundamentalSummary.isNotBlank()) {
+            Text(
+              text = "Fundamentals: ${advice.fundamentalSummary}",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
           }
           if (advice.rationale.isNotBlank()) {
             Text(text = advice.rationale, style = MaterialTheme.typography.bodySmall)
@@ -1331,36 +1403,217 @@ private fun PriceTagPill(
   }
 }
 
+@Composable
+fun AiMarketStatusBadges(
+  isMarketClosed: Boolean,
+  marketStatusLabel: String,
+  isCachedData: Boolean,
+  syncTimestampLabel: String,
+  modifier: Modifier = Modifier,
+) {
+  @OptIn(ExperimentalLayoutApi::class)
+  FlowRow(
+    modifier = modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.spacedBy(8.dp),
+    verticalArrangement = Arrangement.spacedBy(6.dp),
+  ) {
+    Surface(
+      color =
+        if (isMarketClosed) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f)
+        else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+      shape = adaptivePillShape(),
+      modifier = Modifier.testTag("ai_dse_market_status_badge"),
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+      ) {
+        Icon(
+          imageVector =
+            if (isMarketClosed) Icons.Rounded.WarningAmber else Icons.AutoMirrored.Rounded.TrendingUp,
+          contentDescription = null,
+          tint =
+            if (isMarketClosed) MaterialTheme.colorScheme.onErrorContainer
+            else MaterialTheme.colorScheme.onPrimaryContainer,
+          modifier = Modifier.size(14.dp),
+        )
+        Text(
+          text = marketStatusLabel,
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = FontWeight.SemiBold,
+          color =
+            if (isMarketClosed) MaterialTheme.colorScheme.onErrorContainer
+            else MaterialTheme.colorScheme.onPrimaryContainer,
+          maxLines = 1,
+          softWrap = false,
+        )
+      }
+    }
+
+    if (isCachedData || syncTimestampLabel.isNotBlank()) {
+      Surface(
+        color =
+          if (isCachedData) MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.8f)
+          else MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = adaptivePillShape(),
+        modifier = Modifier.testTag("ai_dse_sync_status_badge"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+          if (isCachedData) {
+            Icon(
+              imageVector = Icons.Rounded.WarningAmber,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onTertiaryContainer,
+              modifier = Modifier.size(14.dp),
+            )
+          }
+          Text(
+            text =
+              if (isCachedData) "Cached • $syncTimestampLabel"
+              else "Synced $syncTimestampLabel",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color =
+              if (isCachedData) MaterialTheme.colorScheme.onTertiaryContainer
+              else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun AiAnalysisProgressCard(
+  progressText: String,
+  maxPriceLabel: String,
+  modifier: Modifier = Modifier,
+) {
+  val activeStep =
+    when {
+      progressText.startsWith("3.") -> 3
+      progressText.startsWith("2.") -> 2
+      else -> 1
+    }
+  val steps =
+    listOf(
+      "1. Fetching live DSE prices...",
+      "2. Filtering stocks under $maxPriceLabel BDT...",
+      "3. Analyzing with AI...",
+    )
+  Surface(
+    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+    shape = adaptiveShape(14.dp, fluentCorner = 6.dp, komiCorner = 2.dp),
+    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+    modifier = modifier.fillMaxWidth().testTag("ai_analysis_progress_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      steps.forEachIndexed { index, label ->
+        val stepNum = index + 1
+        val isDone = stepNum < activeStep
+        val isCurrent = stepNum == activeStep
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Box(
+            modifier =
+              Modifier.size(18.dp)
+                .clip(CircleShape)
+                .background(
+                  when {
+                    isDone -> MaterialTheme.colorScheme.primary
+                    isCurrent -> MaterialTheme.colorScheme.primaryContainer
+                    else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                  }
+                ),
+            contentAlignment = Alignment.Center,
+          ) {
+            if (isDone) {
+              Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(12.dp),
+              )
+            } else {
+              Text(
+                text = stepNum.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color =
+                  if (isCurrent) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+          Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
+            color =
+              when {
+                isDone -> MaterialTheme.colorScheme.primary
+                isCurrent -> MaterialTheme.colorScheme.onSurface
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+              },
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+      }
+    }
+  }
+}
+
 fun formatReportForShare(report: AiAnalysisReport): String = buildString {
   appendLine("LedgeX AI Advisor — ${report.marketCode} (${report.priceRangeLabel})")
   appendLine("Provider: ${report.providerLabel} (${report.modelId})")
+  if (report.isCachedMarketData) appendLine("Note: Used cached/offline market data")
+  if (report.isDseMarketClosed) appendLine("Note: DSE market closed (Sun–Thu, 10:00 AM – 2:30 PM BST)")
   appendLine()
   if (report.briefHeadline.isNotBlank()) {
     appendLine(report.briefHeadline)
     report.briefBullets.forEach { appendLine("• $it") }
     appendLine()
   }
+  val pulseText = report.marketPulse.ifBlank { report.marketOutlook }
+  if (pulseText.isNotBlank()) {
+    appendLine("Market Pulse:")
+    appendLine(pulseText)
+    appendLine()
+  }
   if (report.buySuggestions.isNotEmpty()) {
-    appendLine("Suggested Buys:")
+    appendLine("Top Suggested Stocks (Under Max Price):")
     report.buySuggestions.forEach { b ->
       val priceLabel = formatSharePrice(b.currentPrice, report.currencySymbol)
-      appendLine("• ${b.symbol} (${b.exchangeCode}) — $priceLabel | Entry: ${b.suggestedEntryRange} | Target: ${b.targetPrice.ifBlank { "—" }} | Conviction: ${b.convictionScore.coerceIn(0, 100)}%")
+      appendLine("• ${b.symbol} — $priceLabel | ${b.whyMatchesPriceRange}")
+      if (b.thesis.isNotBlank()) appendLine("  Why: ${b.thesis}")
+      if (b.risks.isNotBlank()) appendLine("  Risk: ${b.risks}")
     }
     appendLine()
   }
   if (report.holdingAdvice.isNotEmpty()) {
-    appendLine("Holdings Review:")
+    appendLine("Daily Holdings Action Plan:")
     report.holdingAdvice.forEach { h ->
       val pnlLabel =
-        if (h.currentPrice > 0.0) " (${String.format(Locale.US, "%+.2f%%", h.unrealizedPnLPct)})"
+        if (h.currentPrice > 0.0) " (net ${String.format(Locale.US, "%+.2f%%", h.unrealizedPnLPct)} after ~0.70% fee)"
         else " (quote unavailable)"
       appendLine("• ${h.symbol}: ${h.recommendation}$pnlLabel — ${h.rationale}")
+      if (h.fundamentalSummary.isNotBlank()) appendLine("  ${h.fundamentalSummary}")
     }
     appendLine()
   }
-  if (report.marketOutlook.isNotBlank()) {
-    appendLine("Outlook: ${report.marketOutlook}")
-  }
-  appendLine()
+  appendLine("Disclaimer:")
   append(report.disclaimer)
 }

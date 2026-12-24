@@ -122,7 +122,7 @@ object AiConfigStore {
     return if (provider.providerType == AiProviderType.CUSTOM_OPENAI && AiClient.isLocalHostUrl(provider.effectiveBaseUrl)) {
       true
     } else {
-      AiKeyStore.hasApiKey(context, provider.id)
+      AiKeyStore.hasApiKey(context, provider.id) && AiKeyStore.readApiKey(context, provider.id).isNotBlank()
     }
   }
 
@@ -339,6 +339,10 @@ object AiConfigStore {
               .put("whyMatchesPriceRange", b.whyMatchesPriceRange)
               .put("thesis", b.thesis)
               .put("risks", b.risks)
+              .put("peRatio", b.peRatio)
+              .put("eps", b.eps)
+              .put("growthOutlook", b.growthOutlook)
+              .put("dividendYield", b.dividendYield)
           )
         }
       }
@@ -361,6 +365,7 @@ object AiConfigStore {
               .put("historicalPattern", h.historicalPattern)
               .put("rationale", h.rationale)
               .put("keyRisk", h.keyRisk)
+              .put("fundamentalSummary", h.fundamentalSummary)
           )
         }
       }
@@ -384,6 +389,10 @@ object AiConfigStore {
       .put("analyzedHoldingsCount", report.analyzedHoldingsCount)
       .put("historyBarsAnalyzed", report.historyBarsAnalyzed)
       .put("rawFallbackText", report.rawFallbackText)
+      .put("marketPulse", report.marketPulse)
+      .put("marketDataSyncedAtMillis", report.marketDataSyncedAtMillis)
+      .put("isCachedMarketData", report.isCachedMarketData)
+      .put("isDseMarketClosed", report.isDseMarketClosed)
       .toString()
   }
 
@@ -419,6 +428,10 @@ object AiConfigStore {
                 whyMatchesPriceRange = item.optString("whyMatchesPriceRange"),
                 thesis = item.optString("thesis"),
                 risks = item.optString("risks"),
+                peRatio = item.optString("peRatio"),
+                eps = item.optString("eps"),
+                growthOutlook = item.optString("growthOutlook"),
+                dividendYield = item.optString("dividendYield"),
               )
             )
           }
@@ -444,6 +457,7 @@ object AiConfigStore {
                 historicalPattern = item.optString("historicalPattern"),
                 rationale = item.optString("rationale"),
                 keyRisk = item.optString("keyRisk"),
+                fundamentalSummary = item.optString("fundamentalSummary"),
               )
             )
           }
@@ -467,6 +481,10 @@ object AiConfigStore {
         analyzedHoldingsCount = obj.optInt("analyzedHoldingsCount", 0),
         historyBarsAnalyzed = obj.optInt("historyBarsAnalyzed", 0),
         rawFallbackText = obj.optString("rawFallbackText"),
+        marketPulse = obj.optString("marketPulse"),
+        marketDataSyncedAtMillis = obj.optLong("marketDataSyncedAtMillis", 0L),
+        isCachedMarketData = obj.optBoolean("isCachedMarketData", false),
+        isDseMarketClosed = obj.optBoolean("isDseMarketClosed", false),
       )
     }.getOrNull()
 }

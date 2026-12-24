@@ -120,7 +120,8 @@ class MainActivity : FragmentActivity() {
             ThemePreferences.writeSelectedTheme(applicationContext, style)
             val customIcon = prefs.getString("custom_launcher_icon", LauncherIconManager.DEFAULT_ID)
             val isUserCustomIcon =
-              customIcon == "candlestick" ||
+              customIcon == "dark_logo" ||
+                customIcon == "candlestick" ||
                 customIcon == "bull_surge" ||
                 customIcon == "rocket_growth" ||
                 customIcon == "vault_shield" ||

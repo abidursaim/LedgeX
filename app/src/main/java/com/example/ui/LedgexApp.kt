@@ -1142,6 +1142,7 @@ fun LedgexApp(
                         showRecordSheet = true
                       },
                       onShowMessage = { msg -> viewModel.showMessage(msg) },
+                      onOpenMarketsDb = { showMarketsDbScreen = true },
                       isFloatingNavbar = isOverlayNavbar,
                       onBarVisibilityChange = { visible -> barsVisible = visible },
                     )

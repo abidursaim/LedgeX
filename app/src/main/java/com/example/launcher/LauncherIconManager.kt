@@ -25,12 +25,22 @@ object LauncherIconManager {
     listOf(
       LauncherIdentityOption(
         id = DEFAULT_ID,
-        title = "LedgeX Dynamic",
-        subtitle = "Light / Dark & Material",
+        title = "LedgeX Light",
+        subtitle = "Default",
         launcherLabel = "LedgeX",
         aliasClassName = "com.example.LedgeXDefaultAlias",
-        foregroundRes = R.drawable.ic_ledgex_brand_mark,
-        backgroundRes = R.drawable.ic_launcher_background,
+        foregroundRes = R.drawable.ledgex_logo_light_mark,
+        backgroundRes = R.drawable.ic_launcher_background_light,
+        isDisguise = false,
+      ),
+      LauncherIdentityOption(
+        id = "dark_logo",
+        title = "LedgeX Dark",
+        subtitle = "Midnight",
+        launcherLabel = "LedgeX",
+        aliasClassName = "com.example.LedgeXDarkAlias",
+        foregroundRes = R.drawable.ledgex_logo_dark_mark,
+        backgroundRes = R.drawable.ic_launcher_background_dark,
         isDisguise = false,
       ),
       LauncherIdentityOption(
@@ -133,7 +143,8 @@ object LauncherIconManager {
 
   fun normalizePresetId(rawId: String?): String {
     return when (rawId?.trim()?.lowercase()) {
-      null, "", "default" -> DEFAULT_ID
+      null, "", "default", "light", "light_logo", "ledgex_light" -> DEFAULT_ID
+      "dark", "dark_logo", "ledgex_dark" -> "dark_logo"
       "bull", "bull_surge" -> "bull_surge"
       "rocket", "rocket_growth" -> "rocket_growth"
       "star", "vault", "vault_shield" -> "vault_shield"

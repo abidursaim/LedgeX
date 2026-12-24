@@ -1240,7 +1240,7 @@ fun HoldingCard(
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           IconButton(
             onClick = onUpdatePrice,
-            modifier = Modifier.size(40.dp).testTag("edit_price_${holding.symbol}"),
+            modifier = Modifier.testTag("edit_price_${holding.symbol}"),
           ) {
             Icon(
               imageVector = Icons.Rounded.Edit,

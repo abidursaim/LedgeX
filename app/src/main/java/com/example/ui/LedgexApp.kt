@@ -1404,7 +1404,7 @@ fun LedgexApp(
                       onDevUnlocked = {
                         showDevOptions = true
                         prefs.edit().putBoolean("dev_options_unlocked", true).apply()
-                        viewModel.showMessage("Hidden settings & App Disguise unlocked!")
+                        viewModel.showMessage("Customization unlocked! Open Appearance & Navigation to switch themes & icons.")
                       },
                       selectedThemeStyle = selectedThemeStyle,
                       onThemeStyleChange = { style ->

@@ -1,9 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,15 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -49,9 +44,6 @@ import androidx.compose.ui.unit.dp
 import com.example.launcher.LauncherIconManager
 import com.example.launcher.LauncherIdentityOption
 import com.example.model.AppThemeStyle
-import com.example.model.NavbarStyle
-import com.example.model.UserPortfolioSettings
-import com.example.ui.theme.LocalDesignTokens
 
 @Composable
 fun SettingsWidgetPrivacyCard(
@@ -165,8 +157,6 @@ fun SettingsWidgetPrivacyCard(
 fun SettingsHiddenOptionsCard(
   selectedThemeStyle: AppThemeStyle,
   onThemeStyleChange: (AppThemeStyle) -> Unit,
-  settings: UserPortfolioSettings,
-  onNavbarStyleChange: (NavbarStyle) -> Unit,
   selectedLauncherIcon: String,
   customAppName: String,
   onApplyLauncherIcon: (String) -> Unit,
@@ -215,7 +205,7 @@ fun SettingsHiddenOptionsCard(
           fontWeight = FontWeight.Bold,
         )
         Text(
-          text = "Secret options discovered: Interface Themes, Navigation Bar Styles, Icon Themes, and App Disguise.",
+          text = "Secret options discovered: Interface Themes, Icon Themes, and App Disguise.",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -327,194 +317,7 @@ fun SettingsHiddenOptionsCard(
 
       AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
-      // 2. Navigation Bar Style (including Horizontal Right Pill)
-      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-          text = "Navigation Bar Style",
-          style = MaterialTheme.typography.titleSmall,
-          fontWeight = FontWeight.Bold,
-        )
-        Text(
-          text = "Pick a docked bar, centered floating pill, or horizontal right pill.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          NavbarStyle.entries.forEach { style ->
-            val selected = settings.resolvedNavbarStyle == style
-            val cardBg by
-              animateColorAsState(
-                targetValue =
-                  if (selected) MaterialTheme.colorScheme.primaryContainer
-                  else MaterialTheme.colorScheme.surfaceContainerHigh,
-                label = "navbarCardBg",
-              )
-            val contentColor =
-              if (selected) MaterialTheme.colorScheme.onPrimaryContainer
-              else MaterialTheme.colorScheme.onSurface
-
-            val shortTitle =
-              when (style) {
-                NavbarStyle.NORMAL -> "Normal"
-                NavbarStyle.FLOATING_PILL -> "Center Pill"
-                NavbarStyle.VERTICAL_PILL -> "Right Pill"
-              }
-            val shortSubtitle =
-              when (style) {
-                NavbarStyle.NORMAL -> "Docked bar"
-                NavbarStyle.FLOATING_PILL -> "Floating row"
-                NavbarStyle.VERTICAL_PILL -> "Horizontal pill"
-              }
-
-            val isMaterial = LocalDesignTokens.current.style == AppThemeStyle.MATERIAL
-            AppCard(
-              onClick = { onNavbarStyleChange(style) },
-              selected = selected,
-              materialContainerColor = cardBg,
-              materialContentColor = contentColor,
-              materialShape = RoundedCornerShape(18.dp),
-              materialBorder =
-                if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-              tintColor = cardBg,
-              fluentCornerRadius = 6.dp,
-              modifier = Modifier.weight(1f).testTag("navbar_style_${style.name.lowercase()}"),
-            ) {
-              Column(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-              ) {
-                Box(
-                  modifier =
-                    Modifier.fillMaxWidth()
-                      .height(48.dp)
-                      .clip(adaptiveShape(12.dp, fluentCorner = 4.dp))
-                      .background(MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.7f)),
-                  contentAlignment = Alignment.Center,
-                ) {
-                  when (style) {
-                    NavbarStyle.NORMAL -> {
-                      Row(
-                        modifier =
-                          Modifier.fillMaxWidth()
-                            .height(14.dp)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically,
-                      ) {
-                        repeat(4) { idx ->
-                          Box(
-                            modifier =
-                              Modifier.size(if (idx == 0) 7.dp else 4.dp)
-                                .clip(CircleShape)
-                                .background(
-                                  if (idx == 0) MaterialTheme.colorScheme.primary
-                                  else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                )
-                          )
-                        }
-                      }
-                    }
-                    NavbarStyle.FLOATING_PILL -> {
-                      Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shape = adaptivePillShape(),
-                        shadowElevation = if (isMaterial) 2.dp else 0.dp,
-                        modifier =
-                          Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                            .height(14.dp)
-                            .fillMaxWidth(),
-                      ) {
-                        Row(
-                          horizontalArrangement = Arrangement.SpaceEvenly,
-                          verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                          repeat(4) { idx ->
-                            Box(
-                              modifier =
-                                Modifier.width(if (idx == 0) 11.dp else 5.dp)
-                                  .height(5.dp)
-                                  .clip(CircleShape)
-                                  .background(
-                                    if (idx == 0) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                  )
-                            )
-                          }
-                        }
-                      }
-                    }
-                    NavbarStyle.VERTICAL_PILL -> {
-                      Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        shape = adaptivePillShape(),
-                        shadowElevation = if (isMaterial) 2.dp else 0.dp,
-                        modifier = Modifier.padding(horizontal = 6.dp).height(14.dp).fillMaxWidth(),
-                      ) {
-                        Row(
-                          horizontalArrangement = Arrangement.SpaceEvenly,
-                          verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                          repeat(4) { idx ->
-                            Box(
-                              modifier =
-                                Modifier.width(if (idx == 0) 9.dp else 4.dp)
-                                  .height(5.dp)
-                                  .clip(CircleShape)
-                                  .background(
-                                    if (idx == 0) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                                  )
-                            )
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-
-                Row(
-                  verticalAlignment = Alignment.CenterVertically,
-                  horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                  if (selected) {
-                    Icon(
-                      imageVector = Icons.Rounded.Check,
-                      contentDescription = null,
-                      modifier = Modifier.size(13.dp),
-                    )
-                  }
-                  Text(
-                    text = shortTitle,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-                Text(
-                  text = shortSubtitle,
-                  style = MaterialTheme.typography.labelSmall,
-                  color =
-                    if (selected) contentColor.copy(alpha = 0.85f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            }
-          }
-        }
-      }
-
-      AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
-
-      // 3. Launcher Icon Theme Switcher
+      // 2. Launcher Icon Theme Switcher
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = "Launcher Icon Theme",
@@ -660,7 +463,7 @@ fun SettingsHiddenOptionsCard(
 
       AppHorizontalDivider(materialColor = MaterialTheme.colorScheme.outlineVariant)
 
-      // 4. App Disguise & Custom Title
+      // 3. App Disguise & Custom Title
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = "App Disguise & Custom Title",

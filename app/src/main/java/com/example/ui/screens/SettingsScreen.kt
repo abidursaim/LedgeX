@@ -763,7 +763,7 @@ fun SettingsScreen(
                       Row {
                         IconButton(
                           onClick = { editingAccountDialog = acc },
-                          modifier = Modifier.size(40.dp).testTag("edit_account_${acc.id}"),
+                          modifier = Modifier.testTag("edit_account_${acc.id}"),
                         ) {
                           Icon(
                             imageVector = Icons.Rounded.Edit,
@@ -775,7 +775,7 @@ fun SettingsScreen(
                         if (state.accounts.size > 1) {
                           IconButton(
                             onClick = { onDeleteBrokerageAccount(acc.id) },
-                            modifier = Modifier.size(40.dp).testTag("delete_account_${acc.id}"),
+                            modifier = Modifier.testTag("delete_account_${acc.id}"),
                           ) {
                             Icon(
                               imageVector = Icons.Rounded.DeleteOutline,
@@ -927,13 +927,12 @@ fun SettingsScreen(
               onThemeModeChange = onThemeModeChange,
               onColorThemeChange = onColorThemeChange,
               onFontPresetChange = onFontPresetChange,
+              onNavbarStyleChange = onNavbarStyleChange,
             )
             if (showDevOptions) {
               SettingsHiddenOptionsCard(
                 selectedThemeStyle = selectedThemeStyle,
                 onThemeStyleChange = onThemeStyleChange,
-                settings = settings,
-                onNavbarStyleChange = onNavbarStyleChange,
                 selectedLauncherIcon = selectedLauncherIcon,
                 customAppName = customAppName,
                 onApplyLauncherIcon = onApplyLauncherIcon,
@@ -1328,6 +1327,7 @@ private fun SettingsAccordionCard(
   }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrokerageAccountEditorDialog(
   existing: BrokerageAccount?,
@@ -1470,23 +1470,28 @@ private fun BrokerageAccountEditorDialog(
           shape = adaptiveFieldShape(),
           modifier = Modifier.fillMaxWidth().testTag("account_dialog_fee_input"),
         )
-        Row(
+        FlowRow(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           swatchHexes.forEach { hex ->
             val picked = selectedColorHex == hex
-            Surface(
-              shape = CircleShape,
-              color = Color(hex),
-              border =
-                if (picked) BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface) else null,
+            Box(
+              contentAlignment = Alignment.Center,
               modifier =
-                Modifier.size(30.dp)
+                Modifier.size(48.dp)
                   .clip(CircleShape)
                   .adaptiveClickable { selectedColorHex = hex },
-            ) {}
+            ) {
+              Surface(
+                shape = CircleShape,
+                color = Color(hex),
+                border =
+                  if (picked) BorderStroke(2.5.dp, MaterialTheme.colorScheme.onSurface) else null,
+                modifier = Modifier.size(30.dp),
+              ) {}
+            }
           }
         }
       }
